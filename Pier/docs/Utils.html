@@ -1,0 +1,123 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+	<head>
+		<link rel="stylesheet" type="text/css" href="doc.css" media="all">
+		<title>
+			Pier : Utils
+		</title>
+		<style>
+body {
+        font-size: 14px;
+        font-family: arial, Helvetica;
+}
+
+h1 { font-size: 25px; }
+h2 { font-size: 20px; }
+
+a[href] {
+	border-bottom: 1px dotted grey;
+	text-decoration: none
+}
+
+.doc_paragraph
+{
+        font-size: 14px;
+        font-family: arial, helvetica;
+}
+
+.item_header { font-size: 10px; page-break-before: avoid; page-break-inside: avoid; page-break-after: avoid }
+
+.item_index {
+		white-space: pre;
+        font-size: 11px;
+        font-family: monaco, courier, mono-space;
+}
+
+.table_code {
+		margin: 10px auto;
+}
+
+.doc_code {
+    white-space: pre;
+		padding-top: .1em;
+		padding-bottom: .5em;
+		background-color: #EEE;
+		border: #AAA solid 1px;
+        font-size: 11px;
+        font-family: monaco, courier, mono-space;
+}
+
+.opt_usage {
+		margin-left: 1em;
+		margin-right: 1em;
+		padding: .2em;
+		background-color: #EEE;
+		border: #AAA solid 1px;
+        font-family: monaco, courier, mono-space;
+	
+}
+
+.class_proto {
+	vertical-align: top;
+	text-align: right;
+}
+
+.class_proto_super {
+	vertical-align: top;
+	text-align: right;
+}
+
+.class_proto_slot {
+	vertical-align: top;
+	text-align: left;
+}
+
+</style>
+	</head>
+	<body><table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='Pier.index.html#__category_index__'>categories</a><br/><b>Utils</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;<a name='4611686021779270098'>Utils</a>
+			</h2>
+	<ul></ul><ul><li><font font-face='Courier' class='item_index'><a href='Utils.html#4611686021779270450'>get_class</a>(<font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>class U {unknown}</font></li><li><font font-face='Courier' class='item_index'><a href='Utils.html#4611686021779270402'>get_module</a>(<font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>module U {unknown}</font></li><li><font font-face='Courier' class='item_index'><a href='Utils.html#4611686021779270946'>json_integer!</a>(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>integer</font></li><li><font font-face='Courier' class='item_index'><a href='Utils.html#4611686021779271282'>json_keys</a>(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>list[string]</font></li><li><font font-face='Courier' class='item_index'><a href='Utils.html#4611686021779269298'>set_db</a>(<font color='green'>db</font><font color='blue'>:</font>Db/Database)<font color='blue'> -&gt; </font>void</font></li></ul><p align='justify' class='doc_paragraph'></p><a name='4611686021779270450'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='get_class'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='Pier.index.html#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='Utils.html#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>get_class(<font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>class U {unknown}</h3><p align='justify' class='doc_paragraph'> <a href='GET.html#4611686021779270578'><font color='#'>Get</font></a> a class by name from a module, return unknown if not found or if the name does not correspond</p><a name='4611686021779270402'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='get_module'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='Pier.index.html#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='Utils.html#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>get_module(<font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>module U {unknown}</h3><p align='justify' class='doc_paragraph'> <a href='GET.html#4611686021779270578'><font color='#'>Get</font></a> a module by name, return unknown if not found or if the name does not correspond</p><a name='4611686021779270946'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='json_integer!'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='Pier.index.html#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='Utils.html#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>json_integer!(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>integer</h3><p align='justify' class='doc_paragraph'> JSON parsing and encoding utilities</p><a name='4611686021779271282'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='json_keys'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='Pier.index.html#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='Utils.html#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>json_keys(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>list[string]</h3><p align='justify' class='doc_paragraph'> Extract the keys of a JSON object (represented as a table in Claire)</p><a name='4611686021779269298'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='set_db'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='Pier.index.html#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='Utils.html#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>set_db(<font color='green'>db</font><font color='blue'>:</font>Db/Database)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> Set the database instance to be used by Dbo module</p></body>
+	</html>

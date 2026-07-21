@@ -89,3 +89,5 @@ WclSite/csrc/*
 /Zlib/include
 /Casper/csrc
 /Redis/include
+/Dotenv/csrc
+/Pier/csrc

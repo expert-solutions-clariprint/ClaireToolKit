@@ -1,0 +1,269 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html>
+	<head>
+		<title>
+			Pier documentation
+		</title>
+		<style>
+body {
+        font-size: 14px;
+        font-family: arial, Helvetica;
+}
+
+h1 { font-size: 25px; }
+h2 { font-size: 20px; }
+
+a[href] {
+	border-bottom: 1px dotted grey;
+	text-decoration: none
+}
+
+.doc_paragraph
+{
+        font-size: 14px;
+        font-family: arial, helvetica;
+}
+
+.item_header { font-size: 10px; page-break-before: avoid; page-break-inside: avoid; page-break-after: avoid }
+
+.item_index {
+		white-space: pre;
+        font-size: 11px;
+        font-family: monaco, courier, mono-space;
+}
+
+.table_code {
+		margin: 10px auto;
+}
+
+.doc_code {
+    white-space: pre;
+		padding-top: .1em;
+		padding-bottom: .5em;
+		background-color: #EEE;
+		border: #AAA solid 1px;
+        font-size: 11px;
+        font-family: monaco, courier, mono-space;
+}
+
+.opt_usage {
+		margin-left: 1em;
+		margin-right: 1em;
+		padding: .2em;
+		background-color: #EEE;
+		border: #AAA solid 1px;
+        font-family: monaco, courier, mono-space;
+	
+}
+
+.class_proto {
+	vertical-align: top;
+	text-align: right;
+}
+
+.class_proto_super {
+	vertical-align: top;
+	text-align: right;
+}
+
+.class_proto_slot {
+	vertical-align: top;
+	text-align: left;
+}
+
+</style>
+		<link rel="stylesheet" type="text/css" href="doc.css" media="all">
+	</head>
+	<body>
+	<h1><span class=pretitle>&nbsp;</span>&nbsp;Pier v1.0.0 documentation</h1><p><i>Last updated : Mon, 16 Feb 2026</i></p><h1><span class=pretitle>&nbsp;</span>&nbsp;<a name='__category_index__'>Category index</a></h1>
+		<ol><li><a href='#4611686021779269074'>Usage</a></li>
+			<li><a href='#4611686021779270098'>Utils</a></li>
+			<li><a href='#4611686021779270578'>GET</a></li>
+			<li><a href='#4611686021779270866'>POST</a></li>
+			<li><a href='#4611686021779271010'>Undocumented</a></li>
+			<li><a href='#4611686021779273474'>JSON encoding</a></li>
+			</ol>
+		<h1><span class=pretitle>&nbsp;</span>&nbsp;<a name='__method_index__'>Method index</a></h1>
+		<ul><li><font font-face='Courier' class='item_index'><a href='#4611686021779270546'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;get&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779270834'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;post&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271362'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;post&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779270738'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;delete&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779270642'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;get&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779273442'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>any)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>boolean)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>port)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>class)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>module)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>bag)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>encode</a>(<font color='green'>prop</font><font color='blue'>:</font>property, <font color='green'>self</font><font color='blue'>:</font>any)<font color='blue'> -&gt; </font>void</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779270450'>get_class</a>(<font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>class U {unknown}</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779270402'>get_module</a>(<font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>module U {unknown}</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>json_boolean!</a>(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>boolean</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>json_boolean!</a>(<font color='green'>s</font><font color='blue'>:</font>boolean)<font color='blue'> -&gt; </font>boolean</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>json_float!</a>(<font color='green'>s</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>float</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>json_float!</a>(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>float</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>json_float!</a>(<font color='green'>s</font><font color='blue'>:</font>float)<font color='blue'> -&gt; </font>float</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779270946'>json_integer!</a>(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>integer</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271010'>json_integer!</a>(<font color='green'>s</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>integer</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779271282'>json_keys</a>(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>list[string]</font></li>
+			<li><font font-face='Courier' class='item_index'><a href='#4611686021779269298'>set_db</a>(<font color='green'>db</font><font color='blue'>:</font>Db/Database)<font color='blue'> -&gt; </font>void</font></li>
+			</ul>
+		<h1 style='page-break-before: always; page-break-after: avoid'><span class=pretitle>&nbsp;</span>&nbsp;Pier categories</h1>
+		<a name='4611686021779269074'><hr size=0 style='page-break-before: always' /></a>
+		<a name='Usage'><hr size=0 /></a>
+		<table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='#__category_index__'>categories</a><br/><b>Usage</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;Usage</h2>
+	<ul></ul><ul></ul><p align='justify' class='doc_paragraph'> Pier is a simple REST <a href='#4611686021779271362'><font color='#'>API</font></a> framework for Claire.
+ It expose the classes of your application as REST resources,
+ and allows you to perform CRUD operations on them through HTTP requests.
+ It must be used in conjunction with the Dbo module, which provides the database access layer for your application.
+ To use it, just add to your module and start thr Harbor server. For example:
+ `myModule -serve`
+
+ @author Xavier Péchoultres &lt;x.pechoultres@expert-solutions.fr&gt;
+ @doc Pier
+ Database</p><a name='4611686021779270098'><hr size=0 style='page-break-before: always' /></a>
+		<a name='Utils'><hr size=0 /></a>
+		<table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='#__category_index__'>categories</a><br/><b>Utils</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;Utils</h2>
+	<ul></ul><ul><li><font font-face='Courier' class='item_index'><a href='#4611686021779270450'>get_class</a>(<font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>class U {unknown}</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779270402'>get_module</a>(<font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>module U {unknown}</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779270946'>json_integer!</a>(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>integer</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779271282'>json_keys</a>(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>list[string]</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779269298'>set_db</a>(<font color='green'>db</font><font color='blue'>:</font>Db/Database)<font color='blue'> -&gt; </font>void</font></li></ul><p align='justify' class='doc_paragraph'></p><a name='4611686021779270578'><hr size=0 style='page-break-before: always' /></a>
+		<a name='GET'><hr size=0 /></a>
+		<table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='#__category_index__'>categories</a><br/><b>GET</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;GET</h2>
+	<ul></ul><ul><li><font font-face='Courier' class='item_index'><a href='#4611686021779270546'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;get&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779270642'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;get&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779270738'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;delete&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li></ul><p align='justify' class='doc_paragraph'></p><a name='4611686021779270866'><hr size=0 style='page-break-before: always' /></a>
+		<a name='POST'><hr size=0 /></a>
+		<table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='#__category_index__'>categories</a><br/><b>POST</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;POST</h2>
+	<ul></ul><ul><li><font font-face='Courier' class='item_index'><a href='#4611686021779270834'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;post&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'><a href='#4611686021779271362'>api</a>(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;post&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</font></li></ul><p align='justify' class='doc_paragraph'></p><a name='4611686021779271010'><hr size=0 style='page-break-before: always' /></a>
+		<a name='Undocumented'><hr size=0 /></a>
+		<table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='#__category_index__'>categories</a><br/><b>Undocumented</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;Undocumented</h2>
+	<ul></ul><ul><li><font font-face='Courier' class='item_index'>encode(<font color='green'>self</font><font color='blue'>:</font>module)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>encode(<font color='green'>self</font><font color='blue'>:</font>port)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>encode(<font color='green'>self</font><font color='blue'>:</font>class)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>encode(<font color='green'>self</font><font color='blue'>:</font>bag)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>encode(<font color='green'>self</font><font color='blue'>:</font>boolean)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>encode(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>encode(<font color='green'>prop</font><font color='blue'>:</font>property, <font color='green'>self</font><font color='blue'>:</font>any)<font color='blue'> -&gt; </font>void</font></li><li><font font-face='Courier' class='item_index'>json_boolean!(<font color='green'>s</font><font color='blue'>:</font>boolean)<font color='blue'> -&gt; </font>boolean</font></li><li><font font-face='Courier' class='item_index'>json_boolean!(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>boolean</font></li><li><font font-face='Courier' class='item_index'>json_float!(<font color='green'>s</font><font color='blue'>:</font>float)<font color='blue'> -&gt; </font>float</font></li><li><font font-face='Courier' class='item_index'>json_float!(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>float</font></li><li><font font-face='Courier' class='item_index'>json_float!(<font color='green'>s</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>float</font></li><li><font font-face='Courier' class='item_index'>json_integer!(<font color='green'>s</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>integer</font></li></ul><p align='justify' class='doc_paragraph'></p><a name='4611686021779273474'><hr size=0 style='page-break-before: always' /></a>
+		<a name='JSON_encoding'><hr size=0 /></a>
+		<table width='100%' class='item_header'>
+		<tr>
+			<td width='33%' align='left' valign='bottom'><i></i></td>
+			<td width='33%' align='center' valign='top'><i><a href='#__category_index__'>categories</a><br/><b>JSON encoding</b>
+				</i></td>
+			<td width='33%' align='right' valign='bottom'><i></i></td>
+		</tr>
+	</table>
+	<h2><span class=pretitle>&nbsp;</span>&nbsp;JSON encoding</h2>
+	<ul></ul><ul><li><font font-face='Courier' class='item_index'><a href='#4611686021779273442'>encode</a>(<font color='green'>self</font><font color='blue'>:</font>any)<font color='blue'> -&gt; </font>void</font></li></ul><p align='justify' class='doc_paragraph'></p><h1 style='page-break-before: always; page-break-after: avoid'><span class=pretitle>&nbsp;</span>&nbsp;Pier methods</h1>
+		<a name='4611686021779270834'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='api'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270866'>POST</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Harbor method</i></td>
+	</tr></table><h3>api(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;post&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> Create a new object of the given class
+ require a JSON body with the object data</p><a name='4611686021779270546'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='api'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270578'>GET</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Harbor method</i></td>
+	</tr></table><h3>api(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;get&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> Return the list of object of the class</p><a name='4611686021779270738'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='api'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270578'>GET</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Harbor method</i></td>
+	</tr></table><h3>api(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;delete&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> return the object identified by <b>obj_id</b></p><a name='4611686021779270642'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='api'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270578'>GET</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Harbor method</i></td>
+	</tr></table><h3>api(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;get&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> return the object identified by <b>obj_id</b></p><a name='4611686021779271362'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='api'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270866'>POST</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Harbor method</i></td>
+	</tr></table><h3>api(<font color='green'>req</font><font color='blue'>:</font>Http/http_handler, <font color='green'>http_method</font><font color='blue'>:</font>{&quot;post&quot;}, <font color='green'>app</font><font color='blue'>:</font>{&quot;pier&quot;}, <font color='green'>version</font><font color='blue'>:</font>string, <font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>class_name</font><font color='blue'>:</font>string, <font color='green'>obj_id</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> Update the identified object
+ require a JSON body with the object data</p><a name='4611686021779273442'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='encode'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779273474'>JSON encoding</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>encode(<font color='green'>self</font><font color='blue'>:</font>any)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> These functions define how to encode different types of objects to JSON format.</p><a name='4611686021779270450'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='get_class'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>get_class(<font color='green'>module_name</font><font color='blue'>:</font>string, <font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>class U {unknown}</h3><p align='justify' class='doc_paragraph'> <a href='#4611686021779270578'><font color='#'>Get</font></a> a class by name from a module, return unknown if not found or if the name does not correspond</p><a name='4611686021779270402'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='get_module'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>get_module(<font color='green'>self</font><font color='blue'>:</font>string)<font color='blue'> -&gt; </font>module U {unknown}</h3><p align='justify' class='doc_paragraph'> <a href='#4611686021779270578'><font color='#'>Get</font></a> a module by name, return unknown if not found or if the name does not correspond</p><a name='4611686021779270946'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='json_integer!'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>json_integer!(<font color='green'>s</font><font color='blue'>:</font>integer)<font color='blue'> -&gt; </font>integer</h3><p align='justify' class='doc_paragraph'> JSON parsing and encoding utilities</p><a name='4611686021779271282'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='json_keys'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>json_keys(<font color='green'>self</font><font color='blue'>:</font>table)<font color='blue'> -&gt; </font>list[string]</h3><p align='justify' class='doc_paragraph'> Extract the keys of a JSON object (represented as a table in Claire)</p><a name='4611686021779269298'><hr size=0 style='page-break-after: avoid' /></a>
+	<a name='set_db'><hr size=0 /></a>
+	<table width='100%' class='item_header'>
+		<tr>
+			<td width='20%' align='left'><i><a href='#__category_index__'>categories</a></i></td>
+			<td width='20%' align='center'><i><a href='#4611686021779270098'>Utils</a></i></td><td width='20%' align='center'><i>normal dispatch</i></td>
+	<td width='20%' align='center'><i></i></td><td width='20%' align='right'><i>Pier method</i></td>
+	</tr></table><h3>set_db(<font color='green'>db</font><font color='blue'>:</font>Db/Database)<font color='blue'> -&gt; </font>void</h3><p align='justify' class='doc_paragraph'> Set the database instance to be used by Dbo module</p></body>
+	</html>
