@@ -23,9 +23,47 @@ HTTP_METHODS :: {"get","post","put","delete","patch","copy","head"}  // supporte
 // @doc API
 // The well known ping pong API
 [api(req:Http/http_handler, http_method:string, path:{"ping"}) : void
--> echo("pong")]
+-> echo("\"pong\"")]
 
 // @doc API
 // The well known ping pong API
 [api(req:Http/http_handler, http_method:{"post"}, path:{"ping"}) : void
 -> echo("pong post")]
+
+token_is_valid? :: property()
+(open(token_is_valid?) := 3)
+
+AUTHORISATION_MODES :: list("none","bearer","list","allow-all")
+AUTH_MODE:string := "none"  // "none", "check", "bearer" 
+
+ALLOWED_TOKENS:list[string] :=  list<string>()   // used if AUTH_MODE is "list"
+
+[check?(req:Http/http_handler, http_method:string,args:listargs) : boolean
+-> if (AUTH_MODE = "none") false
+    else if (AUTH_MODE = "allow-all") true
+    else if (AUTH_MODE = "list") bearer(req) % ALLOWED_TOKENS
+    else if (AUTH_MODE = "bearer") apply(token_is_valid?, bearer(req))
+    else false]
+
+(open(check?) := 3)
+
+[setAuthMode(mode:string) : void -> AUTH_MODE := mode]
+
+[bearer(req:Http/http_handler) : string
+->  let auth_header := Http/get_http_header_in(req, "Authorization"),
+        parts := explode(auth_header, " ")
+    in (if (length(parts) = 2 & parts[1] = "Bearer") parts[2] else "")]
+
+
+
+/*
+   Harbor server command line options
+*/
+option_respond(self:{"-harbor-auth"}, l:list) : void ->
+	(if not(l) invalid_option_argument(),
+	AUTH_MODE := l[1],
+	l << 1)
+
+
+
+

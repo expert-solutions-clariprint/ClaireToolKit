@@ -21,19 +21,18 @@ option_respond(self:{"-listen-port"}, l:list) : void ->
 /*
    Harbor server command line options
 */
-option_respond(self:{"-listen-socket"}, l:list) : void ->
+[option_respond(self:{"-listen-socket"}, l:list) : void ->
 	(if not(l) invalid_option_argument(),
 	SERVER_SOCKET := l[1],
-	l << 1)
+	l << 1)]
 
 /*
    Harbor server command line options
 */
 [option_respond(self:{"-serve"},l: list) : void -> SERVE? := true]
 
-/* @doc Server
-   Start Harbor server
-*/
+// @doc Server
+// Start Harbor server
 [start_server()
 ->  let s := (if (length(SERVER_SOCKET) > 0)
 					(if isfile?(SERVER_SOCKET)
@@ -74,10 +73,10 @@ option_respond(self:{"-listen-socket"}, l:list) : void ->
                             for p in paths  api_params :add p,
                             Http/header(hdl, "Content-Type: application/json"),
                             //[0] call the API with the parameters ~S // api_params,
-                            try apply(api,api_params)
+                            try  apply(check?, api_params) & apply(api,api_params)
                             catch any
-                                (printf("**** HARBOR API error:\n~S\n", exception!()),
-                                Http/send_http_response(hdl,500))),
+                                (Http/send_http_response(hdl,500),
+                                printf("**** HARBOR API error:\n~S\n", exception!()))),
                         use_as_output(old_cout),
                         Http/terminate_http_response(hdl),
                         fclose(hdl),
