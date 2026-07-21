@@ -12,6 +12,9 @@
                     let key := trim(substring(line, 1, eqpos - 1)),
                         val := trim(substring(line, eqpos + 2,length(line)))
                     in (//[3] set env variable ~A : ~A // key, val,
+                        if (length(val) > 1 & val[1] = '"' & val[length(val)] = '"')
+                            (val := substring(val, 2, length(val) - 1),
+                            val := replace(val, "\\\"", "\"")),
                         setenv(key /+ "=" /+ val ),
                         none)),
                 //[2] done,
