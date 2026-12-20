@@ -4,7 +4,7 @@
 
 // create a root CA /////////////////////////
 
-ca_key :: rsa!(512)
+ca_key :: rsa!(2048)
 ca :: X509!(ca_key)
 
 (add_subject_entry(ca, "CN","CARoot"))
@@ -30,7 +30,7 @@ ca :: X509!(ca_key)
 // create a sub CA /////////////////////////
 
 
-subca_key :: rsa!(512)
+subca_key :: rsa!(2048)
 subca :: X509!(subca_key)
 
 (add_subject_entry(subca, "CN","SUB-CA"))
@@ -56,7 +56,7 @@ subca :: X509!(subca_key)
 // create a subsub CA /////////////////////////
 
 
-subsubca_key :: rsa!(512)
+subsubca_key :: rsa!(2048)
 subsubca :: X509!(subsubca_key)
 
 (add_subject_entry(subsubca, "CN","SUBSUB-CA"))
@@ -82,7 +82,7 @@ subsubca :: X509!(subsubca_key)
 
 // create an end user cert /////////////////////////
 
-cert_key :: rsa!(512)
+cert_key :: rsa!(2048)
 cert :: X509!(cert_key)
 
 (add_subject_entry(cert, "CN","bob"))

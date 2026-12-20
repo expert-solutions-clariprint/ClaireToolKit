@@ -43,7 +43,7 @@
 | **Dotenv** | Chargement `.env` | 106 | Fixture seule | README | **1,5/5** | P1 |
 | **Mysql** | Driver MySQL/MariaDB | 341 | Non | HTML (2006) | **1,5/5** | **P0** |
 | **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5** | **P0** |
-| **Openssl** | Wrapper OpenSSL | 2 790 | Manuel | HTML + README | **1,5/5** | **P0** |
+| **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P1 |
 | **Mail** | Email MIME/SMTP/POP | 1 719 | Cassés | HTML (2006) | **1,5/5** | P1 |
 | **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5** | **P0** |
 | **Dns** | Résolution DNS | 165 | Non | Non | **1/5** | P1 |
@@ -53,9 +53,12 @@
 
 > Priorités : **P0** = bug critique / sécurité / blocage fonctionnel ; **P1** = dette majeure à traiter à court terme ; **P2** = amélioration planifiée.
 
-### Remédiation effectuée — Json (20/12/2026)
+### Remédiations effectuées
 
-Le module `Json` a été mis à niveau en premier : parseur/encodeur réécrits (RFC 8259), échappements et paires de substitution UTF-16, nombres formatés, validation stricte avec erreurs positionnées, `null` pour les valeurs `unknown`, garde circulaire effective, dépendances `Iconv`/`Reader` supprimées, `init.cl` nettoyé (`v1.1.0`), README et 75 tests ajoutés. Score estimé après correction : **4/5**. Le détail initial ci-dessous est conservé pour traçabilité.
+- **Json (20/12/2026)** : parseur/encodeur réécrits (RFC 8259), échappements et paires de substitution UTF-16, nombres formatés, validation stricte avec erreurs positionnées, `null` pour les valeurs `unknown`, garde circulaire effective, dépendances `Iconv`/`Reader` supprimées, `init.cl` nettoyé (`v1.1.0`), README et 75 tests ajoutés. Score estimé après correction : **4/5**.
+- **Openssl (20/12/2026)** : AES-256-GCM réécrit (buffers corrects, tag vérifié avant écriture du clair, clé 32 octets validée), `openssl_error!` corrigé, buffers DER dynamiques (PKCS#7/X509/clés), fuites BIO/PKCS/RSA/stacks corrigées, `key!` passe par `EVP_PKEY_set1_*` + `free!`, DSA génère désormais sa clé, signatures par défaut en SHA-256, TLS durci (`SSL_get_error`, nettoyage/fermeture fd, plus de debug), dépendance morte `ssl_callbacks.cpp` supprimée, `init.cl` portable (`v1.1.0`), README et 39 tests ajoutés. Score estimé après correction : **4/5**.
+
+Le détail initial ci-dessous est conservé pour traçabilité.
 
 ---
 
@@ -401,20 +404,18 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — état `aborted?` jamais positionné : l'abandon propre est impossible (`source/model.cl:61,134`).
   - Mineur — `finish` signale ses erreurs avec le libellé copié `"write_port @ deflater"` (`source/model.cl:278`) ; `fclose(z)` dans les chemins d'échec d'initialisation (`:119`) ; doc inexacte (gzip = RFC 1952 et non 1950) ; en-têtes `zlibdll/` embarqués mais inutilisés par `init.cl` ; build Windows fragile (`realpath(getenv("_"))`, `init.cl:5,8`) ; aucun test dédié.
 
-#### Openssl — 1,5/5
+#### Openssl — 4/5 (mis à niveau le 20/12/2026 ; état initial 1,5/5)
 - **Rôle :** wrapper OpenSSL (clés, X509, PKCS#7/8/12, digests, signatures, chiffrement, TLS, AES), ~3 355 lignes.
-- **Points forts :** couverture fonctionnelle large ; documentation `@doc` riche ; wrappers `freeable_object` et classe d'erreur ; TLS client moderne (TLS≥1.2, SNI, ALPN, `SSL_set1_host`).
-- **Problèmes :**
-  - **Critique** — AES : `char* buff[256]` est un tableau de 256 pointeurs, pas un buffer d'octets, passé à `EVP_EncryptUpdate`/`EVP_DecryptUpdate` ⇒ débordement mémoire (`source/aes.cl:42,107`).
-  - **Critique** — AES-GCM : résultat de `EVP_DecryptFinal_ex` ignoré, donc tag d'authentification jamais validé ; extraction du tag fragile (`source/aes.cl:102,119`).
-  - **Critique** — `openssl_error!` écrit `buff[bufflen]` avec `bufflen` non initialisé (`source/common.cl:51`).
-  - **Critique** — `i2d(PKCS7)` écrit dans un buffer fixe de 20 000 octets sans contrôler le retour (`source/pkcs7.cl:80`).
-  - Majeur — `key!(rsa/dsa)` transfère la propriété à `EVP_PKEY` tout en gardant `src_rsa/src_dsa` qui libèrent aussi ⇒ double libération (`source/key.cl:113,121`).
-  - Majeur — `dsa!(nbits)` ne génère pas de clé ; retours de `PEM_read_bio_PUBKEY`, `X509_sign`, `add_extension` ignorés ; défaut SHA-1 (`source/key.cl:64,230`, `x509.cl:698`).
-  - Majeur — nombreuses fuites : `BIO` PKCS#8/12, `X509_STORE`/stacks PKCS#7, `RSA` via `EVP_PKEY_get1_RSA` (`source/pkcs8.cl:42`, `pkcs7.cl:228`, `key.cl:680`).
-  - Majeur — TLS : gestion d'erreurs par `errno` au lieu de `SSL_get_error`, boucle infinie possible si `SSL_write` renvoie 0, pas de `SSL_shutdown`/fermeture fd, `printf` de debug (`source/ssl.cl:103,163`).
-  - Majeur — build : `-L/opt/local/lib -lssl -lssl -lcrypto` codé en dur, dépendance à `../csrc/ssl_callbacks.cpp` généré et inutilisé (`init.cl:15,26`).
-  - Mineur — API/algorithmes obsolètes (DES, RC4, SHA-1, RSA 512 dans les tests), code TLS commenté, doc générée antérieure à AES, tests limités à un round-trip AES sans altération (`tests/aes.cl:9`).
+- **État actuel :** AES-256-GCM réécrit avec buffers EVP corrects et vérification du tag avant écriture du clair ; `openssl_error!` fiable ; buffers DER dynamiques ; gestion des ressources et erreurs renforcée sur X509/PKCS/clés ; TLS durci ; dépendance morte supprimée ; 39 tests passent (`tests/aes.cl` 14, `tests/core.cl` 25).
+- **Corrections apportées :**
+  - **AES** (`source/aes.cl`) : clé 32 octets validée, IV aléatoire 16 octets, format `IV || ciphertext || tag`, `EVP_DecryptFinal_ex` contrôlé et erreur explicite en cas d'altération/clé erronée, écriture du clair uniquement après authentification, libération du contexte en cas d'erreur.
+  - **Erreurs/DER** (`source/common.cl`) : suppression du `buff[bufflen]` non initialisé ; `i2d_octet_string`/`d2i_octet_string` vérifient allocations et retours ; algorithmes modernes ajoutés (`sha256/384/512`, `sha3-*`, AES, ChaCha20-Poly1305).
+  - **Clés** (`source/key.cl`) : `free!(key)`, `EVP_PKEY_set1_RSA/DSA` (fin du double free), `dsa!` génère la clé, contrôles des retours PEM/BIO, `EVP_MD_CTX_new/free`, `d2i_AutoPrivateKey`, libération des `RSA` issus de `EVP_PKEY_get1_RSA`.
+  - **X509/PKCS** (`source/x509.cl`, `pkcs7.cl`, `pkcs8.cl`, `pkcs12.cl`) : `i2d` dynamique (fin du buffer PKCS#7 de 20 000 octets), contrôles `X509_sign`/`X509_add_ext`/`PEM_read_bio_*`, libération des `BIO`/`X509_STORE`/stacks, PKCS#8 par défaut AES-256-CBC, PKCS#7 par défaut SHA-256 et AES-256-CBC, `PKCS12_parse` sans fuite, `get_signers` avec `X509_up_ref`.
+  - **TLS** (`source/ssl.cl`) : suppression du code commenté et des `printf` de debug, `SSL_get_error` dans `read_port`/`write_port`, nettoyage SSL/ctx/fd sur échec et `close_port`, vérification de tous les retours d'initialisation, initialisation OpenSSL moderne.
+  - **Build/doc** : `init.cl` supprime `-L/opt/local/lib` et `-lssl` dupliqué, détecte les dossiers de bibliothèques standards, retire `../csrc/ssl_callbacks.cpp` (fichier supprimé), version `v1.1.0` ; README mis à jour avec commandes de build/tests ; tests obsolètes remplacés.
+- **Reste à faire / limites :** certains `externC` utilisent encore des API RSA dépréciées OpenSSL 3 (`EVP_PKEY_get1_RSA`, `RSA_public_encrypt`…) ; `sclient!` n'est pas couvert par un test TLS automatisé local ; la doc HTML générée reste ancienne.
+- **Problèmes initiaux résolus :** débordement mémoire AES, tag GCM non vérifié, `openssl_error!` hors bornes, buffer PKCS#7 fixe, double free `key!`, DSA incomplet, fuites BIO/X509/RSA/stacks, TLS basé sur `errno`, build codé en dur, `ssl_callbacks.cpp` inutilisé, RSA 512 dans les tests.
 
 #### Mail — 1,5/5
 - **Rôle :** création, envoi SMTP et lecture MIME d'emails, ~1 876 lignes dont ~919 lignes mortes.

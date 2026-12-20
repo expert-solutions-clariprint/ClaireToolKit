@@ -25,7 +25,7 @@
 // In this section we'll create a sample Certification Authority by hand.
 // As a first step we need a key pair and a CA certificate :
 // \code
-// ca_key :: Openssl/rsa!(512)
+// ca_key :: Openssl/rsa!(2048)
 // ca :: Openssl/X509!(ca_key)
 // \/code
 // Then we'll add to the CA certificate a subject entry :
@@ -61,7 +61,7 @@
 // the same steps as above. Note that the user certificate is issued and signed with
 // the above certificate :
 // \code
-// cert_key :: Openssl/rsa!(512)
+// cert_key :: Openssl/rsa!(2048)
 // cert :: Openssl/X509!(cert_key)
 // 
 // (Openssl/add_subject_entry(cert, "CN","some_user"))
@@ -135,10 +135,14 @@ self_print(self:X509) : void ->
 //<sb> @doc X509
 // i2d(self) creates a DER encoded version of the given certificate.
 [i2d(self:X509) : string ->
-	externC("ClEnv->bufferStart();ClEnv->pushAttempt(20000)"),
-	externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
-	let len := externC("i2d_X509(self->x509_star, &buf)", integer)
-	in copy(externC("ClEnv->buffer", string), len)]
+	let olen := externC("i2d_X509(self->x509_star, NULL)", integer)
+	in (if (olen <= 0) openssl_error!(),
+		externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(olen)"),
+		externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
+		let len := externC("i2d_X509(self->x509_star, &buf)", integer)
+		in (if (len <= 0) openssl_error!(),
+			copy(externC("ClEnv->buffer", string), len)))]
 
 
 //<sb> @doc X509
@@ -159,9 +163,12 @@ self_print(self:X509) : void ->
 //<sb> @doc X509
 // X509!(k) construct a new X509 v3 certificate associated to the given public key.
 [X509!(k:key) : X509 ->
-	let x := externC("X509_new()", X509*),
-		serial := 0
-	in (externC("X509_set_pubkey(x, k->evp_key)"),
+	let x := externC("X509_new()", X509*)
+	in (if (externC("(x == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		if (externC("X509_set_pubkey(x, k->evp_key)", integer) = 0)
+			(externC("X509_free(x)"),
+			openssl_error!()),
 		if (externC("X509_set_version(x,2)", integer) = 0) //<sb> X509 v3
 			(externC("X509_free(x)"),
 			openssl_error!()),
@@ -245,7 +252,8 @@ self_print(self:X509) : void ->
 	if (externC("(namedup = X509_NAME_dup(name))", integer) = 0)
 		openssl_error!(),
 	if (externC("X509_set_issuer_name(self->x509_star, namedup)", integer) = 0)
-		openssl_error!(),
+		(externC("X509_NAME_free(namedup)"),
+		openssl_error!()),
 	self.issuer_cert := issuer)]
 
 
@@ -272,7 +280,9 @@ self_print(self:X509) : void ->
 	externC("X509V3_set_ctx(&ctx, self->issuer_cert->x509_star, self->x509_star, NULL, NULL, 0)"),
 	if (externC("(ext = X509V3_EXT_conf_nid(NULL, &ctx, nid, value))", integer) = 0)
 		openssl_error!(),
-	externC("X509_add_ext(self->x509_star, ext, -1)"),
+	if (externC("X509_add_ext(self->x509_star, ext, -1)", integer) = 0)
+		(externC("X509_EXTENSION_free(ext)"),
+		openssl_error!()),
 	externC("X509_EXTENSION_free(ext)")]
 
 //<sb> @doc X509
@@ -549,6 +559,9 @@ self_print(self:X509) : void ->
 [get_pubkey(self:X509) : key ->
 	let k := key!()
 	in (externC("k->evp_key = X509_get_pubkey(self->x509_star)"),
+		if (externC("(k->evp_key == NULL ? CTRUE : CFALSE)", boolean))
+			(externC("EVP_PKEY_free(k->evp_key); k->evp_key = NULL;"),
+			openssl_error!()),
 		k)]
 
 //<sb> @doc X509
@@ -624,7 +637,11 @@ self_print(self:X509) : void ->
 // X5092pem(self) returns a PEM encoded version of the given certificate.
 [X5092pem(self:X509) : string ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
-	externC("PEM_write_bio_X509(bp, self->x509_star)"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
+	if (externC("(PEM_write_bio_X509(bp, self->x509_star) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(bp)"),
+		openssl_error!()),
 	let len := externC("BIO_ctrl_pending(bp)", integer)
 	in (externC("ClEnv->bufferStart();ClEnv->pushAttempt(len)"),
 		externC("len = BIO_read(bp, ClEnv->buffer, len)"),
@@ -635,10 +652,14 @@ self_print(self:X509) : void ->
 // pem2X509(pem) creates a certificate from a PEM encoded version.
 [pem2X509(pem:string) : X509 ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	let len := length(pem),
 		x := new(X509)
 	in (externC("BIO_write(bp, pem, len)"),	
-		externC("PEM_read_bio_X509(bp, &x->x509_star, NULL,NULL)"),
+		if (externC("(PEM_read_bio_X509(bp, &x->x509_star, NULL,NULL) == NULL ? CTRUE : CFALSE)", boolean))
+			(externC("BIO_free(bp)"),
+			openssl_error!()),
 		externC("BIO_free(bp)"),
 		x)]
 
@@ -663,6 +684,8 @@ self_print(self:X509) : void ->
 // load_X509_pem(pem_file) loads a list of certificate from a file of
 // concatened PEM endoded X509 certificates.
 [load_X509_pem(pem_file:string) : list[X509] ->
+	if not(isfile?(pem_file))
+		error("Openssl: certificate file not found: ~A", pem_file),
 	let f := fopen(pem_file, "r"),
 		s := make_string(256,' '),
 		l := list<X509>()
@@ -695,11 +718,14 @@ self_print(self:X509) : void ->
 sign(self:X509, k:key, algo:DIGEST_ALGORYTHMS) : void ->
 	let a := (if (algo = "null") externC("(EVP_MD*)EVP_md_null()", EVP_MD*)
 		else externC("(EVP_MD*)EVP_get_digestbyname(algo)", EVP_MD*))
-	in externC("X509_sign(self->x509_star,k->evp_key,a)")
+	in (if (externC("(a == NULL ? CTRUE : CFALSE)", boolean))
+			error("Unknown digest algorithm ~A", algo),
+		if (externC("X509_sign(self->x509_star,k->evp_key,a)", integer) <= 0)
+			openssl_error!())
 
 //<sb> @doc X509
-// sign(self, k) is equivalent to sign(self, k, "sha1").
-sign(self:X509, k:key) : void => sign(self, k, "sha1")
+// sign(self, k) is equivalent to sign(self, k, "sha256").
+sign(self:X509, k:key) : void => sign(self, k, "sha256")
 
 //<sb> @doc X509
 // verify(self, k) verifies that the key k was the one that signed the certificate.
@@ -768,14 +794,14 @@ verify(self:X509, trusted:list[X509], untrusted:list[X509],
 	externC("X509_STORE_set_purpose(store, X509_PURPOSE_get_id(xptmp))"),
 	//<sb> init the verification context
 	if (externC("X509_STORE_CTX_init(ctx, store, self->x509_star, unt)", integer) = 0)
-		openssl_error!(),
+		(externC("sk_X509_free(unt); X509_STORE_free(store); X509_STORE_CTX_free(ctx)"),
+		openssl_error!()),
 	for co in trusted
 		let c := co as X509
 		in externC("X509_STORE_add_cert(store, c->x509_star)"),
 	//<sb> verify !
 	let bad? := (externC("X509_verify_cert(ctx)", integer) = 0)
-	in (externC("X509_STORE_free(store)"),
-		externC("X509_STORE_CTX_free(ctx)"),
+	in (externC("sk_X509_free(unt); X509_STORE_free(store); X509_STORE_CTX_free(ctx)"),
 		if bad?
 			(self.verify_message := last_error_string,
 			self.valid? := false,

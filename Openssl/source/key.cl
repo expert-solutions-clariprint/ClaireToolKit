@@ -58,14 +58,20 @@ DSA <: freeable_object(dsa*:DSA*)
 		openssl_error!(),
 	self]
 
-[dsa_generate_parameters_ex(dsa:DSA, nbits:(1 .. 1024)) : integer ->
-	externC("DSA_generate_parameters_ex(dsa->dsa_star, nbits,NULL,0,NULL,NULL,NULL)",integer)]
+[dsa_generate_parameters_ex(dsa:DSA, nbits:(1 .. 4096)) : integer ->
+	let rc := externC("DSA_generate_parameters_ex(dsa->dsa_star, nbits,NULL,0,NULL,NULL,NULL)",integer)
+	in (if (rc != 1) openssl_error!(),
+		rc)]
 
-[dsa_generate_key(nbits:(1 .. 1024)) : DSA ->
-	let x := externC("DSA_new()",DSA*),
-		dsa := DSA!(x)
-	in (dsa_generate_parameters_ex(dsa,nbits),
-		dsa)]
+[dsa_generate_key(nbits:(1 .. 4096)) : DSA ->
+	let x := externC("DSA_new()",DSA*)
+	in (if (externC("(x == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		let dsa := DSA!(x)
+		in (dsa_generate_parameters_ex(dsa, nbits),
+			if (externC("DSA_generate_key(dsa->dsa_star)", integer) != 1)
+				openssl_error!(),
+			dsa))]
 
 [dsa_size(self:DSA) : integer -> externC("DSA_size(self->dsa_star)",integer)]
 
@@ -84,12 +90,22 @@ RSA <: freeable_object(rsa*:RSA*)
 [RSA!(self:RSA*) : RSA => RSA(rsa* = self)]
 
 [rsa_generate_key_ex(nbits:integer) : RSA ->
+	if (nbits < 512)
+		error("RSA key size must be at least 512 bits (got ~A)", nbits),
 	let x := externC("RSA_new()", RSA*)
-	in (externC("
+	in (if (externC("(x == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		externC("
 		BIGNUM *bn = BN_new();
-		BN_set_word(bn, RSA_F4);
-		RSA_generate_key_ex(x,nbits,bn,NULL);
-		BN_free(bn);"),
+		if (bn == NULL || BN_set_word(bn, RSA_F4) != 1 || RSA_generate_key_ex(x, nbits, bn, NULL) != 1) {
+			if (bn) BN_free(bn);
+			RSA_free(x);
+			x = NULL;
+		} else {
+			BN_free(bn);
+		}"),
+		if (externC("(x == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
 		RSA!(x))]
 
 
@@ -107,13 +123,20 @@ EVP_PKEY* <: import()
 
 key <: freeable_object(evp_key:EVP_PKEY*, src_rsa:RSA, src_dsa:DSA)
 
-[key!() : key -> key(evp_key = externC("EVP_PKEY_new()", EVP_PKEY*))]
+[free!(self:key) : void ->
+	externC("if (self->evp_key) { EVP_PKEY_free(self->evp_key); self->evp_key = NULL; }")]
+
+[key!() : key ->
+	let pkey := externC("EVP_PKEY_new()", EVP_PKEY*)
+	in (if (externC("(pkey == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		key(evp_key = pkey))]
 
 
 [key!(rsa:RSA) : key ->
 	let k := key!()
 	in (k.src_rsa := rsa,
-		if (externC("EVP_PKEY_assign_RSA(k->evp_key, rsa->rsa_star)", integer) = 0)
+		if (externC("(EVP_PKEY_set1_RSA(k->evp_key, rsa->rsa_star) == 0 ? CTRUE : CFALSE)", boolean))
 			openssl_error!(),
 		k)]
 
@@ -121,19 +144,19 @@ key <: freeable_object(evp_key:EVP_PKEY*, src_rsa:RSA, src_dsa:DSA)
 [key!(dsa:DSA) : key ->
 	let k := key!()
 	in (k.src_dsa := dsa,
-		if (externC("EVP_PKEY_assign_DSA(k->evp_key, dsa->dsa_star)", integer) = 0)
+		if (externC("(EVP_PKEY_set1_DSA(k->evp_key, dsa->dsa_star) == 0 ? CTRUE : CFALSE)", boolean))
 			openssl_error!(),
 		k)]
 
 // @doc Key pair
 // rsa!(nbits) generates an RSA key pair (private and public keys) of the given size
-// nbits. nbits should be a 2 exponent.
+// nbits.
 [rsa!(nbits:integer) : key -> key!(rsa_generate_key_ex(nbits))]
 
 // @doc Key pair
-// rsa!(nbits) generates an DSA key pair (private and public keys) of the given size
-// nbits. nbits should be a 2 exponent.
-[dsa!(nbits:(1 .. 1024)) : key -> key!(dsa_generate_key(nbits))]
+// dsa!(nbits) generates a DSA key pair (private and public keys) of the given size
+// nbits.
+[dsa!(nbits:(1 .. 4096)) : key -> key!(dsa_generate_key(nbits))]
 
 // @doc Key pair
 // key_size(self:key) returns the size of the given key.
@@ -166,9 +189,14 @@ self_print(self:key) : void ->
 // private2pem(self, algo, pass) returns a string containing a PEM password
 // encoded version of the private key of the given key pair.
 [private2pem(self:key, algo:CYPHERS, pass:string) : string ->
+	if (externC("(EVP_get_cipherbyname(algo) == NULL ? CTRUE : CFALSE)", boolean))
+		error("Unknown cipher ~A", algo),
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
-	if (externC("(PEM_write_bio_PrivateKey(bp, self->evp_key, EVP_get_cipherbyname(algo),NULL,0,0,pass) == 0)", integer) = 1)
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
 		openssl_error!(),
+	if (externC("(PEM_write_bio_PrivateKey(bp, self->evp_key, EVP_get_cipherbyname(algo),NULL,0,0,pass) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(bp)"),
+		openssl_error!()),
 	let len := externC("BIO_ctrl_pending(bp)", integer)
 	in (externC("ClEnv->bufferStart()"),
 		externC("ClEnv->pushAttempt(len)"),
@@ -181,8 +209,11 @@ self_print(self:key) : void ->
 // encoded version of the private key of the given key pair.
 [private2pem(self:key) : string ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
-	if (externC("(PEM_write_bio_PrivateKey(bp, self->evp_key, NULL,NULL,0,0,NULL) == 0)", integer) = 1)
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
 		openssl_error!(),
+	if (externC("(PEM_write_bio_PrivateKey(bp, self->evp_key, NULL,NULL,0,0,NULL) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(bp)"),
+		openssl_error!()),
 	let len := externC("BIO_ctrl_pending(bp)", integer)
 	in (externC("ClEnv->bufferStart()"),
 		externC("ClEnv->pushAttempt(len)"),
@@ -198,12 +229,16 @@ self_print(self:key) : void ->
 // pem2private(pem) decodes a PEM pasword encoded private key.
 [pem2private(pem:string,pass:string) : key ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	let len := length(pem),
 		plen := length(pass),
 		k := key!()
 	in (externC("BIO_write(bp, pem, len)"),	
-		if (externC("(PEM_read_bio_PrivateKey(bp, &k->evp_key, NULL,plen?(void*)pass:NULL) == 0)", integer) = 1)
-			openssl_error!(),
+		if (externC("(PEM_read_bio_PrivateKey(bp, &k->evp_key, NULL,plen?(void*)pass:NULL) == NULL ? CTRUE : CFALSE)", boolean))
+			(externC("BIO_free(bp)"),
+			free!(k),
+			openssl_error!()),
 		externC("BIO_free(bp)"),
 		k)]
 
@@ -212,7 +247,11 @@ self_print(self:key) : void ->
 // encoded version of the public key of the given key pair.
 [public2pem(self:key) : string ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
-	externC("PEM_write_bio_PUBKEY(bp, self->evp_key)"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
+	if (externC("(PEM_write_bio_PUBKEY(bp, self->evp_key) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(bp)"),
+		openssl_error!()),
 	let len := externC("BIO_ctrl_pending(bp)", integer)
 	in (externC("ClEnv->bufferStart()"),
 		externC("ClEnv->pushAttempt(len)"),
@@ -224,10 +263,15 @@ self_print(self:key) : void ->
 // pem2public(pem) decodes a PEM encoded public key.
 [pem2public(pem:string) : key ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	let len := length(pem),
 		k := key!()
 	in (externC("BIO_write(bp, pem, len)"),	
-		externC("PEM_read_bio_PUBKEY(bp, &k->evp_key, NULL,NULL)"),
+		if (externC("(PEM_read_bio_PUBKEY(bp, &k->evp_key, NULL,NULL) == NULL ? CTRUE : CFALSE)", boolean))
+			(externC("BIO_free(bp)"),
+			free!(k),
+			openssl_error!()),
 		externC("BIO_free(bp)"),
 		k)]
 
@@ -239,24 +283,28 @@ self_print(self:key) : void ->
 // i2d_public(self) returns a string containing a DER
 // encoded version of the public key of the given key pair.
 [i2d_public(self:key) : string ->
-	externC("ClEnv->bufferStart()"),
-	externC("ClEnv->pushAttempt(4096)"),
-	externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
-	let len := externC("i2d_PublicKey(self->evp_key, &buf)", integer)
-	in (if (len = 0) openssl_error!(),
-		copy(externC("ClEnv->buffer", string), len))]
+	let olen := externC("i2d_PublicKey(self->evp_key, NULL)", integer)
+	in (if (olen <= 0) openssl_error!(),
+		externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(olen)"),
+		externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
+		let len := externC("i2d_PublicKey(self->evp_key, &buf)", integer)
+		in (if (len <= 0) openssl_error!(),
+			copy(externC("ClEnv->buffer", string), len)))]
 
 
 // @doc Key pair
 // i2d_private(self) returns a string containing a DER
 // encoded version of the private key of the given key pair.
 [i2d_private(self:key) : string ->
-	externC("ClEnv->bufferStart()"),
-	externC("ClEnv->pushAttempt(4096)"),
-	externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
-	let len := externC("i2d_PrivateKey(self->evp_key, &buf)", integer)
-	in (if (len = 0) openssl_error!(),
-		copy(externC("ClEnv->buffer", string), len))]
+	let olen := externC("i2d_PrivateKey(self->evp_key, NULL)", integer)
+	in (if (olen <= 0) openssl_error!(),
+		externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(olen)"),
+		externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
+		let len := externC("i2d_PrivateKey(self->evp_key, &buf)", integer)
+		in (if (len <= 0) openssl_error!(),
+			copy(externC("ClEnv->buffer", string), len)))]
 
 
 // @doc Key pair
@@ -275,7 +323,7 @@ self_print(self:key) : void ->
 	let buf := self,
 		len := length(self),
 		x := key()
-	in (if (externC("((x->evp_key = d2i_PrivateKey(EVP_PKEY_RSA,NULL,(const unsigned char**)&buf,len)) == NULL)",integer) = 1)
+	in (if (externC("((x->evp_key = d2i_AutoPrivateKey(NULL,(const unsigned char**)&buf,len)) == NULL)",integer) = 1)
 			openssl_error!(),
 		x)]
 
@@ -313,14 +361,16 @@ digest_context <: freeable_object(
 [digest_context!(algo:DIGEST_ALGORYTHMS) : digest_context ->
 	let md := (if (algo = "null") externC("(EVP_MD*)EVP_md_null()", EVP_MD*)
 				else externC("(EVP_MD*)EVP_get_digestbyname(algo)", EVP_MD*))
-	in (if (externC("md", integer) = 0) error("hash function unvailable for ~A algo", algo),
-		let ctx := externC("EVP_MD_CTX_create()", EVP_MD_CTX*)
-		in (if (externC("ctx",integer) = 0) error("not enought memory for digest_context allocation"),
+	in (if (externC("(md == NULL ? CTRUE : CFALSE)", boolean))
+			error("hash function unavailable for ~A algo", algo),
+		let ctx := externC("EVP_MD_CTX_new()", EVP_MD_CTX*)
+		in (if (externC("(ctx == NULL ? CTRUE : CFALSE)", boolean))
+				error("not enough memory for digest_context allocation"),
 			digest_context(context = ctx, hashalgo = md)))]
 
 
 free!(self:digest_context) : void ->
-	externC("EVP_MD_CTX_destroy(self->context)")
+	externC("if (self->context) { EVP_MD_CTX_free(self->context); self->context = NULL; }")
 
 
 // @doc Message digest, signing, verifying
@@ -572,12 +622,12 @@ EVP_CIPHER_CTX* <: import()
 crypt_context <: freeable_object(context:EVP_CIPHER_CTX*)
 
 free!(self:crypt_context) : void ->
-	externC("EVP_CIPHER_CTX_free(self->context)")
+	externC("if (self->context) { EVP_CIPHER_CTX_free(self->context); self->context = NULL; }")
 
 [crypt_context!() : crypt_context ->
 	let c := externC("EVP_CIPHER_CTX_new()", EVP_CIPHER_CTX*)
-	in (if (externC("c",integer) = 0) error("not enought memory for crypt_context allocation"),
-		externC("EVP_CIPHER_CTX_init(c)"),
+	in (if (externC("(c == NULL ? CTRUE : CFALSE)", boolean))
+			error("not enough memory for crypt_context allocation"),
 		crypt_context(context = c))]
 
 
@@ -679,15 +729,21 @@ write_port(self:RSA_public_cipher, buf:char*, len:integer) : integer ->
 		sz := (self.key_len - 11),
 		rsa* := externC("EVP_PKEY_get1_RSA(self->rsa->evp_key)", RSA*),
 		n := 0
-	in (while (len > 0)
+	in (if (externC("(rsa_star == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		while (len > 0)
 			let disp := len min sz,
 				olen := externC("RSA_public_encrypt(disp, (unsigned char*)buf,
 						(unsigned char*)pend->data, rsa_star, RSA_PKCS1_PADDING)", integer)
-			in (if (olen = -1) openssl_error!(),
+			in (if (olen = -1)
+					(externC("RSA_free(rsa_star)"),
+					openssl_error!()),
 				write_port(self.target, pend.Core/data, olen),
 				buf :+ disp,
 				len :- disp,
-				n :+ disp), n))
+				n :+ disp),
+		externC("RSA_free(rsa_star)"),
+		n))
 
 eof_port?(self:RSA_public_cipher) : boolean ->
 	((known?(pending_r, self) & eof_port?(self.pending_r)) & eof_port?(self.target))
@@ -699,7 +755,9 @@ read_port(self:RSA_public_cipher, buf:char*, len:integer) : integer ->
 		sz := self.key_len,
 		rsa* := externC("EVP_PKEY_get1_RSA(self->rsa->evp_key)", RSA*),
 		n := 0
-	in (while (len > 0)
+	in (if (externC("(rsa_star == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		while (len > 0)
 			let disp := remain_to_read(pend)
 			in (disp :min len,
 				if (disp > 0)
@@ -716,10 +774,14 @@ read_port(self:RSA_public_cipher, buf:char*, len:integer) : integer ->
 					let olen := externC("RSA_private_decrypt(pend->write_index,
 								(unsigned char*)pend->data, (unsigned char*)ClEnv->buffer,
 								rsa_star, RSA_PKCS1_PADDING)", integer)
-					in (if (olen = -1) openssl_error!(),
+					in (if (olen = -1)
+							(externC("RSA_free(rsa_star)"),
+							openssl_error!()),
 						pend.Core/write_index := olen),
 					externC("memcpy(pend->data, ClEnv->buffer, pend->write_index)"))
-				else break()), n))
+				else break()),
+		externC("RSA_free(rsa_star)"),
+		n))
 
 
 RSA_private_cipher <: filter(rsa:key, key_len:integer, pending_r:blob, pending_w:blob)
@@ -735,15 +797,21 @@ write_port(self:RSA_private_cipher, buf:char*, len:integer) : integer ->
 		sz := (self.key_len - 11),
 		rsa* := externC("EVP_PKEY_get1_RSA(self->rsa->evp_key)", RSA*),
 		n := 0
-	in (while (len > 0)
+	in (if (externC("(rsa_star == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		while (len > 0)
 			let disp := len min sz,
 				olen := externC("RSA_private_encrypt(disp, (unsigned char*)buf,
 						(unsigned char*)pend->data, rsa_star, RSA_PKCS1_PADDING)", integer)
-			in (if (olen = -1) openssl_error!(),
+			in (if (olen = -1)
+					(externC("RSA_free(rsa_star)"),
+					openssl_error!()),
 				write_port(self.target, pend.Core/data, olen),
 				buf :+ disp,
 				len :- disp,
-				n :+ disp), n))
+				n :+ disp),
+		externC("RSA_free(rsa_star)"),
+		n))
 
 eof_port?(self:RSA_private_cipher) : boolean ->
 	((known?(pending_r, self) & eof_port?(self.pending_r)) & eof_port?(self.target))
@@ -755,7 +823,9 @@ read_port(self:RSA_private_cipher, buf:char*, len:integer) : integer ->
 		sz := self.key_len,
 		rsa* := externC("EVP_PKEY_get1_RSA(self->rsa->evp_key)", RSA*),
 		n := 0
-	in (while (len > 0)
+	in (if (externC("(rsa_star == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		while (len > 0)
 			let disp := remain_to_read(pend)
 			in (disp :min len,
 				if (disp > 0)
@@ -772,10 +842,14 @@ read_port(self:RSA_private_cipher, buf:char*, len:integer) : integer ->
 					let olen := externC("RSA_public_decrypt(pend->write_index,
 								(unsigned char*)pend->data, (unsigned char*)ClEnv->buffer,
 								rsa_star, RSA_PKCS1_PADDING)", integer)
-					in (if (olen = -1) openssl_error!(),
+					in (if (olen = -1)
+							(externC("RSA_free(rsa_star)"),
+							openssl_error!()),
 						pend.Core/write_index := olen),
 					externC("memcpy(pend->data, ClEnv->buffer, pend->write_index)"))
-				else break()), n))
+				else break()),
+		externC("RSA_free(rsa_star)"),
+		n))
 
 
 

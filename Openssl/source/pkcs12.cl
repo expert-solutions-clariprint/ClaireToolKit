@@ -1,4 +1,3 @@
-
 // *********************************************************************
 // * CLAIRE                                            Sylvain Benilan *
 // * pkcs12.cl                                                         *
@@ -22,9 +21,16 @@
 // The generated PKCS12 is encrypted with the given password pass.
 [i2d(self:X509, pkey:key, name:string, pass:string) : string ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
-	externC("PKCS12 *p12 = PKCS12_create(pass, name, pkey->evp_key, self->x509_star, NULL, 0, 0, 0, 0, 0)"),
-	if (externC("i2d_PKCS12_bio(bp, p12)", integer) = 0)
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
 		openssl_error!(),
+	externC("PKCS12 *p12 = PKCS12_create(pass, name, pkey->evp_key, self->x509_star, NULL, 0, 0, 0, 0, 0)"),
+	if (externC("(p12 == NULL ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(bp)"),
+		openssl_error!()),
+	if (externC("i2d_PKCS12_bio(bp, p12)", integer) = 0)
+		(externC("PKCS12_free(p12); BIO_free(bp)"),
+		openssl_error!()),
+	externC("PKCS12_free(p12)"),
 	let len := externC("BIO_ctrl_pending(bp)", integer)
 	in (externC("ClEnv->bufferStart()"),
 		externC("ClEnv->pushAttempt(len)"),
@@ -36,26 +42,22 @@
 
 //<sb> @doc PKCS#12
 // d2i_PKCS12(self, pass) decode a PKCS#12 that have been encrypted with
-// a password. The returnes value is a tuple containing an X509 public certificate
+// a password. The returned value is a tuple containing an X509 public certificate
 // and its associated private key.
 [d2i_PKCS12(self:string, pass:string) : tuple(X509, key) ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	externC("BIO_write(bp, self, LENGTH_STRING(self))"),
 	externC("PKCS12 *p12 = d2i_PKCS12_bio(bp, NULL)"),
-	if externC("(p12 == NULL ? CTRUE : CFALSE)", boolean)
+	externC("BIO_free(bp)"),
+	if (externC("(p12 == NULL ? CTRUE : CFALSE)", boolean))
 		openssl_error!(),
-	externC("X509* x509 = X509_new()"),
-	if externC("(x509 == NULL ? CTRUE : CFALSE)", boolean)
-		openssl_error!(),
-	externC("EVP_PKEY* pkey = EVP_PKEY_new()"),
-	if externC("(pkey == NULL ? CTRUE : CFALSE)", boolean)
-		openssl_error!(),
-	if externC("(PKCS12_parse(p12, pass, &pkey, &x509, NULL) == 0 ? CTRUE : CFALSE)", boolean)
-		openssl_error!(),
+	externC("EVP_PKEY* pkey = NULL"),
+	externC("X509* x509 = NULL"),
+	if (externC("(PKCS12_parse(p12, pass, &pkey, &x509, NULL) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("if (pkey) EVP_PKEY_free(pkey); if (x509) X509_free(x509); PKCS12_free(p12)"),
+		openssl_error!()),
+	externC("PKCS12_free(p12)"),
 	tuple(X509(x509* = externC("x509", X509*)),
 		key(evp_key = externC("pkey", EVP_PKEY*)))]
-	
-
-
-
-

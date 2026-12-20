@@ -66,8 +66,8 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 						valid?:boolean = false)
 
 [free!(self:PKCS7) : void ->
-	externC("PKCS7_free(self->pkcs7_star)"),
-	externC("if (self->p7bio) BIO_free(self->p7bio)")]
+	externC("if (self->pkcs7_star) { PKCS7_free(self->pkcs7_star); self->pkcs7_star = NULL; }"),
+	externC("if (self->p7bio) { BIO_free(self->p7bio); self->p7bio = NULL; }")]
 
 // *********************************************************************
 // *   Part 2: PKCS#7 DER encoding                                     *
@@ -76,22 +76,29 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 // @cat PKCS#7
 // i2d(self) generates a DER encoded version of the given PKCS#7.
 [i2d(self:PKCS7) : string ->
-	externC("ClEnv->bufferStart()"),
-	externC("ClEnv->pushAttempt(20000)"),
-	externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
-	let len := externC("i2d_PKCS7(self->pkcs7_star, &buf)", integer)
-	in copy(externC("ClEnv->buffer", string), len)]
+	let olen := externC("i2d_PKCS7(self->pkcs7_star, NULL)", integer)
+	in (if (olen <= 0) openssl_error!(),
+		externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(olen)"),
+		externC("unsigned char* buf = (unsigned char*)ClEnv->buffer"),
+		let len := externC("i2d_PKCS7(self->pkcs7_star, &buf)", integer)
+		in (if (len <= 0) openssl_error!(),
+			copy(externC("ClEnv->buffer", string), len)))]
 
 
 // @cat PKCS#7
 // d2i_PKCS7(self) returns a DER decoded PKCS#7.
 [d2i_PKCS7(self:string) : PKCS7 ->
-	let p7* := externC("PKCS7_new()", PKCS7*),
-		p7 := PKCS7(pkcs7* = p7*),
-		len := length(self)
-	in (externC("p7->p7bio = NULL"),
-		if (externC("d2i_PKCS7(&p7_star, (const unsigned char**)&self, len)", integer) = 0)
-			openssl_error!(),
+	let p7 := PKCS7(pkcs7* = externC("PKCS7_new()", PKCS7*),
+					p7bio = externC("NULL", BIO*)),
+		len := length(self),
+		buf := self
+	in (if (externC("(p7->pkcs7_star == NULL ? CTRUE : CFALSE)", boolean))
+			(free!(p7),
+			openssl_error!()),
+		if (externC("(d2i_PKCS7(&p7->pkcs7_star, (const unsigned char**)&buf, len) == NULL ? CTRUE : CFALSE)", boolean))
+			(free!(p7),
+			openssl_error!()),
 		p7)]
 
 // *********************************************************************
@@ -103,7 +110,11 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 // PKCS72pem(self) generates a PEM encoded version of the given PKCS#7.
 [PKCS72pem(self:PKCS7) : string ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
-	externC("PEM_write_bio_PKCS7(bp, self->pkcs7_star)"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
+	if (externC("(PEM_write_bio_PKCS7(bp, self->pkcs7_star) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(bp)"),
+		openssl_error!()),
 	let len := externC("BIO_ctrl_pending(bp)", integer)
 	in (externC("ClEnv->bufferStart();ClEnv->pushAttempt(len)"),
 		externC("len = BIO_read(bp, ClEnv->buffer, len)"),
@@ -114,11 +125,15 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 // pem2PKCS7(pem) returns a PEM decoded PKCS#7.
 [pem2PKCS7(pem:string) : PKCS7 ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	let len := length(pem),
 		x := new(PKCS7)
-	in (externC("x->p7bio = NULL"),
+	in (externC("x->p7bio = NULL; x->pkcs7_star = NULL"),
 		externC("BIO_write(bp, pem, len)"),	
-		externC("PEM_read_bio_PKCS7(bp, &x->pkcs7_star, NULL,NULL)"),
+		if (externC("(PEM_read_bio_PKCS7(bp, &x->pkcs7_star, NULL,NULL) == NULL ? CTRUE : CFALSE)", boolean))
+			(externC("BIO_free(bp)"),
+			openssl_error!()),
 		externC("BIO_free(bp)"),
 		x)]
 
@@ -128,14 +143,27 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 
 [PKCS7!(x509:X509, k:key) : PKCS7 ->
 	externC("PKCS7 *p7 = PKCS7_new()"),
-	externC("PKCS7_set_type(p7,NID_pkcs7_signed)"),
-	externC("PKCS7_SIGNER_INFO *si = PKCS7_add_signature(p7, x509->x509_star, k->evp_key, EVP_sha1())"),
+	if (externC("(p7 == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
+	if (externC("(PKCS7_set_type(p7,NID_pkcs7_signed) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("PKCS7_free(p7)"),
+		openssl_error!()),
+	externC("PKCS7_SIGNER_INFO *si = PKCS7_add_signature(p7, x509->x509_star, k->evp_key, EVP_sha256())"),
+	if (externC("(si == NULL ? CTRUE : CFALSE)", boolean))
+		(externC("PKCS7_free(p7)"),
+		openssl_error!()),
 	/* If you do this then you get signing time automatically added */
-	externC("PKCS7_add_signed_attribute(si, NID_pkcs9_contentType, V_ASN1_OBJECT, OBJ_nid2obj(NID_pkcs7_data))"),
+	if (externC("(PKCS7_add_signed_attribute(si, NID_pkcs9_contentType, V_ASN1_OBJECT, OBJ_nid2obj(NID_pkcs7_data)) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("PKCS7_free(p7)"),
+		openssl_error!()),
 	/* we may want to add more certs */
-	externC("PKCS7_add_certificate(p7, x509->x509_star)"),
+	if (externC("(PKCS7_add_certificate(p7, x509->x509_star) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("PKCS7_free(p7)"),
+		openssl_error!()),
 	/* Set the content of the signed to 'data' */
-	externC("PKCS7_content_new(p7, NID_pkcs7_data)"),
+	if (externC("(PKCS7_content_new(p7, NID_pkcs7_data) == 0 ? CTRUE : CFALSE)", boolean))
+		(externC("PKCS7_free(p7)"),
+		openssl_error!()),
 	PKCS7(pkcs7* = externC("p7", PKCS7*), p7bio = externC("NULL", BIO*))]
 
 [add_certificate(self:PKCS7, cert:X509) : void ->
@@ -148,7 +176,8 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 
 
 [set_detached(self:PKCS7, detached?:boolean) : void ->
-	externC("PKCS7_set_detached(self->pkcs7_star, (detached_ask == CTRUE))")]
+	if (externC("(PKCS7_set_detached(self->pkcs7_star, (detached_ask == CTRUE)) == 0 ? CTRUE : CFALSE)", boolean))
+		openssl_error!()]
 
 [detached?(self:PKCS7) : boolean ->
 	externC("(PKCS7_is_detached(self->pkcs7_star) ? CTRUE : CFALSE)", boolean)]
@@ -202,16 +231,22 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 // for chain validation.
 [sign(signer:X509, pkey:key, chain:list[X509], data:port) : PKCS7 ->
 	externC("BIO *indata = BIO_new(BIO_s_mem())"),
+	if (externC("(indata == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	externC("unsigned char buf[512]"),
 	while not(eof?(data))
 		let len := read_port(data, externC("buf", char*), 512)
-		in externC("BIO_write(indata, (unsigned char*)buf, len)"),
+		in (if (len <= 0) break(),
+			externC("BIO_write(indata, (unsigned char*)buf, len)")),
 	externC("STACK_OF(X509)* stx509 = sk_X509_new_null()"),
+	if (externC("(stx509 == NULL ? CTRUE : CFALSE)", boolean))
+		(externC("BIO_free(indata)"),
+		openssl_error!()),
 	for co in chain
 		let c := co as X509
 		in externC("sk_X509_push(stx509, c->x509_star)"),
 	externC("PKCS7 *p7 =  PKCS7_sign(signer->x509_star, pkey->evp_key, stx509, indata, 0)"),
-	externC("BIO_free(indata)"),
+	externC("sk_X509_free(stx509); BIO_free(indata)"),
 	if externC("(p7 == NULL ? CTRUE : CFALSE)", boolean)
 		openssl_error!(),
 	PKCS7(pkcs7* = externC("p7", PKCS7*), p7bio = externC("NULL", BIO*))]
@@ -227,20 +262,28 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 [verify(self:PKCS7, trusted:list[X509], untrusted:list[X509], p:port) : boolean ->
 	externC("X509_STORE *store"),
 	externC("store = X509_STORE_new()"),
+	if (externC("(store == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	externC("X509_STORE_set_verify_cb_func(store, (int (*)(int, X509_STORE_CTX *))Openssl_verify_cb_integer1)"),
 	externC("X509_STORE_set_default_paths(store)"),
 	for co in trusted
 		let c := co as X509
 		in externC("X509_STORE_add_cert(store, c->x509_star)"),
 	externC("STACK_OF(X509)* stx509 = sk_X509_new_null()"),
+	if (externC("(stx509 == NULL ? CTRUE : CFALSE)", boolean))
+		(externC("X509_STORE_free(store)"),
+		openssl_error!()),
 	for co in untrusted
 		let c := co as X509
 		in externC("sk_X509_push(stx509, c->x509_star)"),
 	externC("BIO *outdata = BIO_new(BIO_s_mem())"),
+	if (externC("(outdata == NULL ? CTRUE : CFALSE)", boolean))
+		(externC("sk_X509_free(stx509); X509_STORE_free(store)"),
+		openssl_error!()),
 	if (externC("PKCS7_verify(self->pkcs7_star, stx509, store, NULL, outdata, 0)", integer) <= 0)
 		(self.verify_message := last_error_string,
 		self.valid? := false,
-		externC("BIO_free(outdata)"),
+		externC("sk_X509_free(stx509); X509_STORE_free(store); BIO_free(outdata)"),
 		false)
 	else
 		(self.verify_message := "signature verified",
@@ -252,7 +295,7 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 					if (len <= 0) break;"),
 					write_port(p, externC("buf", char*), len),
 			externC("}"),
-			externC("BIO_free(outdata)"),
+			externC("sk_X509_free(stx509); X509_STORE_free(store); BIO_free(outdata)"),
 			true))]
 
 // @doc PKCS#7
@@ -261,16 +304,22 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 // on indata.
 [encrypt(recipients:list[X509], indata:port) : PKCS7 ->
 	externC("STACK_OF(X509)* stx509 = sk_X509_new_null()"),
+	if (externC("(stx509 == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	for co in recipients
 		let c := co as X509
 		in externC("sk_X509_push(stx509, c->x509_star)"),
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		(externC("sk_X509_free(stx509)"),
+		openssl_error!()),
 	externC("char buf[512]"),
 	while not(eof?(indata))
 		let len := read_port(indata, externC("buf", char*), 512)
-		in externC("BIO_write(bp, buf, len)"),
-	externC("PKCS7* p7 = PKCS7_encrypt(stx509, bp, EVP_des_ede3_cbc(), PKCS7_BINARY)"),
-	externC("BIO_free(bp)"),
+		in (if (len <= 0) break(),
+			externC("BIO_write(bp, buf, len)")),
+	externC("PKCS7* p7 = PKCS7_encrypt(stx509, bp, EVP_aes_256_cbc(), PKCS7_BINARY)"),
+	externC("sk_X509_free(stx509); BIO_free(bp)"),
 	if externC("(p7 == NULL ? CTRUE : CFALSE)", boolean)
 		openssl_error!(),
 	PKCS7(pkcs7* = externC("p7", PKCS7*), p7bio = externC("NULL", BIO*))]
@@ -281,6 +330,8 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 // for the specified recipient public cetificate and associated private key pkey.
 [decrypt(p7:PKCS7, recipient:X509, pkey:key) : blob ->
 	externC("BIO* bp = BIO_new(BIO_s_mem())"),
+	if (externC("(bp == NULL ? CTRUE : CFALSE)", boolean))
+		openssl_error!(),
 	if (externC("PKCS7_decrypt(p7->pkcs7_star, pkey->evp_key, recipient->x509_star, bp, 0)", integer) <= 0)
 		(externC("BIO_free(bp)"),
 		openssl_error!()),
@@ -326,8 +377,12 @@ PKCS7 <: freeable_object(pkcs7*:PKCS7*,
 		in (externC("
 			int i;
 			for(i = 0; i < sk_X509_num(stx509);i++) {"),
-				l add X509(x509* = externC("sk_X509_value(stx509,i)",X509*)),
-			externC("}"), l)]
+				let c := externC("sk_X509_value(stx509,i)", X509*)
+				in (externC("X509_up_ref(c)"),
+					l :add X509(x509* = c)),
+			externC("}"),
+			externC("sk_X509_free(stx509)"),
+			l)]
 
 
 //<sb> @doc PKCS#7

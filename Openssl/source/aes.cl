@@ -1,124 +1,123 @@
+// @doc
+// AES-256-GCM authenticated encryption using the OpenSSL EVP API.
+//
+// The key must be exactly 32 bytes. The output format is:
+//   IV (16 bytes) || ciphertext || GCM tag (16 bytes)
+// The authentication tag is verified before any plaintext is written.
+
+[private/aes_check_key(aes_key:string) : void ->
+	if (length(aes_key) != 32)
+		error("AES-256-GCM requires a 32-byte key (got ~A bytes)", length(aes_key))]
+
+[private/aes_read_all(p:port) : string ->
+	let res := "",
+		chunk := fread(p, 4096)
+	in (while ((length(chunk) > 0))
+			(res :/+ chunk,
+			chunk := fread(p, 4096)),
+		res)]
+
+[aes_encrypt(input:port, out:port, aes_key:string) : port ->
+	aes_check_key(aes_key),
+	let ctx := externC("EVP_CIPHER_CTX_new()", EVP_CIPHER_CTX*)
+	in (try (
+		if (externC("(ctx == NULL ? CTRUE : CFALSE)", boolean))
+			error("AES: cannot allocate cipher context"),
+		externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(16)"),
+		if (externC("(RAND_bytes((unsigned char*)ClEnv->buffer, 16) == 1 ? CTRUE : CFALSE)", boolean) = false)
+			error("AES: cannot generate random IV"),
+		let iv := copy(externC("ClEnv->buffer", string), 16)
+		in (fwrite(iv, out),
+			if (externC("(EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) == 1 ? CTRUE : CFALSE)", boolean) = false)
+				openssl_error!(),
+			if (externC("(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 16, NULL) == 1 ? CTRUE : CFALSE)", boolean) = false)
+				openssl_error!(),
+			if (externC("(EVP_EncryptInit_ex(ctx, NULL, NULL, (const unsigned char*)aes_key, (const unsigned char*)iv) == 1 ? CTRUE : CFALSE)", boolean) = false)
+				openssl_error!(),
+			let done? := false
+			in (while (not(done?))
+					(let str := fread(input, 4096),
+						slen := length(str)
+					in (if (slen = 0)
+							done? := true
+						else
+							(externC("ClEnv->bufferStart()"),
+							externC("ClEnv->pushAttempt(slen + 32)"),
+							let olen := 0
+							in (externC("int _enc_outlen = 0;"),
+								if (externC("(EVP_EncryptUpdate(ctx, (unsigned char*)ClEnv->buffer, &_enc_outlen, (const unsigned char*)str, slen) == 1 ? CTRUE : CFALSE)", boolean) = false)
+									openssl_error!(),
+								externC("olen = _enc_outlen;"),
+								if (olen > 0)
+									externC("out->puts((char*)ClEnv->buffer, olen)")))))),
+			externC("ClEnv->bufferStart()"),
+			externC("ClEnv->pushAttempt(32)"),
+			let flen := 0
+			in (externC("int _enc_flen = 0;"),
+				if (externC("(EVP_EncryptFinal_ex(ctx, (unsigned char*)ClEnv->buffer, &_enc_flen) == 1 ? CTRUE : CFALSE)", boolean) = false)
+					openssl_error!(),
+				externC("flen = _enc_flen;"),
+				if (flen > 0)
+					externC("out->puts((char*)ClEnv->buffer, flen)")),
+			externC("ClEnv->bufferStart()"),
+			externC("ClEnv->pushAttempt(16)"),
+			if (externC("(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, ClEnv->buffer) == 1 ? CTRUE : CFALSE)", boolean) = false)
+				openssl_error!(),
+			externC("out->puts((char*)ClEnv->buffer, 16)"),
+			externC("if (ctx) { EVP_CIPHER_CTX_free(ctx); ctx = NULL; }"),
+			out))
+		catch any (
+			externC("if (ctx) { EVP_CIPHER_CTX_free(ctx); ctx = NULL; }"),
+			close(exception!())))]
 
 // @doc
-// AES encryption and decryption functions using OpenSSL EVP API
-// This implementation uses AES-256 in GCM mode, which provides both confidentiality and integrity.
-// The encryption function generates a random 16-byte IV for each encryption operation and prepends it to the output.
-// The decryption function reads the IV from the beginning of the input and uses it for decryption. The GCM authentication tag is also handled appropriately.
-[aes_encrypt(input:port, out:port, key:string) : port
--> let // out := port!()
-        dummy_out := true
-    in (
-    externC("
-    EVP_CIPHER_CTX *ctx = NULL;
-    int len = 0, ciphertext_len = 0;
-    ctx = EVP_CIPHER_CTX_new();
-    unsigned char iv[16] ;
-    if (RAND_bytes(iv, sizeof(iv)) != 1) {
-        Cerror(71, _string_(\"Error generating random IV\"),0);
-    }
-    out->puts((char*)iv, 16); // write IV at the beginning of the output
-
-    /* Initialise the encryption operation. */
-    if(1 != EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL))
-        Cerror(71, _string_(\"Error initializing encryption operation\"),0);
-
-    /* Set IV length if default 12 bytes (96 bits) is not appropriate */
-    EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 16, NULL);
-    // if(1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 12, NULL))
-    //    handleErrors();
-
-    /* Initialise key and IV */
-    if (1 != EVP_EncryptInit_ex(ctx, NULL, NULL, (const unsigned char *)key, (const unsigned char *)iv))
-        Cerror(71, _string_(\"Error initializing key and IV\"),0);
-
-    "),
-
-    let buff := ""
-    in (while (not(eof?(input))) (
-        let str := fread(input,128),
-            str_len := length(str)
-        in (//[1] read ~S bytes from input ~S // str_len, str,
-            externC("
-            char* buff[256];
-            int bufflen;
-            EVP_EncryptUpdate(ctx, (unsigned char *)buff, &bufflen, (const unsigned char*)str, str_len);
-            // printf(\"Encrypted %d bytes\\n\", bufflen);
-            out->puts(buff, bufflen);
-            ")))),
-    /* Finalise the encryption. Normally ciphertext bytes may be written at
-     * this stage, but this does not occur in GCM mode
-     */
-      externC("
-            char* buff[256];
-            int bufflen;
-            EVP_EncryptFinal_ex(ctx, (unsigned char *)buff, &bufflen);
-            // printf(\"EVP_EncryptFinal_ex %d bytes\\n\", bufflen);
-            out->puts(buff, bufflen);
-            "),
-
-
-    /* Add the tag */
-    externC("
-            unsigned char tag[16];
-            if(1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, tag))
-                Cerror(71, _string_(\"Error getting GCM tag\"),0);
-            out->puts(tag, 16);
-            "),
-    /* Clean up */
-    externC("EVP_CIPHER_CTX_free(ctx);"),
-    out)]
-
-// @doc
-// AES decryption function corresponding to the above encryption function.
-// It reads the IV from the beginning of the input, uses it for decryption, and handles the GCM authentication tag appropriately.
-[aes_decrypt(input:port,out:port, key:string) : port
--> let 
-        iv:string := fread(input, 16) // read IV from the beginning of the input
-    in (
-    externC("
-    EVP_CIPHER_CTX *ctx = NULL;
-    int len = 0, ciphertext_len = 0;
-    ctx = EVP_CIPHER_CTX_new();
-
-    /* Initialise the decryption operation. */
-    if(1 != EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL))       
-        Cerror(71, _string_(\"Error initializing decryption operation\"),0);
-
-    /* Set IV length if default 12 bytes (96 bits) is not appropriate */
-    if(1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 16, NULL))
-        Cerror(71, _string_(\"Error setting IV length\"),0);
-
-    /* Initialise key and IV */
-    if (1 != EVP_DecryptInit_ex(ctx, NULL, NULL, (const unsigned char *)key, (const unsigned char *)iv))
-        Cerror(71, _string_(\"Error initializing key and IV\"),0);
-    "),
-
-    let buff := ""
-    in (while (not(eof?(input))) (
-        let str := fread(input,128),
-            str_len := length(str),
-            tag := ""
-        in (//[1] read ~S bytes from input ~S // str_len, str,
-            if (eof?(input)) (
-                //[2] read tag from input ~S // str,
-                tag := substring(str, str_len - 16, str_len),
-                str_len :- 16),
-            externC("
-            char* buff[256];
-            int len;
-            EVP_DecryptUpdate(ctx, (unsigned char *)buff, &len, (const unsigned char*)str, str_len);
-            out->puts(buff, len);
-            "),
-            if (tag != "") externC("
-            if(1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, (void*)tag))
-                Cerror(71, _string_(\"Error setting GCM tag\"),0);")
-            ))),
-      externC("
-            char* buff[256];
-            int bufflen;
-            EVP_DecryptFinal_ex(ctx, (unsigned char *)buff, &bufflen);
-            out->puts(buff, bufflen);
-            "),
-
-    externC("EVP_CIPHER_CTX_free(ctx);"),
-    out)]
+// AES-256-GCM decryption. Reads IV (16 bytes), ciphertext and tag (16 bytes)
+// from input. The tag is checked before writing plaintext to out.
+[aes_decrypt(input:port, out:port, aes_key:string) : port ->
+	aes_check_key(aes_key),
+	let iv := fread(input, 16)
+	in (if (length(iv) != 16)
+			error("AES: truncated ciphertext (missing IV)"),
+		let data := aes_read_all(input)
+		in (if (length(data) < 16)
+				error("AES: truncated ciphertext (missing authentication tag)"),
+			let clen := length(data) - 16,
+				ciphertext := (if (clen > 0) substring(data, 1, clen) else ""),
+				tag := substring(data, clen + 1, length(data)),
+				ctx := externC("EVP_CIPHER_CTX_new()", EVP_CIPHER_CTX*)
+			in (try (
+				if (externC("(ctx == NULL ? CTRUE : CFALSE)", boolean))
+					error("AES: cannot allocate cipher context"),
+				if (externC("(EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) == 1 ? CTRUE : CFALSE)", boolean) = false)
+					openssl_error!(),
+				if (externC("(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, 16, NULL) == 1 ? CTRUE : CFALSE)", boolean) = false)
+					openssl_error!(),
+				if (externC("(EVP_DecryptInit_ex(ctx, NULL, NULL, (const unsigned char*)aes_key, (const unsigned char*)iv) == 1 ? CTRUE : CFALSE)", boolean) = false)
+					openssl_error!(),
+				if (externC("(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, (void*)tag) == 1 ? CTRUE : CFALSE)", boolean) = false)
+					openssl_error!(),
+				externC("ClEnv->bufferStart()"),
+				externC("ClEnv->pushAttempt(clen + 32)"),
+				let plen := 0
+				in (externC("int _dec_plen = 0;"),
+					if (externC("(EVP_DecryptUpdate(ctx, (unsigned char*)ClEnv->buffer, &_dec_plen, (const unsigned char*)ciphertext, clen) == 1 ? CTRUE : CFALSE)", boolean) = false)
+						openssl_error!(),
+					externC("plen = _dec_plen;"),
+					let plain := copy(externC("ClEnv->buffer", string), plen)
+					in (externC("ClEnv->bufferStart()"),
+						externC("ClEnv->pushAttempt(32)"),
+						let flen := 0
+						in (externC("int _dec_flen = 0;"),
+							if (externC("(EVP_DecryptFinal_ex(ctx, (unsigned char*)ClEnv->buffer, &_dec_flen) == 1 ? CTRUE : CFALSE)", boolean) = false)
+								error("AES-GCM authentication failed (wrong key or corrupted data)"),
+							externC("flen = _dec_flen;"),
+							if (flen > 0)
+								plain :/+ copy(externC("ClEnv->buffer", string), flen),
+							externC("if (ctx) { EVP_CIPHER_CTX_free(ctx); ctx = NULL; }"),
+							if (length(plain) > 0)
+								fwrite(plain, out),
+							out))))
+				catch any (
+					externC("if (ctx) { EVP_CIPHER_CTX_free(ctx); ctx = NULL; }"),
+					close(exception!())))))]

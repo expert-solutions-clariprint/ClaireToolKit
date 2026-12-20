@@ -1,32 +1,53 @@
 # Openssl
 
-`Openssl` is a Claire module that wraps OpenSSL APIs.
-It is mainly used with the `Http` module to provide HTTPS client connectivity.
+`Openssl` est un wrapper CLAIRE autour des API OpenSSL (OpenSSL 1.1+/3.x).
+Il est principalement utilisé avec le module `Http` pour la connectivité HTTPS.
 
-## Main functions
+## Fonctions principales
 
 ### `sclient!(addr:string, p:integer) : ssl_socket`
-Creates an SSL/TLS client socket connected to host `addr` on port `p`.
+Crée un socket TLS connecté à `addr` sur le port `p`. La vérification de la
+chaîne de certificats et du nom d'hôte est activée (`SSL_VERIFY_PEER`,
+`SSL_set1_host`), avec TLS 1.2 minimum et ALPN HTTP/1.1.
 
 ### `aes_encrypt(input:port, out:port, key:string) : port`
-Reads plaintext from `input`, writes encrypted data to `out`, and returns `out`.
+Chiffre le contenu de `input` en AES-256-GCM et écrit dans `out` :
+`IV (16 octets) || ciphertext || tag GCM (16 octets)`.
+La clé doit faire **exactement 32 octets**.
 
 ### `aes_decrypt(input:port, out:port, key:string) : port`
-Reads encrypted data from `input`, writes decrypted data to `out`, and returns `out`.
+Déchiffre le format produit par `aes_encrypt`, vérifie le tag GCM avant
+d'écrire le clair dans `out`, et échoue si la clé ou les données sont altérées.
 
-## Quick AES example
+## Exemple AES
 
-See `tests/aes.cl` for a complete round-trip encryption/decryption example.
+Voir `tests/aes.cl` pour un exemple complet de round-trip chiffrement/déchiffrement.
 
-From this module directory, run:
+## Build et tests
+
+Depuis le dossier du module :
 
 ```sh
-./Darwin-arm-g++16.0.0/Openssl -f tests/aes.cl -q
+claire -os 3 -cm
+./Darwin-arm-g++21.0.0/Openssl -f tests/aes.cl -q
+./Darwin-arm-g++21.0.0/Openssl -f tests/core.cl -q
 ```
+
+`claire -os 3 -cm` construit la bibliothèque et l'exécutable de test dans le
+dossier de plateforme (`Darwin-*` ou `Linux-*`). Adapter le chemin de
+l'exécutable à la plateforme courante.
+
+Les tests couvrent :
+
+- `tests/aes.cl` : AES-256-GCM (round-trip, clé invalide, altération IV/chiffré/tag,
+  données tronquées, données volumineuses) ;
+- `tests/core.cl` : digests, RSA, PEM/DER, X509, PKCS#8, PKCS#12 et PKCS#7.
 
 ## Notes
 
-- Source files are in `source/`.
-- Generated C++ files are in `csrc/`.
-- Additional generated API documentation is available in `doc/Openssl.html`.
-
+- Les sources sont dans `source/`.
+- Les fichiers C++ générés sont dans `csrc/`.
+- La documentation API générée est disponible dans `doc/Openssl.html`.
+- Les bibliothèques `-lssl -lcrypto` sont ajoutées par `init.cl` ; les chemins
+  standards (`/opt/local/lib`, Homebrew, `/usr/local/lib`, multiarch Linux)
+  sont détectés automatiquement.
