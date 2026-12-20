@@ -23,7 +23,7 @@
 | **Db** | Socle abstrait bases de données | 1 292 | Non | HTML (2006) | **3,5/5** | P1 |
 | **Sax** | Parseur XML SAX | 371 | Non | HTML (2006) | **2,5/5** | P2 |
 | **Dom** | DOM XML minimal | 274 | Non | Non | **2,5/5** | P2 |
-| **Md5** | Hachage MD5 | 115 | Non | Non | **2,5/5** | P2 |
+| **Md5** | Hachage MD5 | 115 | Oui (10 checks) | README | **2,5/5 → 4/5** | P2 |
 | **Zlib** | Compression zlib/gzip | 333 | Non | HTML (2006) | **2,5/5** | P1 |
 | **Redis** | Client Redis RESP | 523 | Manuel | README vide | **2,5/5** | P1 |
 | **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5** | P1 |
@@ -31,7 +31,7 @@
 | **Http** | Couche HTTP/CGI bas niveau | 1 216 | Non | HTML (2006) | **2,5/5** | **P0** |
 | **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 |
 | **Iconv** | Conversion de jeux de caractères | 460 | Oui (ad hoc) | Non | **2/5** | P1 |
-| **Casper** | Serveur HTTP pré-forké | 723 | Non | Non | **2/5** | P1 |
+| **Casper** | Serveur HTTP pré-forké | 450 | Oui (9 checks) | README | **2/5 → 4/5** | P1 |
 | **Gd** | Binding libgd | 539 | Non | Non | **2/5** | P1 |
 | **Wcl** | Runtime WebClaire/CGI | 2 253 | Non | HTML (2006) | **2/5** | **P0** |
 | **WebLocale** | Admin traductions WclSite | 166 | Non | Non | **2/5** | P1 |
@@ -58,6 +58,8 @@
 - **Json (20/12/2026)** : parseur/encodeur réécrits (RFC 8259), échappements et paires de substitution UTF-16, nombres formatés, validation stricte avec erreurs positionnées, `null` pour les valeurs `unknown`, garde circulaire effective, dépendances `Iconv`/`Reader` supprimées, `init.cl` nettoyé (`v1.1.0`), README et 75 tests ajoutés. Score estimé après correction : **4/5**.
 - **Openssl (20/12/2026)** : AES-256-GCM réécrit (buffers corrects, tag vérifié avant écriture du clair, clé 32 octets validée), `openssl_error!` corrigé, buffers DER dynamiques (PKCS#7/X509/clés), fuites BIO/PKCS/RSA/stacks corrigées, `key!` passe par `EVP_PKEY_set1_*` + `free!`, DSA génère désormais sa clé, signatures par défaut en SHA-256, TLS durci (`SSL_get_error`, nettoyage/fermeture fd, plus de debug), dépendance morte `ssl_callbacks.cpp` supprimée, `init.cl` portable (`v1.1.0`), README et 39 tests ajoutés. Score estimé après correction : **4/5**.
 - **Dotenv (20/12/2026)** : parseur `.env` réécrit (`KEY=value`, espaces optionnels, `export`, commentaires, quotes simples/doubles et échappements, valeurs vides, validation des clés, erreurs avec fichier:ligne), gestion du fichier/fermeture en cas d'erreur, `init.cl` nettoyé (`v1.1.0`), ajout dans `build.sh`, README corrigé et 25 tests ajoutés. Score estimé après correction : **4/5**.
+- **Md5 (20/12/2026)** : vérification/fermeture des fichiers et gestion des erreurs, factorisation `md5`/`md5_digest` et `md5_file`/`md5_file_digest`, `memset(ctx, 0, sizeof(*ctx))`, modernisation C++ (`register`, `byteReverse` portable), `init.cl` nettoyé (`v1.1.0`), README (avertissement sécurité) et 10 tests RFC 1321/fichiers ajoutés. Score estimé après correction : **4/5**.
+- **Casper (20/12/2026)** : suppression du doublon mort `source/server.cl`, correction de la création du fichier PID (test inversé), enregistrement de `SIGHUP` au démarrage, suppression du double `fclose` et des `unlink` non conditionnels, suppression du code de test embarqué, filtrage de l'environnement distant (`LD_*`, `DYLD_*`, noms invalides, bornes), `init.cl` nettoyé (`v1.1.0`), README et 9 tests ajoutés. Score estimé après correction : **4/5**.
 
 Le détail initial ci-dessous est conservé pour traçabilité.
 
@@ -263,15 +265,19 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — XSS `menus.cl:283` (`usrFullName` brut), `menus.cl:401` (`$["WINDOW TITLE"]` brut) ; `BASE_HTML_HEADERS` grossit à chaque requête (`menus.cl:387`) ; `html.cl:183-209` échappe `'` en `\"` ; `url_webapp_file` copie de `url_img` (`html.cl:72-88`) ; `xssFilter` transforme `=` en `:` (`form.cl:105`) ; `htmlFormParse` sans CSRF et jamais appelé (`form.cl:132`).
   - Mineur — `install_update.wcl:10` appelle `install_init()` inexistant ; balises `</from>` dans `langues.wcl:54,58,66,75,79` ; ~190 devises codées en dur (`monnaie.cl:70-385`), doublon `ALL` (`:72-73`) ; duplication `accueil.cl`/`menus_admin.cl` ; `MAIL` Clariprint codé en dur (`session.cl:283,305`) ; `end_of_part` appelé 3× (`:296-304`) ; typo `WLC_USE_SESSION` (`menus.cl:430`) ; encodage mixte ; en-têtes faux (`user.cl:3` « monnaie.wcl ») ; aucun test/README.
 
-#### Casper — 2/5
-- **Rôle :** serveur HTTP pré-forké (options `-casper`, `-su`, `-listen`, `-unix-socket`, `-maxchild`, `-timeout`, `-pid-file`, `-launchd`), 826 lignes dont 249 mortes.
-- **Points forts :** boucle maître/enfants lisible (`source/main.cl:293-349`), timeouts et reprise SIGHUP documentés, gestion des sockets/pid en sortie nominale.
-- **Problèmes :**
-  - Majeur — `source/server.cl` (249 l.) hors compilation (`init.cl:14` ne liste que `main.cl`) : doublons morts de `init_user`, `read_environment`, options `-prefork/-show-limits/-launchd` (`server.cl:36-163`) ; en-tête erroné « main.cl » (`server.cl:3`).
-  - Majeur — `create_pid_file` : test inversé `if isfile?(PID_FILE)` ⇒ pid file jamais créé, et `signal(SIGHUP, sighup_handler)` (`main.cl:150-156`) non enregistré ⇒ SIGHUP tue le process sans arrêt propre.
-  - Majeur — double `fclose(s)` sur SIGHUP (`main.cl:324` puis `347`) et `unlink(PID_FILE)` inconditionnel même en debug (`main.cl:348`).
-  - Majeur — code de test résiduel (`N::50000`, `AAClass`, routes `*/bob.wcl`, `bigtable`) dans le module (`main.cl:367-407`).
-  - Mineur — branche `if (length(UNIX_SOCKET)>0)` vide (`main.cl:295-297`) ; `option_usage` pid-file annonce `-log-file` (`main.cl:101`) ; `setpgrp()` retourne `getpgrp()` (`server.cl:188`) ; `setenv` sur données distantes sans filtrage (`main.cl:233-241`) ; `version = "v0.0.0"` (`init.cl:16`) ; aucun test/README ; portabilité Unix/launchd uniquement.
+#### Casper — 4/5 (mis à niveau le 20/12/2026 ; état initial 2/5)
+- **Rôle :** serveur HTTP pré-forké (options `-casper`, `-su`, `-listen`, `-unix-socket`, `-maxchild`, `-timeout`, `-log-file`, `-pid-file`), ~450 lignes.
+- **État actuel :** code mort supprimé, boucle serveur et gestion des signaux/PID corrigées, environnement distant filtré, code de test embarqué retiré ; 9 tests passent (`tests/test.cl`).
+- **Corrections apportées :**
+  - Suppression de `source/server.cl` (249 lignes mortes : doublons `init_user`, `read_environment`, options `-prefork/-show-limits/-launchd`).
+  - `create_pid_file` : test `isfile?` inversé corrigé (le fichier est désormais créé/écrasé), `signal(SIGHUP, sighup_handler)` déplacé dans `casper_loop` avec `SIGINT` ; avertissement si ancien fichier PID obsolète.
+  - `casper_loop` : suppression de la branche vide `if (length(UNIX_SOCKET)>0)` au profit d'un vrai log de démarrage (socket UNIX ou port TCP) ; suppression du double `fclose(s)` sur SIGHUP et des `unlink(PID_FILE)` non conditionnels (nettoyage uniquement hors debug si `HAVE_PID_FILE?`).
+  - Suppression du code de test embarqué (`N`, `AAClass`, `l`, routes `*/bob.wcl`, `bigtable*`).
+  - `read_environment` : validation des noms (`[A-Za-z_][A-Za-z0-9_]*`), rejet des variables dangereuses (`LD_*`, `DYLD_*`, `BASH_ENV`, `PYTHONPATH`, etc.), limite de 1024 variables et 16 Ko par entrée.
+  - `option_usage` : `-pid-file` corrigé, fautes « listening »/« maximum ».
+  - `init.cl` : version `v1.1.0`, boilerplate supprimé ; `README.md` ajouté ; tests `tests/test.cl` (filtrage env + fichier PID).
+- **Reste à faire / limites :** cible UNIX uniquement (`pwd.h`, fork, signaux) ; pas de test d'intégration réseau complet du serveur ; le mode launchd de l'ancien `server.cl` n'est plus présent.
+- **Problèmes initiaux résolus :** `server.cl` mort, création PID impossible, SIGHUP non capturé, double `fclose`/`unlink`, code de test embarqué, branche vide, `option_usage` erroné, `setenv` non filtré, version `v0.0.0`, absence de README/tests.
 
 #### Harbor — 2,5/5
 - **Rôle :** micro-framework API REST au-dessus de Wcl/Http, routage par surcharges de `Harbor/api`, serveur `-serve` (`-listen-port`, `-listen-socket`), 355 lignes.
@@ -391,13 +397,17 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — linkage non portable : `-lbind` sur tout non-Darwin, souvent inexistant sur Linux moderne (`init.cl:21`).
   - Mineur — manipulation directe des macros GC (`GC_STRING`, `_string_`, `addFast`) ; type `ty:integer` non contraint ; constantes recopiées ; aucun test, aucune doc, README absent.
 
-#### Md5 — 2,5/5
-- **Rôle :** hachage MD5 de chaînes/fichiers (hexadécimal ou digest brut), ~408 lignes.
-- **Points forts :** autonome, sans dépendance externe ; noyau MD5 classique bien commenté ; lecture fichier par blocs de 4096 ; API hex + digest brut.
-- **Problèmes :**
-  - Majeur — `fopen` non vérifié et jamais fermé dans `md5_file`/`md5_file_digest` : fuite de descripteur et crash possible si fichier absent (`source/model.cl:26,41`).
-  - Mineur — duplication des quatre fonctions (`source/model.cl:4,12`) ; `memset(ctx, 0, sizeof(ctx))` n'efface que la taille d'un pointeur (`source/cmd5.cpp:145`) ; C++ daté (`register` invalide en C++17, casts `unsigned*`, `<cstring>` non inclus, `cmd5.cpp:61,84`) ; version `v0.0.0`, `cmd5.h` déclaré sans chemin `include/` (`init.cl:9,11`).
-  - Majeur — aucun test, aucune doc module ; MD5 obsolète pour la sécurité, seul le README racine l'indique.
+#### Md5 — 4/5 (mis à niveau le 20/12/2026 ; état initial 2,5/5)
+- **Rôle :** hachage MD5 de chaînes/fichiers (hexadécimal ou digest brut), ~350 lignes.
+- **État actuel :** `md5`/`md5_digest` et `md5_file`/`md5_file_digest` factorisés ; fichiers vérifiés et toujours fermés (`try`/`catch`) ; fichier absent signalé ; conversion hexadécimale en CLAIRE ; noyau C++ modernisé ; README avec avertissement sécurité ; 10 tests passent (`tests/test.cl`, vecteurs RFC 1321, fixture et fichier multi-blocs).
+- **Corrections apportées :**
+  - `source/model.cl` : helper `md5_hex`, helper `md5_file_digest_of` avec `isfile?`, `fopen`/`fread` et fermeture garantie en cas d'erreur ; suppression des `sprintf` et de la duplication.
+  - `source/cmd5.cpp` : `memset(ctx, 0, sizeof(*ctx))`, suppression de `register`, `byteReverse` portable via `memcpy`, ajout de `<string.h>`.
+  - `init.cl` : version `v1.1.0` et boilerplate supprimé.
+  - `README.md` : API, exemple, avertissement MD5 obsolète pour la sécurité, commandes de test.
+  - Tests : `tests/test.cl` et `tests/fixture.txt`.
+- **Reste à faire / limites :** MD5 reste intrinsèquement inadapté à la sécurité (documenté) ; `MD5Update`/`MD5Final` conservent quelques casts `unsigned*` historiques sur `ctx->in` (sans impact fonctionnel sur les plateformes cibles actuelles).
+- **Problèmes initiaux résolus :** fuite/absence de fermeture des fichiers, `fopen` non vérifié, duplication, `sizeof(ctx)`, `register`, buffer hex via `sprintf`, version `v0.0.0`, absence de tests et de documentation.
 
 #### Zlib — 2,5/5
 - **Rôle :** filtres de compression/décompression deflate et gzip au-dessus de zlib, ~301 lignes Claire + en-têtes.

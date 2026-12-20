@@ -76,7 +76,7 @@ option_usage(self:{"-allow-ip"}) : tuple(string,string,string) ->
 
 option_usage(self:{"-listen"}) : tuple(string,string,string) ->
 	tuple("Port", "-listen <port:integer>",
-			"Sets the listnening port (default 10000).")
+			"Sets the listening port (default 10000).")
 
 option_usage(self:{"-unix-socket"}) : tuple(string,string,string) ->
 	tuple("Port", "-unix-socket <file:path>",
@@ -89,7 +89,7 @@ option_usage(self:{"-maxchild"}) : tuple(string,string,string) ->
 
 option_usage(self:{"-timeout"}) : tuple(string,string,string) ->
 	tuple("Timeout", "-timeout <ms:integer>",
-			"Sets the maximun execution duration for a request to " /+
+			"Sets the maximum execution duration for a request to " /+
 			"<ms> milliseconds (default 30000).")
 
 
@@ -98,7 +98,7 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 			"Redirect log lines to <file> (default is standard output).")
 
 option_usage(self:{"-pid-file"}) : tuple(string,string,string) ->
-	tuple("pid file", "-log-file <file:path>",
+	tuple("pid file", "-pid-file <file:path>",
 			"Produce a pid file.")
 
 [option_respond(self:{"-casper"},l: list) : void -> CASPER? := true]
@@ -148,12 +148,10 @@ option_respond(self:{"-pid-file"}, l:list) : void ->
 [create_pid_file() : void ->
 	if HAVE_PID_FILE?
 		(if isfile?(PID_FILE)
-			//[-100] == CASPER was unproperly terminated,
-		//[-100] == Create pid file ~A for pid ~S // PID_FILE, getpid(),
+			(printf("**** CASPER: stale pid file ~A overwritten\n", PID_FILE)),
 		let pidfile := fopen(PID_FILE, "w")
 		in (printf(pidfile, "~S", getpid()),
-			fclose(pidfile),
-			signal(SIGHUP, sighup_handler)))]
+			fclose(pidfile)))]
 
 
 /*********************************************************************/
@@ -227,19 +225,48 @@ option_respond(self:{"-pid-file"}, l:list) : void ->
 
 NULL_CHAR :: make_string(1,'\0')
 
+[private/is_env_name_char(c:char) : boolean ->
+	let code := integer!(c)
+	in ((code >= 48 & code <= 57) | (code >= 65 & code <= 90) |
+		(code >= 97 & code <= 122) | code = 95)]
+
+[private/is_env_name_start(c:char) : boolean ->
+	let code := integer!(c)
+	in ((code >= 65 & code <= 90) | (code >= 97 & code <= 122) | code = 95)]
+
+[private/valid_env_name?(env_name:string) : boolean ->
+	if (length(env_name) = 0 | not(is_env_name_start(env_name[1])))
+		false
+	else
+		let ok? := true
+		in (for i in (2 .. length(env_name))
+				(if not(is_env_name_char(env_name[i]))
+					ok? := false),
+			ok?)]
+
+[private/blocked_env_name?(env_name:string) : boolean ->
+	(env_name = "IFS" | env_name = "ENV" | env_name = "BASH_ENV" |
+	 env_name = "SHELLOPTS" | env_name = "BASHOPTS" | env_name = "GLOBIGNORE" |
+	 env_name = "PROMPT_COMMAND" | env_name = "PYTHONPATH" | env_name = "PERL5LIB" |
+	 env_name = "RUBYLIB" | env_name = "NODE_OPTIONS" |
+	 substring(env_name, 1, 3) = "LD_" | substring(env_name, 1, 5) = "DYLD_")]
+
 //<sb> read a casper env header that contains
 // some vardef terminated by a double '\0'
 // e.g: varname1=value1\0 ... varnameN=valueN\0\0
+// Remote environment is filtered: variable names must be valid and
+// dangerous loader/shell variables are ignored.
 [read_environment(c:port) : void ->
-	//[-100] == Read CASPER environment,
-	while not(eof?(c))
-		let vdef := freadline(c, NULL_CHAR)
-		in (if (length(vdef) = 0) break(),
-			if match_wildcard?(vdef, "*=*")
-				(//[-100] ~A // vdef,
-				setenv(vdef))),
-	//[-100] == Environment read
-	]
+	let count := 0
+	in (while (not(eof?(c)) & count < 1024)
+			(let vdef := freadline(c, NULL_CHAR)
+			in (if (length(vdef) = 0) break(),
+				count :+ 1,
+				let eqpos := find(vdef, "=")
+				in (if (eqpos > 1 & length(vdef) <= 16384)
+						(let env_name := substring(vdef, 1, eqpos - 1)
+						in (if (valid_env_name?(env_name) & not(blocked_env_name?(env_name)))
+								setenv(vdef)))))))]
 
 //<sb> fork as much as possible children (MAX_CHILD)
 // and process the request from the child
@@ -292,24 +319,24 @@ NULL_CHAR :: make_string(1,'\0')
 
 [casper_loop() : void ->
 	DEBUG_MODE? := (MAX_CHILD = 0),
-	if (length(UNIX_SOCKET) > 0)
-		//[-100] == Start CASPER server on UNIX domain socket ~A // UNIX_SOCKET
-	else
-		//[-100] == Start CASPER server on port ~S // LISTEN_PORT,
 	let s := (if (length(UNIX_SOCKET) > 0)
 					(if isfile?(UNIX_SOCKET)
-						(//[-100] == Unlink an existing UNIX socket file [~A] // UNIX_SOCKET,
-						unlink(UNIX_SOCKET)),
+						unlink(UNIX_SOCKET),
 					server!(UNIX_SOCKET))
 				else server!(LISTEN_PORT)),
 		closed? := false,
 		children := list<Child>(),
 		pending := list<port>()
-	in (signal(SIGINT, sigint_handler),
+	in (if (length(UNIX_SOCKET) > 0)
+			printf("**** CASPER: start server on UNIX domain socket ~A\n", UNIX_SOCKET)
+		else
+			printf("**** CASPER: start server on port ~S\n", LISTEN_PORT),
+		signal(SIGINT, sigint_handler),
+		signal(SIGHUP, sighup_handler),
 		
 		if not(DEBUG_MODE?) create_pid_file()
 		else if HAVE_PID_FILE?
-			//[-100] == In debug mode no support for pid file,
+			printf("**** CASPER: pid file is ignored in debug mode\n"),
 		
 		//<sb> enter server loop
 		while (not(SIGINT?) & //<sb> SIGINT raised, abort
@@ -327,8 +354,7 @@ NULL_CHAR :: make_string(1,'\0')
 		
 		//<sb> remove our pid file
 		if (not(DEBUG_MODE?) & HAVE_PID_FILE?)
-			(//[-100] == Remove pid file ~A // PID_FILE,
-			unlink(PID_FILE)),
+			unlink(PID_FILE),
 		
 		//<sb> handle ^C termination
 		if SIGINT?
@@ -342,11 +368,9 @@ NULL_CHAR :: make_string(1,'\0')
 			if not(closed?) fclose(s),
 			exit(3)),
 		
-		//<sb> handle proper termination, unlink our pid file
+		//<sb> handle proper termination
 		if SIGHUP?
-			(fclose(s),
-			unlink(PID_FILE),
-			exit(0)))]
+			exit(0))]
 
 
 [option_parsed() : void ->
@@ -355,54 +379,4 @@ NULL_CHAR :: make_string(1,'\0')
 		catch any
 			(printf("**** CASPER failure:\n~S\n", exception!()),
 			exit(1))]
-
-
-
-
-
-
-
-
-
-N :: 50000
-
-AAClass <: ephemeral_object()
-
-l :: list<any>()
-
-[load_wcl(self:{"*/bob.wcl"}) : void ->
-	?>bob<?
-	]
-
-
-[load_wcl(self:{"*/list.wcl"}) : void ->
-	(for i in (1 .. N)
-		l add AAClass()) ?>OK<?
-	]
-
-$DIM :: 100
-
-[load_wcl(self:{"*/bigtable.wcl"}) : void ->
-	?><table><?
-
-(for $r in (1 .. $DIM)
-	(princ("<tr>"),
-	let $col := ""
-	in (for $c in (1 .. $DIM)
-			$col :/+ "<td>" /+ string!($r) /+ "," /+ string!($c),
-		princ($col))))
-
-
-?></table><? ]
-
-[load_wcl(self:{"*/bigtable-echo.wcl"}) : void ->
-	?><table><?
-
-(for $r in (1 .. $DIM)
-	( ?><tr><?
-	for $c in (1 .. $DIM)
-		( ?><td><?= $r ?>,<?= $c)))
-
-
-?></table><? ]
 
