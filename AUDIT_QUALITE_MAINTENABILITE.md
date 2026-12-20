@@ -28,7 +28,7 @@
 | **Redis** | Client Redis RESP | 523 | Manuel | README vide | **2,5/5** | P1 |
 | **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5** | P1 |
 | **Pdf** | Génération/lecture PDF 1.4 | 11 923 | Scénarios sans asserts | HTML (2006) | **2,5/5** | P1 |
-| **Http** | Couche HTTP/CGI bas niveau | 1 216 | Non | HTML (2006) | **2,5/5** | **P0** |
+| **Http** | Couche HTTP/CGI bas niveau | 1 250 | Oui (37 checks) | README + HTML | **2,5/5 → 4/5** | P1 |
 | **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 |
 | **Iconv** | Conversion de jeux de caractères | 460 | Oui (ad hoc) | Non | **2/5** | P1 |
 | **Casper** | Serveur HTTP pré-forké | 450 | Oui (9 checks) | README | **2/5 → 4/5** | P1 |
@@ -41,7 +41,7 @@
 | **Gantt** | Diagrammes de Gantt PNG | 383 | Non | Non | **1,5/5** | P2 |
 | **LibLocale** | Moteur de localisation | 1 075 | Non | Non | **1,5/5** | P1 |
 | **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 |
-| **Mysql** | Driver MySQL/MariaDB | 341 | Non | HTML (2006) | **1,5/5** | **P0** |
+| **Mysql** | Driver MySQL/MariaDB | 360 | Oui (21 checks) | README + HTML | **1,5/5 → 4/5** | P1 |
 | **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5** | **P0** |
 | **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P1 |
 | **Mail** | Email MIME/SMTP/POP | 1 719 | Cassés | HTML (2006) | **1,5/5** | P1 |
@@ -60,6 +60,8 @@
 - **Dotenv (20/12/2026)** : parseur `.env` réécrit (`KEY=value`, espaces optionnels, `export`, commentaires, quotes simples/doubles et échappements, valeurs vides, validation des clés, erreurs avec fichier:ligne), gestion du fichier/fermeture en cas d'erreur, `init.cl` nettoyé (`v1.1.0`), ajout dans `build.sh`, README corrigé et 25 tests ajoutés. Score estimé après correction : **4/5**.
 - **Md5 (20/12/2026)** : vérification/fermeture des fichiers et gestion des erreurs, factorisation `md5`/`md5_digest` et `md5_file`/`md5_file_digest`, `memset(ctx, 0, sizeof(*ctx))`, modernisation C++ (`register`, `byteReverse` portable), `init.cl` nettoyé (`v1.1.0`), README (avertissement sécurité) et 10 tests RFC 1321/fichiers ajoutés. Score estimé après correction : **4/5**.
 - **Casper (20/12/2026)** : suppression du doublon mort `source/server.cl`, correction de la création du fichier PID (test inversé), enregistrement de `SIGHUP` au démarrage, suppression du double `fclose` et des `unlink` non conditionnels, suppression du code de test embarqué, filtrage de l'environnement distant (`LD_*`, `DYLD_*`, noms invalides, bornes), `init.cl` nettoyé (`v1.1.0`), README et 9 tests ajoutés. Score estimé après correction : **4/5**.
+- **Http (20/12/2026)** : assainissement des noms de fichiers et composants d'upload (path traversal), extraction robuste du boundary et parsing `Content-Disposition`, `Content-Encoding: gzip` à la place de `Accept-Encoding`, gzip sortant réactivé, `CONTENT_LENGTH` vide/invalide géré, `chunker` sécurisé (`snprintf` + parsing contrôlé), `pwrite_port`/`parse_continue_header?` corrigés, `Host` avec port, codes de statut étendus, `init.cl` nettoyé (`v1.2.0`), README et 37 tests ajoutés. Score estimé après correction : **4/5**.
+- **Mysql (20/12/2026)** : suppression du driver C++ mort, `dbTables` via `SHOW TABLES` (compatible MySQL 8), correction `SHOW TABLE STATUS LIKE`, libération/remise à `NULL` des `MYSQL_RES`, `dbFetch` protégé, fermeture propre du handle, mapping de types étendu, `init.cl` sans fichier `Darwin_mysql_inc` et avec flags `mysql_config` compilés/linkés correctement, conversion UTF-8, README et 21 tests de mapping ajoutés. Score estimé après correction : **4/5**.
 
 Le détail initial ci-dessous est conservé pour traçabilité.
 
@@ -194,17 +196,16 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — `externC` fragiles (`print_int`/`extract_int`, `load.cl:423-445`) ; `dbPrint(string)` fait `self++` (`dbprint.cl:80-84`).
   - Mineur — `dbDelete` renvoie `false` si l'objet n'est pas dans `DB_ID_MAP` malgré un DELETE réussi (`source/delete.cl:14-16`) ; `error.cl` vide ; code mort (`FILE_STORAGE`, `xssFilter`, `DataStorage`, `make_utc_date`) ; blocs commentés ; `use_module` sans version (`init.cl:5-7`) ; aucun test/doc.
 
-#### Mysql — 1,5/5
-- **Rôle :** driver MySQL/MariaDB pour Db, ~650 lignes.
-- **Points forts :** callbacks Db complets, escape via `mysql_blob` (`source/model.cl:51-76`), transactions, charset, surcharges `mySql!`, `createDatabase`, dump header/footer, `dbDuplicate`.
-- **Problèmes :**
-  - **Critique** — `mysql_list_tables` retiré de MySQL 8 (`source/model.cl:160`) alors que `Darwin_mysql_inc` cible mysql8 ⇒ non compilable/obsolète.
-  - Majeur — 321 lignes de driver C++ mort/dupliqué (`source/mysqldriver.cpp`/`include/mysqldriver.h`) jamais référencées par `model.cl` ni `made_of`.
-  - Majeur — portabilité : `init.cl:24` choisit `<mariadb/mysql.h>` hors Darwin, mais `Mysql.h:4` et `mysqldriver.h:13` incluent en dur `<mysql/mysql.h>` ; `init.cl:10-15` exécute `mysql_config` et écrit `Darwin_mysql_inc` à chaque build ; chemins Linux en dur (`init.cl:16`).
-  - Majeur — SQL invalide `SHOW TABLE STATUS LIKIE` (`source/model.cl:309`) ⇒ `dbTableInfo` cassé.
-  - Majeur — `dbTables` ignore le retour de `add_list` dans `externC` (`source/model.cl:163-169`).
-  - Majeur — `dbExecute` écrase `p->mRes` sans libérer (`source/model.cl:110`) et `dbCloseCursor` ne remet pas `mRes` à NULL (`:128-131`).
-  - Mineur — `close(self:MySqlDatabase)` ne ferme rien (`source/model.cl:200-202`) ; mapping de types incomplet (`:185-196`) ; `dbCreateDatabase` avale les erreurs (`:283`) ; coquilles « enought », « roolback », « retreview », paramètre `king` ; doc 2006 limitée à la connexion ; aucun test.
+#### Mysql — 4/5 (mis à niveau le 20/12/2026 ; état initial 1,5/5)
+- **Rôle :** driver MySQL/MariaDB pour Db, ~360 lignes `.cl`.
+- **État actuel :** compatible MySQL 8 (plus de `mysql_list_tables`), driver C++ mort supprimé, gestion mémoire des résultats corrigée, build via `mysql_config` propre, mapping de types étendu ; 21 tests passent (`tests/test.cl`) et l'exécutable de test se lie à `libmysqlclient` 8.x.
+- **Corrections apportées :**
+  - `source/model.cl` : `dbTables` via `execute("SHOW TABLES")` + `fetch` ; `SHOW TABLE STATUS LIKE` corrigé (avec échappement des quotes) ; `dbExecute` libère l'ancien `mRes` avant nouvelle requête ; `dbCloseCursor` libère et remet `mRes = NULL` ; `dbFree` ferme le curseur ; `dbFetch` protégé contre `mRes` nul ; `dbConnect` utilise `mysql_init(NULL)`, ferme le handle en cas d'échec et vérifie `mysql_set_character_set` ; `dbDisconnect` remet le handle à `NULL` ; `close` ferme réellement la connexion ; `mysql_sql_type` couvre varchar/char/enum/set, entiers, decimal/numeric, float/double/real, blob/binary, text/json, timestamp/datetime/date/time ; `dbCreateDatabase` journalise les erreurs ; typos et paramètre `king` corrigés ; fichier converti en UTF-8.
+  - Suppression de `source/mysqldriver.cpp` et `include/mysqldriver.h` (321 lignes mortes).
+  - `init.cl` : `mysql_config` écrit dans un fichier temporaire `/tmp` supprimé après lecture (plus de `Darwin_mysql_inc`), flags `-I` propagés aux options de compilation et `-L`/`-l` aux bibliothèques, ajout de `-L<prefix>/lib` pour les dépendances (zstd/ssl), header `<mysql/mysql.h>` ou `<mariadb/mysql.h>` selon l'installation, version `v1.1.0`.
+  - `README.md` ajouté, tests `tests/test.cl` (21 checks de mapping de types).
+- **Reste à faire / limites :** pas de test d'intégration avec un serveur MySQL réel dans cet environnement ; la documentation HTML historique reste ancienne.
+- **Problèmes initiaux résolus :** `mysql_list_tables` MySQL 8, driver C++ mort, portabilité/header/flags, `LIKIE`, `add_list` ignoré dans `externC`, fuites/double free `mRes`, `close` inutile, mapping de types incomplet, `dbCreateDatabase` silencieux, typos, absence de README/tests.
 
 #### Pgsql — 1/5
 - **Rôle :** driver PostgreSQL pour Db, ~325 lignes (dont `source/model.cl` 39 l. et `source/pgsqldriver.cpp` 237 l.).
@@ -230,16 +231,17 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ### 4.2 Web / HTTP / framework
 
-#### Http — 2,5/5
-- **Rôle :** couche HTTP bas niveau CGI/client : filtres chunked, content-length, boundary, échappement HTML, en-têtes/réponses, formulaires, uploads, GET/POST. ~1 150 lignes `.cl`.
-- **Points forts :** découpage clair par parties ; documentation inline `@doc/@cat` abondante ; filtres réutilisables propres (`chunker`, `content_length_spy`, `boundary_reader`) ; API client GET/POST/Basic auth ; dépendances déclarées (`Zlib`, `Openssl`, `Serialize`) ; version `v1.1.0`.
-- **Problèmes :**
-  - **Critique** — nom de fichier d'upload non assaini (`source/form.cl:241-247`) : seul `\` est découpé, `/` et `..` passent ⇒ path traversal ; chemin construit avec `WCL_SESSION`, `varname`, `original_name` sans validation.
-  - Majeur — `Accept-Encoding: gzip` émis comme en-tête de réponse au lieu de `Content-Encoding` (`source/http_filter.cl:251-253,360`) ; gzip sortant désactivé/commenté (`:359-362`) donc `output_gizped?` jamais vrai (`:121,283`).
-  - Majeur — `integer!(getenv("CONTENT_LENGTH"))` lève une erreur si la variable est absente/vide (`source/http_filter.cl:338-340`).
-  - Majeur — `chunker` : `char tmp[8]; sprintf(...)` (`source/port.cl:37`) déborde pour une longueur de chunk élevée.
-  - Majeur — parseur multipart fragile : extraction de boundary supposant `boundary=` présent (`source/form.cl:221`), `explode_content_disposition` découpe sur `"; "` et supprime aveuglément le dernier caractère (`:208-215`), lecture ligne par ligne sur données binaires (`:226`).
-  - Mineur — variable `heads` morte (`http_filter.cl:66-77`) ; `pwrite_port` retourne 0 sur device non-descriptor (`:49-62`) ; `Host` sans port (`:554-555`) ; détection d'en-tête par préfixe (`:191-195`) ; exceptions avalées dans `apply_callback` (`:90-92`) ; bannières « model.cl » copiées ; section 6 dupliquée (`port.cl:287`) ; doc HTML v1.0.0 de 2006 vs `init.cl:13` v1.1.0.
+#### Http — 4/5 (mis à niveau le 20/12/2026 ; état initial 2,5/5)
+- **Rôle :** couche HTTP bas niveau CGI/client : filtres chunked, content-length, boundary, échappement HTML, en-têtes/réponses, formulaires, uploads, GET/POST. ~1 250 lignes `.cl`.
+- **État actuel :** traversée de répertoire bloquée, parsing multipart/boundary fiabilisé, en-têtes gzip corrigés, chunker sécurisé, gestion `CONTENT_LENGTH` robuste, client HTTP amélioré ; 37 tests passent (`tests/test.cl`).
+- **Corrections apportées :**
+  - **Uploads (`source/form.cl`)** : helpers `safe_component`/`safe_filename` (nom de base uniquement, caractères autorisés, rejet de `.`/`..`), assainissement de `WCL_SESSION_NAME`, `WCL_SESSION`, `varname` et `original_name`, ouverture en `"wb"`, fermeture garantie, erreur si `WCL_UPLOAD_FOLDER` est vide.
+  - **Multipart (`source/form.cl`)** : `extract_boundary` robuste (boundary absent/quoté/avec paramètres), `explode_content_disposition` parsant `;` et `key=value` avec guillemets, `Content-Type` de partie correctement extrait, `handle_form_pair` pour `x-www-form-urlencoded` avec `=` dans la valeur.
+  - **Requêtes/réponses (`source/http_filter.cl`)** : émission de `Content-Encoding: gzip` lorsque `output_gizped?` est vrai, suppression de l'ajout par défaut d'`Accept-Encoding`, réactivation de `output_gizped?` dans `initialize_from_cgi_env`, `CONTENT_LENGTH` vide/invalide géré, `parse_continue_header?` corrigé (`self` au lieu de `self.source`), `pwrite_port` écrit toujours la sortie et ne masque plus les erreurs, journalisation des callbacks en échec, détection d'en-têtes avec `:` et parsing `Content-Length` robuste, codes HTTP étendus, `Host` avec port, suppression de `http?` inutilisé.
+  - **Chunker (`source/port.cl`)** : `snprintf` dans un buffer de 32 octets, parsing contrôlé de la taille de chunk, `parse_content_length` public, bannières/sections nettoyées.
+  - **Config/doc** : `init.cl` nettoyé (`v1.2.0`), `README.md` ajouté, `tests/test.cl` (37 checks) couvrant parsing, statuts, URLs, dispositions, chunked, en-têtes gzip, `CONTENT_LENGTH` vide, multipart et sanitization d'upload.
+- **Reste à faire / limites :** la lecture du corps multipart reste basée sur `boundary_reader`/`freadline` (les données binaires avec CRLF sont couvertes par les tests simples mais un test binaire exhaustif reste à ajouter) ; la doc HTML générée reste ancienne ; `output_gizped?` dépend du module `Zlib` (dont le bug `inflateEnd`/`deflateEnd` reste à corriger).
+- **Problèmes initiaux résolus :** path traversal upload, `Accept-Encoding` en réponse, gzip sortant désactivé, `CONTENT_LENGTH` vide en erreur, `sprintf` chunker, boundary/disposition fragiles, `heads` mort, `pwrite_port` non-descriptor, `Host` sans port, détection par préfixe, callbacks silencieux, bannières dupliquées, version/doc désynchronisées.
 
 #### Wcl — 2/5
 - **Rôle :** runtime WebClaire/CGI (handler, sessions, traces, rapports d'erreur HTML, options CLI) + module Apache `mod_wcl`, ~2 180 lignes `.cl` + `cgi/mod_wcl.c` (1 406 l.).
