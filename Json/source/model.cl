@@ -1,255 +1,376 @@
-
+// Json module — JSON encoder/decoder for CLAIRE
+//
+// API:
+//   Json/decode(s:string | p:port) : JSON_DATATYPE
+//   Json/decode_file(filename:string) : JSON_DATATYPE
+//   Json/encode(value, [p:port | filename:string, mode:string]) : boolean | port | void
+//   Json/table!() : table
+//
+// JSON values are mapped to:
+//   object -> table (string keys, unknown default)
+//   array  -> list
+//   string -> string
+//   number -> integer or float
+//   true/false -> boolean
+//   null   -> unknown
 
 JSON_DATATYPE :: (table U string U float U integer U boolean U {unknown} U list U tuple)
-//private/JSON_DATATYPE :: any 
 
-private/START :: { '{', // start table
-		'[', //start array
-		't', // true
-		'f', //false,
-		'"', // string
-		'n', // null
-		'-','0','1','2','3','4','5','6','7','8','9'} // number
+private/HEX_DIGITS :: "0123456789abcdef"
 
-private/ENDCHAR :: { '}',
-		']',
-		',',
-		':',
-		' ' }
+private/JsonParser <: ephemeral_object(
+		src:string,
+		pos:integer,
+		len:integer)
 
-private/DELIMETER :: {'{', '}', // table
-		'[',']',
-		',',
-		':',
-		't', // true
-		'f', //false,
-		'"', // string
-		'n', // null
-		'-','0','1','2','3','4','5','6','7','8','9'}
+[private/json_error(self:JsonParser, msg:string) : void ->
+	error("JSON error at position ~A: ~A", self.pos, msg)]
 
-private/dummy <: object()
-private/dummy_key <: object()
-private/dummy_unstack <: object()
-private/dummy_next <: private/dummy_unstack()
+[private/is_digit(c:char) : boolean ->
+	let code := integer!(c)
+	in (code >= 48 & code <= 57)]
 
-/*
-private/dummy_end_table <: object()
-private/dummy_end_list <: object()
-private/dummy_next <: object() */
+[private/skip_ws(self:JsonParser) : void ->
+	let goon? := true
+	in (while (goon?)
+			(if (self.pos > self.len)
+				goon? := false
+			else let c := self.src[self.pos]
+				in (if (c = ' ' | c = '\t' | c = '\n' | c = '\r')
+						self.pos :+ 1
+					else goon? := false)))]
 
-[hex2char(self:string) : char ->
-	let x := 0,
-		c1 := self[1],
-		c2 := self[2]
-	in (if (c1 > '0' & c1 <= '9')
-	 		x :+ ((integer!(c1) - integer!('0')))
-		else if (c1 >= 'A' & c1 <= 'F')
-			x :+ ((integer!(c1) - integer!('A') + 10))
-		else if (c1 >= 'a' & c1 <= 'f')
-			x :+ ((integer!(c1) - integer!('a') + 10)),
-		x :* 16,
-		if (c2 > '0' & c2 <= '9')
-	 		x :+ ((integer!(c2) - integer!('0')) * 1)
-		else if (c2 >= 'A' & c2 <= 'F')
-			x :+ ((integer!(c2) - integer!('A') + 10) * 1)
-		else if (c2 >= 'a' & c2 <= 'f')
-			x :+ ((integer!(c2) - integer!('a') + 10) * 1),
-		//[4] hex2char(self:~S) : ~S // self, x,
-		char!(x))]
+[private/at(self:JsonParser, c:char) : boolean ->
+	if (self.pos <= self.len) self.src[self.pos] = c else false]
 
-[private/read_string(p:port) : string
-->	let res := ""
-	in (while (let x := freadline(p,{'"',"\\u","\\n","\\\"","\\r","\\t","\\\\"})
-				in (//[0] x = ~S // x,
-					if (x[2] = "\\n")
-						(//[0] x[1] = ~S // x[1],
-							res :/+ x[1],
-							res :/+ "\n",
-							true)						
-					else if (x[2] = "\\\"")
-						(//[0] x[1] = ~S // x[1],
-							res :/+ x[1],
-							res :/+ "\"",
-							true)						
-					else if (x[2] = "\\\\")
-						(//[0] x[1] = ~S // x[1],
-							res :/+ x[1],
-							res :/+ "\\",
-							true)						
-					else if (x[2] = "\\r")
-						(//[0] x[1] = ~S // x[1],
-							res :/+ x[1],
-							res :/+ "\r",
-							true)						
-					else if (x[2] = "\\t")
-						(//[0] x[1] = ~S // x[1],
-							res :/+ x[1],
-							res :/+ "\t",
-							true)						
-					else if (x[2] = "\\u")
-						let u := (/* fread(p,1), */ ""),
-							str := "",
-							v1 := fread(p,2),
-							v2 := fread(p,2)
-						in (str :/+ string!(hex2char(v1)),
-							str :/+ string!(hex2char(v2)),
-							res :/+ x[1],
-							//[4] x[1] : ~S / ~A | str: ~S / ~A // x[1], length(x[1]), str,length(str),
-							let uu := Iconv/iconv(str,"UTF-8","UTF-16BE")
-							in (//[4] uu:~S / ~A // uu, length(uu),
-									res :/+ uu),
-							true)
-					else (res :/+ x[1],
-						if (length(res) > 0)
-							(if (res[length(res)] = '\\') (res :/+ string!(x[2]), true) else false)
-							else false
-							))) none,
+[private/at_digit(self:JsonParser) : boolean ->
+	if (self.pos <= self.len) is_digit(self.src[self.pos]) else false]
+
+[private/expect_char(self:JsonParser, c:char) : void ->
+	if (not(at(self, c)))
+		json_error(self, "expected '" /+ string!(c) /+ "'")
+	else self.pos :+ 1]
+
+[private/parse_hex4(self:JsonParser) : integer ->
+	if ((self.pos + 3) > self.len)
+		json_error(self, "incomplete unicode escape"),
+	let v1 := hex_value(self, self.src[self.pos]),
+		v2 := hex_value(self, self.src[self.pos + 1]),
+		v3 := hex_value(self, self.src[self.pos + 2]),
+		v4 := hex_value(self, self.src[self.pos + 3])
+	in (self.pos :+ 4,
+		(v1 * 4096) + (v2 * 256) + (v3 * 16) + v4)]
+
+[private/hex_value(self:JsonParser, c:char) : integer ->
+	let code := integer!(c)
+	in (if (code >= 48 & code <= 57) code - 48
+		else if (code >= 65 & code <= 70) code - 55
+		else if (code >= 97 & code <= 102) code - 87
+		else (json_error(self, "invalid hexadecimal digit"), 0))]
+
+[private/utf8_of_codepoint(code:integer) : string ->
+	if (code < 128)
+		string!(char!(code))
+	else if (code < 2048)
+		string!(char!(192 + (code / 64))) /+
+		string!(char!(128 + (code mod 64)))
+	else if (code < 65536)
+		string!(char!(224 + (code / 4096))) /+
+		string!(char!(128 + ((code / 64) mod 64))) /+
+		string!(char!(128 + (code mod 64)))
+	else
+		string!(char!(240 + (code / 262144))) /+
+		string!(char!(128 + ((code / 4096) mod 64))) /+
+		string!(char!(128 + ((code / 64) mod 64))) /+
+		string!(char!(128 + (code mod 64)))]
+
+[private/parse_unicode_escape(self:JsonParser) : string ->
+	let code := parse_hex4(self)
+	in (if (code >= 55296 & code <= 56319)
+			(if (not(at(self, '\\')) | ((self.pos + 1) > self.len))
+				json_error(self, "unpaired high surrogate")
+			else if (self.src[self.pos + 1] != 'u')
+				json_error(self, "unpaired high surrogate"),
+			self.pos :+ 2,
+			let low := parse_hex4(self)
+			in (if (low < 56320 | low > 57343)
+					json_error(self, "invalid low surrogate"),
+				let cp := 65536 + ((code - 55296) * 1024) + (low - 56320)
+				in utf8_of_codepoint(cp)))
+		else if (code >= 56320 & code <= 57343)
+			(json_error(self, "unpaired low surrogate"), "")
+		else utf8_of_codepoint(code))]
+
+[private/parse_string(self:JsonParser) : string ->
+	self.pos :+ 1, // skip opening quote
+	let res := "",
+		done? := false
+	in (while (not(done?))
+			(if (self.pos > self.len)
+				json_error(self, "unterminated string"),
+			let c := self.src[self.pos]
+			in (if (c = '"')
+					(self.pos :+ 1,
+					done? := true)
+				else if (c = '\\')
+					(self.pos :+ 1,
+					if (self.pos > self.len)
+						json_error(self, "unterminated escape sequence"),
+					let e := self.src[self.pos]
+					in (self.pos :+ 1,
+						if (e = '"')
+							res :/+ "\""
+						else if (e = '\\')
+							res :/+ "\\"
+						else if (e = '/')
+							res :/+ "/"
+						else if (e = 'b')
+							res :/+ string!(char!(8))
+						else if (e = 'f')
+							res :/+ string!(char!(12))
+						else if (e = 'n')
+							res :/+ "\n"
+						else if (e = 'r')
+							res :/+ "\r"
+						else if (e = 't')
+							res :/+ "\t"
+						else if (e = 'u')
+							res :/+ parse_unicode_escape(self)
+						else json_error(self, "invalid escape sequence")))
+				else if (integer!(c) < 32)
+					json_error(self, "unescaped control character in string")
+				else (res :/+ string!(c),
+					self.pos :+ 1))),
 		res)]
 
-[private/read_number(p:port) : (float U integer)
-->	let x := freadline(p,ENDCHAR),
-		v := x[1]
-	in (// //[0] x = ~S , eof? = ~S // x,
-		if (x[2] != "") unget(p,x[2]),
-		if (find(v,".") > 0) float!(v)
-		else integer!(v))]
+[private/parse_number(self:JsonParser) : (float U integer) ->
+	let start := self.pos,
+		is_float? := false
+	in (if (at(self, '-')) self.pos :+ 1,
+		if (self.pos > self.len)
+			json_error(self, "invalid number"),
+		if (at(self, '0'))
+			(self.pos :+ 1,
+			if (at_digit(self))
+				json_error(self, "leading zeros are not allowed"))
+		else if (at(self, '1') | at(self, '2') | at(self, '3') | at(self, '4') | at(self, '5') | at(self, '6') | at(self, '7') | at(self, '8') | at(self, '9'))
+			(self.pos :+ 1,
+			while (at_digit(self)) (self.pos :+ 1))
+		else json_error(self, "invalid number"),
+		if (at(self, '.'))
+			(is_float? := true,
+			self.pos :+ 1,
+			if (not(at_digit(self)))
+				json_error(self, "invalid fractional part"),
+			while (at_digit(self)) (self.pos :+ 1)),
+		if (at(self, 'e') | at(self, 'E'))
+			(is_float? := true,
+			self.pos :+ 1,
+			if (at(self, '+') | at(self, '-')) self.pos :+ 1,
+			if (not(at_digit(self)))
+				json_error(self, "invalid exponent"),
+			while (at_digit(self)) (self.pos :+ 1)),
+		let tok := substring(self.src, start, self.pos - 1)
+		in (if (is_float?) float!(tok) else integer!(tok)))]
 
-[decode(p:string) : JSON_DATATYPE -> decode(port!(p))]
+[private/expect_literal(self:JsonParser, lit:string, val:JSON_DATATYPE) : JSON_DATATYPE ->
+	let l := length(lit)
+	in (if ((self.pos + l - 1) > self.len)
+			json_error(self, "invalid literal")
+		else if (substring(self.src, self.pos, self.pos + l - 1) != lit)
+			json_error(self, "invalid literal"),
+		self.pos :+ l,
+		val)]
 
-[decode_file(filename:string) : JSON_DATATYPE -> 
-	let f := fopen(filename,"r"),
-		res := decode(f)
-	in (fclose(f),
+[private/parse_value(self:JsonParser) : JSON_DATATYPE ->
+	skip_ws(self),
+	if (self.pos > self.len)
+		json_error(self, "unexpected end of input"),
+	let c := self.src[self.pos]
+	in (if (c = '{') parse_object(self)
+		else if (c = '[') parse_array(self)
+		else if (c = '"') parse_string(self)
+		else if (c = 't') expect_literal(self, "true", true)
+		else if (c = 'f') expect_literal(self, "false", false)
+		else if (c = 'n') expect_literal(self, "null", unknown)
+		else if (c = '-' | is_digit(c)) parse_number(self)
+		else (json_error(self, "unexpected character '" /+ string!(c) /+ "'"), unknown))]
+
+[private/parse_array(self:JsonParser) : list ->
+	self.pos :+ 1, // skip '['
+	skip_ws(self),
+	let res := list<JSON_DATATYPE>()
+	in (if (at(self, ']'))
+			self.pos :+ 1
+		else (let done? := false
+			in (while (not(done?))
+					(res :add parse_value(self),
+					skip_ws(self),
+					if (at(self, ','))
+						(self.pos :+ 1,
+						skip_ws(self),
+						if (at(self, ']'))
+							json_error(self, "trailing comma in array"))
+					else if (at(self, ']'))
+						(self.pos :+ 1,
+						done? := true)
+					else json_error(self, "expected ',' or ']' in array")))),
 		res)]
-/*
-[print_stack(l:list) : void
-->	printf("=========\nstack(~I) \n=========\n",
-		(for i in l
-			(if (i % object) printf("~S,",isa(i)) else printf("~S,",i))))]
-*/
-[table!() : table -> make_table(string,JSON_DATATYPE,unknown)]
 
-// STACK:list := nil "
-
-[decode(p:port) : JSON_DATATYPE
-->	let escape?:boolean := false,
-		deep:integer := 0,
-		c:char := EOF,
-		stack := list<JSON_DATATYPE>(),
-		current:JSON_DATATYPE := unknown,
-		UNSTACK := dummy_unstack(),
-		NEXT := dummy_next(),
-		KEY := dummy_key(),
-		res:JSON_DATATYPE := unknown
-	in (// STACK := stack,
-		while (not(eof?(p)))
-			let x := freadline(p,DELIMETER),
-				val := (
-					//[2] x : ~S // x,
-					case x[2] (
-						{'"'} read_string(p),
-						{'['} (deep :+ 1, list<JSON_DATATYPE>()), 
-						{'t'} (fread(p,3), true),
-						{'f'} (fread(p,4), false),
-						{'n'} (fread(p,3), unknown),
-						{'{'} (deep :+ 1, make_table(string,JSON_DATATYPE,"")),
-						{'}',']'} (deep :- 1, UNSTACK),
-						{','} KEY,
-						{'$', ':' } KEY,
-						any (unget(p,x[2]), read_number(p)))) // "
-			in (//[2] -----------------------------------------------------------------------,
-				//[2] val : ~S x = ~S  deep: ~S stack:~S// val,x,deep,length(stack),
-				// print_stack(stack),
-				case val (
-					dummy_key (none),
-					dummy_unstack
-						(//[2] unstack ~S ... // stack,
-						shrink(stack,length(stack) - 1),
-						//[3] ... unstack ~S // stack,
-						none),
-					any (//[2] any :  ~S // val,
-						if (length(stack) = 0) (if unknown?(res) res := val, stack :add val)
-						else if (last(stack) % list)
-							(
-							//[2] add to list :  ~S // val,
-							let l := last(stack) in l :add val,
-							if (val % (list U table)) stack :add val)
-						else if (last(stack) % table & val % (string))
-							stack :add val
-						else if (last(stack) % string & stack[length(stack) - 1] % table)
-							(
-							let k := last(stack),
-								t := stack[length(stack) - 1]
-							in (t[k] := val,
-								shrink(stack,length(stack) - 1),
-								if (val % (list U table)) stack :add val))
-						else error("??")))),
+[private/parse_object(self:JsonParser) : table ->
+	self.pos :+ 1, // skip '{'
+	skip_ws(self),
+	let res := table!()
+	in (if (at(self, '}'))
+			self.pos :+ 1
+		else (let done? := false
+			in (while (not(done?))
+					(skip_ws(self),
+					if (not(at(self, '"')))
+						json_error(self, "expected string key in object"),
+					let key := parse_string(self)
+					in (skip_ws(self),
+						if (not(at(self, ':')))
+							json_error(self, "expected ':' after object key"),
+						self.pos :+ 1,
+						res[key] := parse_value(self),
+						skip_ws(self),
+						if (at(self, ','))
+							(self.pos :+ 1,
+							skip_ws(self),
+							if (at(self, '}'))
+								json_error(self, "trailing comma in object"))
+						else if (at(self, '}'))
+							(self.pos :+ 1,
+							done? := true)
+						else json_error(self, "expected ',' or '}' in object"))))),
 		res)]
+
+[decode(p:string) : JSON_DATATYPE ->
+	let parser := JsonParser(src = p, pos = 1, len = length(p))
+	in (let res := parse_value(parser)
+		in (skip_ws(parser),
+			if (parser.pos <= parser.len)
+				json_error(parser, "unexpected trailing character '" /+ string!(parser.src[parser.pos]) /+ "'"),
+			res))]
+
+[private/read_all(p:port) : string ->
+	let res := "",
+		chunk := fread(p, 8192)
+	in (while ((length(chunk) > 0))
+			(res :/+ chunk,
+			chunk := fread(p, 8192)),
+		res)]
+
+[decode(p:port) : JSON_DATATYPE -> decode(read_all(p))]
+
+[decode_file(filename:string) : JSON_DATATYPE ->
+	if (not(isfile?(filename)))
+		error("JSON: file not found: ~A", filename),
+	let f := fopen(filename, "r")
+	in (try (let res := decode(f) in (fclose(f), res))
+		catch any (fclose(f), close(exception!())))]
+
+[table!() : table -> make_table(string, JSON_DATATYPE, unknown)]
+
+// --------------------------------------------------------------------
+// Encoding
+// --------------------------------------------------------------------
 
 ENCODE_OBJ:list := list<any>()
 MAX_DEPTH:integer := 40
 CUR_DEPTH:integer := 0
 
-[initCircularGruard() : void -> shrink(ENCODE_OBJ,0), CUR_DEPTH := 0]
+[initCircularGruard() : void -> shrink(ENCODE_OBJ, 0), CUR_DEPTH := 0]
 
-[encode(self:{unknown}) : boolean -> princ("null"),true]
+[private/encode_string(self:string) : void ->
+	princ("\""),
+	for i in (1 .. length(self))
+		(let c := self[i],
+			code := integer!(c)
+		in (if (c = '"')
+				princ("\\\"")
+			else if (c = '\\')
+				princ("\\\\")
+			else if (code = 8)
+				princ("\\b")
+			else if (code = 12)
+				princ("\\f")
+			else if (code = 10)
+				princ("\\n")
+			else if (code = 13)
+				princ("\\r")
+			else if (code = 9)
+				princ("\\t")
+			else if (code < 32)
+				(princ("\\u00"),
+				princ(substring(HEX_DIGITS, (code / 16) + 1, (code / 16) + 1)),
+				princ(substring(HEX_DIGITS, (code mod 16) + 1, (code mod 16) + 1)))
+			else princ(string!(c)))),
+	princ("\"")]
 
-[encode(self:string) : boolean -> printf("~S",self),true]
+[encode(self:{unknown}) : boolean -> princ("null"), true]
+
+[encode(self:string) : boolean -> encode_string(self), true]
 
 [encode(self:tuple) : boolean -> encode(list!(self))]
 
+[encode(self:float) : boolean -> printf("~A", self), true]
 
-[encode(self:float) : boolean -> printf("~A",self),true]
-
-[encode(self:integer) : boolean -> printf("~A",self),true]
+[encode(self:integer) : boolean -> printf("~A", self), true]
 
 [encode(self:boolean) : boolean -> if self princ("true") else princ("false"), true]
 
-
-[encode(self:table) : boolean -> 
-	if not(CUR_DEPTH > MAX_DEPTH) // self % ENCODE_OBJ
-	printf("{~I}",
+[encode(self:table) : boolean ->
+	if (CUR_DEPTH > MAX_DEPTH | self % ENCODE_OBJ)
+		(princ("null"), true)
+	else
 		(ENCODE_OBJ :add self,
+		princ("{"),
 		let _graph := self.mClaire/graph,
 			first? := true
-		in	(for i in (1 .. (length(_graph) / 2))
-				let key := _graph[2 * i - 1],
+		in (for i in (1 .. (length(_graph) / 2))
+				(let key := _graph[2 * i - 1],
 					_value := _graph[2 * i]
-				in	(CUR_DEPTH :+ 1,
-					if known?(_value)
-						(if first? first? := false else printf(","),
-						printf("~S:~I",key,encode(_value))),
-					CUR_DEPTH :- 1
-				))
-		)
-	) else princ("null"),
-	true]
+				in (if (known?(key))
+						(if first? first? := false else princ(","),
+						if (key % string)
+							encode_string(key as string)
+						else error("JSON: object keys must be strings"),
+						princ(":"),
+						CUR_DEPTH :+ 1,
+						encode(_value),
+						CUR_DEPTH :- 1)))),
+		shrink(ENCODE_OBJ, length(ENCODE_OBJ) - 1),
+		princ("}"),
+		true)]
 
-//					else printf("~S:null"))))]
-
-[encode(self:list) : boolean -> 
-	if not( CUR_DEPTH > MAX_DEPTH) // /* self % ENCODE_OBJ */
-	printf("[~I]",(
-		// ENCODE_OBJ :add self,
-		let first?  := true
-		in (for i in self (
-				if first? first? := false else printf(","),
+[encode(self:list) : boolean ->
+	if (CUR_DEPTH > MAX_DEPTH | self % ENCODE_OBJ)
+		(princ("null"), true)
+	else
+		(ENCODE_OBJ :add self,
+		princ("["),
+		let first? := true
+		in (for i in self
+				(if first? first? := false else princ(","),
 				CUR_DEPTH :+ 1,
 				encode(i),
-				CUR_DEPTH :- 1
-			)
-		)
-	))
-	else princ("null"),
-	true]
+				CUR_DEPTH :- 1)),
+		shrink(ENCODE_OBJ, length(ENCODE_OBJ) - 1),
+		princ("]"),
+		true)]
 
-[encode(self:JSON_DATATYPE,p:port) : port ->
+[encode(self:JSON_DATATYPE, p:port) : port ->
 	let oldp := use_as_output(p)
 	in (initCircularGruard(),
-		encode(self),use_as_output(oldp),p)]
+		try (encode(self), use_as_output(oldp))
+		catch any (use_as_output(oldp), close(exception!())),
+		p)]
 
-[encode(self:JSON_DATATYPE,filename:string,mode:string) : void ->
-	fclose(encode(self,fopen(filename,mode)))]
+[encode(self:JSON_DATATYPE, filename:string, mode:string) : void ->
+	let f := fopen(filename, mode)
+	in (try (encode(self, f), fclose(f))
+		catch any (fclose(f), close(exception!())))]
 
-[encode(self:JSON_DATATYPE,filename:string) : void -> encode(self,filename,"w")]
-	
+[encode(self:JSON_DATATYPE, filename:string) : void -> encode(self, filename, "w")]

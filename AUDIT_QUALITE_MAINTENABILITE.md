@@ -1,0 +1,476 @@
+# Audit qualité & maintenabilité — ClaireToolKit
+
+**Date :** 19 décembre 2026  
+**Périmètre :** 30 modules demandés : `FastCgi, Sax, Casper, Gantt, Md5, Py, Wcl, Zlib, Dns, Gd, Json, Pgsql, WclSite, Db, Dom, Harbor, LibLocale, Mysql, Redis, Sys, WebAsset, Dbo, Http, WebLocale, Dotenv, Iconv, Mail, Openssl, Xmlo, Pdf`  
+**Axes :** qualité & maintenabilité (structure, lisibilité, duplication, code mort, gestion d'erreurs, configuration/build, tests, documentation). Les problèmes de sécurité impactant directement la robustesse sont signalés, sans audit sécurité exhaustif.  
+**Méthode :** analyse statique des sources `.cl`, `.h`, `.c`, `.cpp`, `.wcl`, `init.cl`, tests et docs. Les dossiers générés (`csrc/`, `Darwin-*`, `Linux-*`, `.libs/`) et les en-têtes générés ont été exclus. Aucune compilation ni exécution de tests n'a été réalisée.
+
+---
+
+## 1. Synthèse exécutive
+
+- **30 modules demandés**, dont **27 avec du code** et **3 coquilles vides** (`FastCgi`, `Py`, `WebAsset` ne contiennent qu'un `.DS_Store`).
+- **Note moyenne qualité/maintenabilité : 1,98 / 5** sur les 27 modules évalués.
+- **Aucun module n'atteint 4/5.** Un seul se détache (`Db`, 3,5/5) ; 18 modules sont à 2/5 ou moins.
+- **Points bloquants récurrents :** bugs critiques de logique ou de mémoire, absence quasi générale de tests automatisés et de CI, configuration de build codée en dur, code mort massif, documentation rare et souvent figée en 2006.
+- **3 modules sont vides** et **1 module (`Pgsql`) semble non compilable** face à l'API actuelle de `Db`.
+- **État Git à noter :** `Dotenv/init.cl` est modifié non commité, et `Dotenv/Dotenv/` + `Dotenv/go.work` sont non suivis.
+
+### Tableau de synthèse
+
+| Module | Rôle principal | LOC `.cl` | Tests | Doc | Note | Priorité |
+|---|---|---:|---|---|---:|---|
+| **Db** | Socle abstrait bases de données | 1 292 | Non | HTML (2006) | **3,5/5** | P1 |
+| **Sax** | Parseur XML SAX | 371 | Non | HTML (2006) | **2,5/5** | P2 |
+| **Dom** | DOM XML minimal | 274 | Non | Non | **2,5/5** | P2 |
+| **Md5** | Hachage MD5 | 115 | Non | Non | **2,5/5** | P2 |
+| **Zlib** | Compression zlib/gzip | 333 | Non | HTML (2006) | **2,5/5** | P1 |
+| **Redis** | Client Redis RESP | 523 | Manuel | README vide | **2,5/5** | P1 |
+| **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5** | P1 |
+| **Pdf** | Génération/lecture PDF 1.4 | 11 923 | Scénarios sans asserts | HTML (2006) | **2,5/5** | P1 |
+| **Http** | Couche HTTP/CGI bas niveau | 1 216 | Non | HTML (2006) | **2,5/5** | **P0** |
+| **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 |
+| **Iconv** | Conversion de jeux de caractères | 460 | Oui (ad hoc) | Non | **2/5** | P1 |
+| **Casper** | Serveur HTTP pré-forké | 723 | Non | Non | **2/5** | P1 |
+| **Gd** | Binding libgd | 539 | Non | Non | **2/5** | P1 |
+| **Wcl** | Runtime WebClaire/CGI | 2 253 | Non | HTML (2006) | **2/5** | **P0** |
+| **WebLocale** | Admin traductions WclSite | 166 | Non | Non | **2/5** | P1 |
+| **Sys** | Port syslog | 195 | Non | Non | **2/5** | P1 |
+| **Dbo** | ORM au-dessus de Db | 1 789 | Non | Non | **2/5** | **P0** |
+| **Xmlo** | Mapping objet ↔ XML | 1 156 | Non | Non | **1,5/5** | P1 |
+| **Gantt** | Diagrammes de Gantt PNG | 383 | Non | Non | **1,5/5** | P2 |
+| **LibLocale** | Moteur de localisation | 1 075 | Non | Non | **1,5/5** | P1 |
+| **Dotenv** | Chargement `.env` | 106 | Fixture seule | README | **1,5/5** | P1 |
+| **Mysql** | Driver MySQL/MariaDB | 341 | Non | HTML (2006) | **1,5/5** | **P0** |
+| **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5** | **P0** |
+| **Openssl** | Wrapper OpenSSL | 2 790 | Manuel | HTML + README | **1,5/5** | **P0** |
+| **Mail** | Email MIME/SMTP/POP | 1 719 | Cassés | HTML (2006) | **1,5/5** | P1 |
+| **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5** | **P0** |
+| **Dns** | Résolution DNS | 165 | Non | Non | **1/5** | P1 |
+| **FastCgi** | — | 0 | — | — | **N/A** | P1 |
+| **Py** | — | 0 | — | — | **N/A** | P1 |
+| **WebAsset** | — | 0 | — | — | **N/A** | P1 |
+
+> Priorités : **P0** = bug critique / sécurité / blocage fonctionnel ; **P1** = dette majeure à traiter à court terme ; **P2** = amélioration planifiée.
+
+### Remédiation effectuée — Json (20/12/2026)
+
+Le module `Json` a été mis à niveau en premier : parseur/encodeur réécrits (RFC 8259), échappements et paires de substitution UTF-16, nombres formatés, validation stricte avec erreurs positionnées, `null` pour les valeurs `unknown`, garde circulaire effective, dépendances `Iconv`/`Reader` supprimées, `init.cl` nettoyé (`v1.1.0`), README et 75 tests ajoutés. Score estimé après correction : **4/5**. Le détail initial ci-dessous est conservé pour traçabilité.
+
+---
+
+## 2. Constats transverses
+
+### 2.1 Tests et CI — quasi inexistants
+- **20 modules sur 27 n'ont aucun test.** Les 7 autres ont des scripts manuels, des scénarios ou des fixtures : `Harbor`, `Redis`, `Dotenv`, `Iconv`, `Mail`, `Openssl`, `Pdf`.
+- Aucun framework d'assertion ni code de sortie exploitable : `Redis/tests.cl` imprime « ok » et commente ses assertions ; `Iconv/test/test.cl` s'exécute au chargement ; `Mail/test.cl` cible une API obsolète ; `Dotenv/tests/.env` n'a pas de code de test ; `Harbor/tests/base_api.cl` n'a aucun assert.
+- **Aucune CI** (pas de `.github/workflows`, pas de script de test global). `build.sh` ne fait que compiler/publier.
+- Conséquence : les régressions critiques (migrations `Dbo`, `Zlib`, `Mysql`, `Wcl`, parseur `Dotenv`…) ne peuvent pas être détectées automatiquement.
+
+### 2.2 Documentation — rare, ancienne ou inexacte
+- **15 modules sans README ni documentation** : `Casper`, `Gantt`, `Md5`, `Dns`, `Gd`, `Json`, `Pgsql`, `WclSite`, `Dom`, `LibLocale`, `Sys`, `Dbo`, `WebLocale`, `Iconv`, `Xmlo`.
+- 9 modules ont une doc HTML générée, souvent figée en **2006** et désynchronisée du code (`Http/doc/Http.html` v1.0.0 vs `init.cl` v1.1.0, `Openssl/doc/Openssl.html` antérieure à AES, `Pdf/doc/Pdf.html` sans JPEG ni API lecteur).
+- `Redis/readme.md` est **vide (0 octet)**.
+- `Openssl/README.md` référence `Darwin-arm-g++16.0.0` alors que l'arborescence locale utilise `Darwin-arm-g++21.0.0`.
+- Le `README.md` racine ne mentionne ni `Harbor`, ni `FastCgi`, ni `Py`, ni `WebAsset`, et contient un avertissement indiquant que les descriptions sont approximatives.
+
+### 2.3 Build, configuration et portabilité
+- **Chemins et options codés en dur** : `/opt/local` (`Iconv/init.cl:20-21`, `Mysql/init.cl:10-15`, `Openssl/init.cl:15`), `/sw/lib` (`Gd/init.cl:8`), `/usr/local/pgsql/lib` (`Pgsql/init.cl:6`), `/usr/lib/pgsql` et `-lpg` au lieu de `-lpq` (`Pgsql/init.cl:7`), chemins Windows (`Zlib/init.cl:5-17`, `Mysql/init.cl:7`, `Openssl/init.cl:7-12`).
+- `Mysql/init.cl:10` exécute `mysql_config` et écrit `Darwin_mysql_inc` dans le dossier module à chaque build.
+- **`build.sh` omet** `Dns`, `Pgsql`, `Dotenv`, `FastCgi`, `Py`, `WebAsset`.
+- **Métadonnées `init.cl` incohérentes** : versions `v0.0.0` pour `Casper`, `Gantt`, `Md5`, `Dom`, `Iconv`, `Xmlo` ; version commentée dans `Dotenv/init.cl:11` ; clé `version` dupliquée dans `Gd/init.cl:9,15`.
+- **Dépendances implicites ou manquantes** : `Db/init.cl` ne déclare pas `queryport.cpp` ; `WclSite` utilise `Openssl` sans le déclarer dans `uses` ; `Wcl/init.cl` charge `Sys` deux fois et déclare `Redis` sans usage apparent ; `Dbo` déclare un fichier vide `error.cl`.
+- `Pgsql` et `Postgresql` coexistent dans le dépôt avec des API différentes ; le module demandé `Pgsql` est le plus incomplet.
+
+### 2.4 Code mort, duplication et fichiers orphelins
+- **`Mail`** : 6 fichiers source sur 7 ne sont pas compilés (`model.cl`, `pop.cl`, `reading.cl`, `smtp.cl`, `utils.cl`, `writting.cl`, ~919 lignes) ; seul `model2.cl` est dans `made_of`.
+- **`Casper/source/server.cl`** (249 lignes) est hors compilation, doublon ancien de `main.cl`.
+- **`Mysql/source/mysqldriver.cpp` + `.h`** (321 lignes) ne sont référencés ni par `model.cl` ni par `made_of`.
+- **`Pdf/source/output.cl`** (609 lignes) est absent de `made_of` : doublon mort et divergent de `writer.cl`.
+- **`Dbo/source/error.cl`** est vide (0 octet) mais déclaré ; **`Redis/readme.md`** est vide.
+- **`Gantt/source/exemple.cl`** (démo qui écrit `test.png` dans le cwd) est compilé dans le module de production.
+- **`WclSite`** référence 14 templates `.wcl` absents et laisse l'enregistrement des `.wcl` commenté (`init.cl:48`).
+- Nombreux blocs commentés, variables mortes et `TODO` isolés (`Openssl/source/ssl.cl:105`).
+- Duplication forte : surcharges `dbLoad/dbLoadWhere` dans `Dbo/source/load.cl`, `execute` et `printValues` dans `Db`, filtres `apply_wcl_callback` dans `Wcl`, parseurs XML parallèles dans `LibLocale`, surcharges `smtp_send` dans `Mail`.
+
+### 2.5 Robustesse et gestion d'erreurs
+- **Exceptions avalées** : `catch any` dans `Sax/source/api.cl:327-330`, `Xmlo/source/readxml.cl:205-218`, `Dbo/source/load.cl:97-102`.
+- **Ressources non libérées** : `fopen` non vérifiés/fermés (`Md5/source/model.cl:26,41`, `Gd/source/model.cl:15-23`, `Mail/source/model2.cl:249`), fuites mémoire (`Iconv/source/model.cl:167,177,212`, `Sys/source/log.cl:58`, `Openssl` PKCS/BIO), `realloc` qui perd l'ancien pointeur (`Db/source/queryport.cpp:40`).
+- **Buffers et bornes** : `char* buff[256]` au lieu d'un tableau d'octets dans `Openssl/source/aes.cl:42,107`, `sprintf` dans `Http/source/port.cl:37`, buffer PKCS#7 fixe 20 000 octets (`Openssl/source/pkcs7.cl:80`), buffer DNS UDP fixe 512 octets (`Dns/source/model.cl:48`).
+- **Parsing fragile** : `Json` (nombres suivis de `\n`/`\t`, échappements incomplets), `Sax`/`Dom` (entités et échappement XML absents), `Dotenv` (format `KEY=value` tronqué), `Http` (multipart), `Mail` (MIME).
+- **Erreurs silencieuses** : `Dns` confond NXDOMAIN/timeout et ensemble vide ; `Dbo` convertit en `unknown` sans log ; `Sax`/`Xmlo` perdent les erreurs.
+
+### 2.6 Hygiène du dépôt
+- Fichiers non suivis dans le périmètre : `Dotenv/Dotenv/` (`go.mod`, `model.go` vide) et `Dotenv/go.work` ; `Dotenv/init.cl` modifié non commité.
+- Artefacts de build présents localement mais ignorés : `Wcl/cgi/.libs/`, `*.so`, `*.la`, `*.lo`, `Mysql/Darwin_mysql_inc`, dossiers `Darwin-*`/`Linux-*`.
+- Le `.gitignore` ignore les en-têtes générés de certains modules seulement ; les en-têtes « générés » suivis sont en réalité des en-têtes C/C++ écrits à la main (`queryport.h`, `cmd5.h`, `utf8_core.h`, etc.), ce qui n'est pas clair au premier abord.
+- **Encodage mixte** : de nombreux fichiers sont en `iso-8859-1` ou `unknown-8bit` (`WclSite` × 14, `Dbo/source/dbtools.cl`, `Gd/source/model.cl`, `Mysql/source/model.cl`, `Mail/source/pop.cl`, `Iconv/test/test.cl`, `Xmlo/source/printxml.cl`, `Gantt/source/exemple.cl`).
+
+### 2.7 Sécurité — points bloquants remontés pendant l'audit qualité
+Même hors périmètre sécurité approfondie, plusieurs constats sont trop graves pour être omis :
+- **`WclSite`** : exécution de code via `eval(get_value(getenv(...)))` (`menus.cl:441,504`), injection shell sur `session_id` (`session.cl:210-214`) et `gzip` (`install_update.cl:147`), compte `root/root` par défaut (`dbupdate.cl:164-169`), mots de passe en clair (`utilisateur.wcl:15,36`).
+- **`Openssl`** : corruption mémoire dans AES (`aes.cl:42,107`), tag GCM non validé (`aes.cl:102,119`), écriture hors bornes dans `openssl_error!` (`common.cl:51`).
+- **`Http`** : path traversal dans le nom de fichier uploadé (`form.cl:241-247`).
+- **`Wcl`** : cookie de session émis avec `Cookie:` au lieu de `Set-Cookie:` (`session.cl:148`), ID de session faible en fallback.
+- **`Mail`** : SMTP sans STARTTLS, AUTH PLAIN en clair, dot-stuffing défaillant.
+- **`WebLocale`** : XSS stockée dans l'admin de traductions (`model.cl:89-90`).
+
+---
+
+## 3. Plan d'action priorisé
+
+### P0 — à corriger immédiatement
+1. **`WclSite`** : supprimer les `eval` sur données d'environnement, sécuriser les appels `shell()` (échappement/validation), supprimer le compte `root/root` par défaut, ne plus stocker/afficher les mots de passe en clair.
+2. **`Openssl`** : corriger les buffers AES (`unsigned char buff[...]` dimensionné), valider `EVP_DecryptFinal_ex` et le tag GCM, initialiser `bufflen` dans `openssl_error!`, contrôler les retours `i2d` et les tailles.
+3. **`Http`** : assainir `original_name` (supprimer `/`, `..`, caractères de contrôle) et confiner les uploads dans `WCL_UPLOAD_FOLDER`.
+4. **`Wcl`** : émettre `Set-Cookie:` et corriger la génération d'ID de session ; corriger le code de sortie de `-wcl`.
+5. **`Dbo`** : inverser la condition de migration (`dbtools.cl:354-365`) pour exécuter réellement les updates ; corriger `dbAllProperties` qui exclut les mots de passe.
+6. **`Mysql`** : remplacer `SHOW TABLE STATUS LIKIE` par `LIKE`, remplacer `mysql_list_tables` (retiré de MySQL 8), corriger la gestion de `mRes`/libérations.
+7. **`Pgsql`** : mettre à jour les symboles vers l'API `Db` actuelle, unifier le type de port, supprimer le `return` inconditionnel de `pgSqlConnect`, ou **déprécier le module au profit de `Postgresql`**.
+8. **`Zlib`** : appeler `inflateEnd` (et non `deflateEnd`) pour les flux d'entrée (`model.cl:144`).
+9. **`Harbor`** : clarifier la garde d'autorisation `check?`/`apply` (`server.cl:76`) et définir le comportement par défaut.
+
+### P1 — dette majeure à court terme
+- **`Iconv`** : libérer `outbuf`/`inbuf`/`in_buff`, appeler `iconv_close`, corriger la lecture de la dernière tranche et `utf8?`.
+- **`Dotenv`** : réécrire le parseur pour `KEY=value` standard (espaces optionnels, quotes, commentaires), vérifier `fopen`, nettoyer les traces `//[n]`, décider du sort des artefacts Go non suivis, ajouter un vrai test.
+- **`Mail`** : supprimer les 6 fichiers morts ou les réintégrer, corriger `smtp_from` ignoré, le dot-stuffing, `email!(from, tos)`, les fichiers non fermés, les tests obsolètes et le mot de passe en clair.
+- **`Json`** : corriger `read_number` (espaces `\n\r\t`), les échappements `\/\b\f`, les paires de substitution `\uXXXX`, l'encodage `null` des clés inconnues, la garde circulaire.
+- **`Xmlo`** : supprimer le `catch any` silencieux, corriger le sens d'`Iconv`, borner le cache global, nettoyer le code mort et la duplication.
+- **`LibLocale`** : corriger les surcharges `reset_locale_with_xml_file`/`merge_locale_with_xml_file`, l'échappement JSON, le verrouillage avant troncature, la portabilité de la sérialisation.
+- **`Wcl` / `Http`** : corriger `Accept-Encoding` vs `Content-Encoding`, le chunker `sprintf`, la robustesse multipart, le fallback `CONTENT_LENGTH`.
+- **`Casper`** : supprimer `server.cl` mort, corriger le test inversé de création du PID file, l'enregistrement de `SIGHUP`, le double `fclose`, sortir le code de test (`N::50000`, routes `bob.wcl`) du module.
+- **`Gd`** : fermer les `fopen`, corriger les canaux RGB de `imageFilledSmoothRectangle`, le off-by-one des palettes, `res`/`brect` de `imageStringFT`.
+- **`Sys`** : utiliser `self->level` dans `syslog`, dédupliquer/corriger les constantes, libérer le buffer.
+- **`Redis`** : corriger `disconnect()`, `unlock()` (comparaison entière + token), l'échappement des clés, le parseur RESP, déclarer `Serialize` pour les tests.
+- **`Sax` / `Dom`** : ne plus avaler les exceptions, corriger `set_handler`, ajouter le décodage/échappement XML de base et restaurer les ports de sortie.
+- **`Gantt`** : corriger le mélange pixels/durée dans `draw`, les divisions par zéro, les dépendances circulaires, sortir `exemple.cl` du module.
+- **`WebLocale`** : corriger le sélecteur `MENU_ADMINISTRATION_LANGUES`, échapper les traductions HTML, supprimer le code mort.
+- **`Dns`** : vérifier tous les retours C, gérer la troncature UDP/TCP, distinguer les erreurs réseau d'un résultat vide, corriger le linkage Linux.
+- **`Db`** : dédupliquer `execute`/`printValues`, corriger `realloc`, aligner `config!`/`connect!`, déclarer `queryport.cpp`.
+- **`Pdf`** : corriger `end_stream` (double `fclose` de `streamport`, `streambuf` jamais fermé en mode deflate, `writer.cl:210-221`) ; supprimer/merger `source/output.cl` (609 l. mortes) ; protéger les `use_as_output` par `try/finally` et vérifier les `fopen` (`api.cl:131-145,1407-1411,1501-1505`) ; ne plus imposer `Openssl`/`Reader` à tout le module.
+- **`Md5`** : vérifier/fermer `fopen`, corriger `memset(ctx, 0, sizeof(ctx))`, moderniser le C++.
+- **Modules vides `FastCgi`, `Py`, `WebAsset`** : soit les supprimer/archiver, soit les initialiser réellement (code, `init.cl`, README, build).
+
+### P2 — qualité et maintenabilité
+- Mettre en place une **CI minimale** (build + tests par module) et un runner de tests standardisé.
+- Normaliser les `init.cl` (version, `made_of`, `uses`, options de build) et supprimer les chemins codés en dur au profit de variables d'environnement.
+- Ajouter un `README.md` par module (rôle, API, dépendances, exemple, test).
+- Régénérer ou archiver les docs HTML 2006 ; mettre à jour le README racine et le README `Openssl` (chemin `Darwin-arm-g++21.0.0`).
+- Découper les fichiers monolithes : `Pdf/source/html.cl` (3 622 l.), `WclSite/source/user.cl` (828 l.), `WclSite/source/dbupdate.cl` (674 l.), `LibLocale/source/model.cl` (1 010 l.), `Wcl/source/error.cl` (998 l.), `Openssl/source/x509.cl` (812 l.) et `key.cl` (783 l.), `Mail/source/model2.cl` (678 l.).
+- Uniformiser l'encodage des sources en UTF-8.
+- Nettoyer le dépôt : supprimer `Dotenv/Dotenv/` et `go.work` s'ils ne servent pas, committer ou annuler la modification de `Dotenv/init.cl`, clarifier les en-têtes suivis vs générés.
+
+---
+
+## 4. Détail par module
+
+### 4.1 Bases de données
+
+#### Db — 3,5/5
+- **Rôle :** socle abstrait (`Database`, `Query`, `Column`, callbacks drivers, types SQL, dump/copy), ~1 370 lignes.
+- **Points forts :** API claire et documentée inline (`@doc/@cat`, `source/database.cl:96-125`) ; séparation port CLAIRE / callbacks abstraits (`source/model.cl:18-65`) ; `QueryPort` à buffer croissant ; tables de types SQL multi-drivers ; curseurs et transactions centralisés.
+- **Problèmes :**
+  - Majeur — duplication `execute(Query)` / `execute(Query, sql)` (`source/query.cl:48-71` vs `78-98`) et `printValues` (`source/dump.cl:48-77` vs `79-113`).
+  - Majeur — `queryport.cpp` absent de `made_of` (`init.cl:10-11`) alors que les drivers incluent `<queryport.h>`.
+  - Majeur — `QueryPort::increaseBuffer` perd l'ancien pointeur si `realloc` échoue (`source/queryport.cpp:40`) et parcourt les internes `Kernel._freeable_object` (`:45-58`).
+  - Majeur — `config!` renvoie 6 champs (`source/database.cl:400-404`) mais `connect!(config)` n'en exploite que 5 (`:387-389`).
+  - Mineur — `Database` marqué `final` (`source/model.cl:124`) alors que Mysql/Pgsql en héritent ; `addRs` avec constante magique 50 (`source/callback.cl:35-37`) ; message de rollback copié de commit (`database.cl:344`) ; doublon `SQL_TIMESTAMP` ACCESS (`sqldef.cl:115,120`) ; coquilles « excuted » ; pas de tests ; doc HTML 2006.
+
+#### Dbo — 2/5
+- **Rôle :** ORM au-dessus de Db (mapping classes↔tables, CRUD, relations, chargement, migrations, copies), ~1 760 lignes.
+- **Points forts :** API riche et cohérente (`dbLoad/dbCreate/dbUpdate/dbDelete/dbGet`), gestion id/générateurs/relations, cache `DB_ID_MAP`, sérialisation XML/Zlib des blobs, helpers de migration.
+- **Problèmes :**
+  - **Critique** — logique de migration inversée : `if (current_version = top_version)` puis boucle `current+1 .. top` (`source/dbtools.cl:354-365`) ⇒ les updates ne s'exécutent jamais quand la base est en retard.
+  - Majeur — `dbAllProperties(object)` exclut les mots de passe contrairement à la version `class` (`source/dbtools.cl:45-48`).
+  - Majeur — duplication massive des 12 variantes `dbLoad/dbLoadWhere` (`source/load.cl:130-371`).
+  - Majeur — injection SQL : `printWhereAnd` concatène l'opérateur brut (`source/dbprint.cl:257-258`) ; `dispatch_updates` interpole `modname`/`date_value` (`dbtools.cl:345-365`).
+  - Majeur — conversions perdues : `catch any (none)` dans `updateValuesFromRow` (`source/load.cl:97-102`) écrit `unknown` sans log.
+  - Majeur — `externC` fragiles (`print_int`/`extract_int`, `load.cl:423-445`) ; `dbPrint(string)` fait `self++` (`dbprint.cl:80-84`).
+  - Mineur — `dbDelete` renvoie `false` si l'objet n'est pas dans `DB_ID_MAP` malgré un DELETE réussi (`source/delete.cl:14-16`) ; `error.cl` vide ; code mort (`FILE_STORAGE`, `xssFilter`, `DataStorage`, `make_utc_date`) ; blocs commentés ; `use_module` sans version (`init.cl:5-7`) ; aucun test/doc.
+
+#### Mysql — 1,5/5
+- **Rôle :** driver MySQL/MariaDB pour Db, ~650 lignes.
+- **Points forts :** callbacks Db complets, escape via `mysql_blob` (`source/model.cl:51-76`), transactions, charset, surcharges `mySql!`, `createDatabase`, dump header/footer, `dbDuplicate`.
+- **Problèmes :**
+  - **Critique** — `mysql_list_tables` retiré de MySQL 8 (`source/model.cl:160`) alors que `Darwin_mysql_inc` cible mysql8 ⇒ non compilable/obsolète.
+  - Majeur — 321 lignes de driver C++ mort/dupliqué (`source/mysqldriver.cpp`/`include/mysqldriver.h`) jamais référencées par `model.cl` ni `made_of`.
+  - Majeur — portabilité : `init.cl:24` choisit `<mariadb/mysql.h>` hors Darwin, mais `Mysql.h:4` et `mysqldriver.h:13` incluent en dur `<mysql/mysql.h>` ; `init.cl:10-15` exécute `mysql_config` et écrit `Darwin_mysql_inc` à chaque build ; chemins Linux en dur (`init.cl:16`).
+  - Majeur — SQL invalide `SHOW TABLE STATUS LIKIE` (`source/model.cl:309`) ⇒ `dbTableInfo` cassé.
+  - Majeur — `dbTables` ignore le retour de `add_list` dans `externC` (`source/model.cl:163-169`).
+  - Majeur — `dbExecute` écrase `p->mRes` sans libérer (`source/model.cl:110`) et `dbCloseCursor` ne remet pas `mRes` à NULL (`:128-131`).
+  - Mineur — `close(self:MySqlDatabase)` ne ferme rien (`source/model.cl:200-202`) ; mapping de types incomplet (`:185-196`) ; `dbCreateDatabase` avale les erreurs (`:283`) ; coquilles « enought », « roolback », « retreview », paramètre `king` ; doc 2006 limitée à la connexion ; aucun test.
+
+#### Pgsql — 1/5
+- **Rôle :** driver PostgreSQL pour Db, ~325 lignes (dont `source/model.cl` 39 l. et `source/pgsqldriver.cpp` 237 l.).
+- **Points forts :** mince, s'appuie sur `PQexec`, structure calquée sur Mysql (surcharges `pgSql!`, `connect!`).
+- **Problèmes :**
+  - **Critique** — API Db obsolète, ne compile vraisemblablement pas : `Db_dbError_I_Database` (`source/pgsqldriver.cpp:18,23`), `Db_dbErrorWithQuery_I_Database` à 3 args (`:31`), `Db_popQuery_Database` (`:30`), `Db_addField_Query` (`:97`), `Db_appendDriverInfo_Database` (`:207`) vs noms `*_1` actuels.
+  - **Critique** — type de port incohérent : `pgSqlPort` retourne `QueryPort*` (`:135-141`) alors que `dbPort!` attend un `port` (`source/model.cl:11`) et les callbacks castent `self->dbPort` en `Pgsql_QueryPort*` (`:147,156,175`) ; `pgSqlFree` fait `delete` sans `freeQuery` (`:173-176`).
+  - **Critique** — `pgSqlConnect` retourne inconditionnellement (`:204-206`) : `appendDriverInfo` et `GC_UNBIND` inaccessibles (`:207-211`) ; message d'erreur générique sans `PQerrorMessage` (`:199`) ; pas de `PQfinish` sur échec.
+  - Majeur — `driverType` jamais fixé à `PGSQL` (`source/model.cl:9`) ⇒ reste 0 (ODBC) ; pas de transactions, `dbDuplicate`, escape, `dbIndexExists?`, `dbTableInfo`, `dump_file_header/footer` ; `dbColumns` copié de MySQL (`show columns`, `model.cl:21-26`) ; `pgSqlTables` est un stub vide avec code MySQL commenté (`pgsqldriver.cpp:219-237`).
+  - Majeur — `init.cl:5-7` : Linux lie `-lpg` au lieu de `-lpq`, Darwin pointe `/usr/local/pgsql/lib` ; `include/pgsqldriver.h:9` inclut `<pgsql/libpq-fe.h>` non standard ; commentaires « Mysql » (`init.cl:2`, `pgsqldriver.cpp:13`) ; `connect!` attend `"Postgresql"` (`model.cl:38`) alors que le module s'appelle Pgsql et qu'un module `Postgresql/` distinct existe.
+  - Mineur — ordre des champs `parseConnectionQuery` non documenté (`model.cl:29-30`) ; nombreux blocs commentés ; `mRes` non libéré avant réexécution (`pgsqldriver.cpp:81`).
+
+#### Redis — 2,5/5
+- **Rôle :** client Redis minimal en CLAIRE (RESP, `get/retain/forgot/auth/lock`, options CLI), ~520 lignes.
+- **Points forts :** compact et lisible, API simple, encodage RESP pour `SET`/`lock`, TTL `EX`, verrou `SET NX EX`, intégration options CLI (`-redis`, `-redis-connect`, `-redis-auth`), licence 2025, fichier de tests présent.
+- **Problèmes :**
+  - Majeur — `disconnect()` appelle par défaut `connect(DEFAULT_SERVER)` (`source/model.cl:61-63`) : ne déconnecte jamais.
+  - Majeur — `unlock` envoie `DEL key` non échappé et compare le résultat à `"OK"` (`source/model.cl:310-315`) alors que `DEL` retourne un entier ⇒ retourne toujours `false` ; pas de contrôle du token (`getpid`) ⇒ un processus peut libérer le verrou d'un autre ; `lock!` boucle sans timeout (`:328-330`).
+  - Majeur — concaténation sans échappement/RESP pour `get`, `forgot`, `auth`, `unlock`, `query` (`source/model.cl:138-141,150-152,256-260,270-274,284-288`) : clés avec espaces/guillemets cassées, injection possible.
+  - Majeur — parseur RESP incomplet (`source/model.cl:105-134`) : `%`/`>` renvoient une ligne brute, `{` non géré, `unknown` confond nil et EOF ; après une erreur `-`, flux non purgé.
+  - Majeur — `connect()` déclaré `boolean` mais renvoie le résultat d'un `if` sans branche si `LOGIN/PASSWORD` absents (`source/model.cl:49-57`) ; `DEFAULT_SERVER` affecté avant succès.
+  - Mineur — `resp` émet des types RESP3 (`#`, `,`) comme arguments de commande (`:199-206`) ; code mort (`redis_string_filter`, `print_redis`, `redis_write`, `strdecode`) ; `@doc` tous vides ; `readme.md` vide ; `init.cl` = gabarit de 65 l. ; tests manuels : `tests/01.json` jamais lu (`tests.cl:34`), assertions commentées, échec non signalé par code de sortie ; `serialize` utilisé sans `Serialize` déclaré (`init.cl:8`).
+
+### 4.2 Web / HTTP / framework
+
+#### Http — 2,5/5
+- **Rôle :** couche HTTP bas niveau CGI/client : filtres chunked, content-length, boundary, échappement HTML, en-têtes/réponses, formulaires, uploads, GET/POST. ~1 150 lignes `.cl`.
+- **Points forts :** découpage clair par parties ; documentation inline `@doc/@cat` abondante ; filtres réutilisables propres (`chunker`, `content_length_spy`, `boundary_reader`) ; API client GET/POST/Basic auth ; dépendances déclarées (`Zlib`, `Openssl`, `Serialize`) ; version `v1.1.0`.
+- **Problèmes :**
+  - **Critique** — nom de fichier d'upload non assaini (`source/form.cl:241-247`) : seul `\` est découpé, `/` et `..` passent ⇒ path traversal ; chemin construit avec `WCL_SESSION`, `varname`, `original_name` sans validation.
+  - Majeur — `Accept-Encoding: gzip` émis comme en-tête de réponse au lieu de `Content-Encoding` (`source/http_filter.cl:251-253,360`) ; gzip sortant désactivé/commenté (`:359-362`) donc `output_gizped?` jamais vrai (`:121,283`).
+  - Majeur — `integer!(getenv("CONTENT_LENGTH"))` lève une erreur si la variable est absente/vide (`source/http_filter.cl:338-340`).
+  - Majeur — `chunker` : `char tmp[8]; sprintf(...)` (`source/port.cl:37`) déborde pour une longueur de chunk élevée.
+  - Majeur — parseur multipart fragile : extraction de boundary supposant `boundary=` présent (`source/form.cl:221`), `explode_content_disposition` découpe sur `"; "` et supprime aveuglément le dernier caractère (`:208-215`), lecture ligne par ligne sur données binaires (`:226`).
+  - Mineur — variable `heads` morte (`http_filter.cl:66-77`) ; `pwrite_port` retourne 0 sur device non-descriptor (`:49-62`) ; `Host` sans port (`:554-555`) ; détection d'en-tête par préfixe (`:191-195`) ; exceptions avalées dans `apply_callback` (`:90-92`) ; bannières « model.cl » copiées ; section 6 dupliquée (`port.cl:287`) ; doc HTML v1.0.0 de 2006 vs `init.cl:13` v1.1.0.
+
+#### Wcl — 2/5
+- **Rôle :** runtime WebClaire/CGI (handler, sessions, traces, rapports d'erreur HTML, options CLI) + module Apache `mod_wcl`, ~2 180 lignes `.cl` + `cgi/mod_wcl.c` (1 406 l.).
+- **Points forts :** bonne séparation `cgi/session/trace/error` ; documentation inline riche ; debugger HTML/JS avec backtrace ; sessions avec verrouillage ; doc d'installation Apache.
+- **Problèmes :**
+  - **Critique** — cookie de session envoyé via `Cookie:` au lieu de `Set-Cookie:` (`source/session.cl:148`) ; `cookie_path`/`cookie_date` jamais émis (`session.cl:219-235`, `cgi.cl:140-141`).
+  - **Critique** — ID de session faible en fallback PID+random (`source/session.cl:116-121`), lecture bloquante de `/dev/random` (`:101-112`).
+  - Majeur — `-wcl` termine toujours par `exit(1)` même en succès (`source/cgi.cl:314-318`) ; `session_destroy`/`session_clean_but` conditionnés à `known?(trace_file, ...)` donc no-op en usage normal (`session.cl:243,265`) ; `session_auto_save` détourne `session_started?` (`:237`).
+  - Majeur — `apply_wcl_callback` dupliqué 3× (`cgi.cl:211-267`) et recoupe `Http` (`Http/source/http_filter.cl:80`) ; `init.cl` charge `Sys` deux fois et déclare `Redis` inutilisé (`init.cl:5-12`) ; version `v1.0.0` vs `v1.1.0` dans `mod_wcl.c:103`.
+  - Majeur (`mod_wcl.c`) — monolithe 1 406 l. ; chunking dupliqué (`:851,1131`) ; `strcpy(unix_addr.sun_path, addr)` sans borne (`:1002`) ; macros maison `LION/CLPC/X64` et `%x` sur pointeurs 64 bits (`:91-97,851`) ; directive `WclCasperHost` mappée sur `set_wclcasperip` et descriptions erronées (`:465-468`).
+  - Mineur — HTML/JS IE volumineux (`error.cl:680-783`), fautes (`javacript_escaper` `error.cl:120`, « srcipt » `cgi.cl:295`), numérotation incohérente, dump d'environnement exposant les secrets en `WCL_DEBUG` (`error.cl:807-828`) ; aucun test ; doc 2006.
+
+#### WclSite — 1,5/5
+- **Rôle :** socle framework web : utilisateurs/groupes/droits, sessions, menus, formulaires, langues, certificats, monnaie, tickets, migrations DB. ~5 050 lignes utiles.
+- **Points forts :** couverture fonctionnelle large, modèle Dbo cohérent (`source/model.cl`, `user.cl`), options CLI d'installation/mise à jour (`install_update.cl`), séparation `model/session/menus/form`.
+- **Problèmes :**
+  - **Critique** — `eval(get_value(getenv(CURRENT_MENU_ENV_VAR)))` (`source/menus.cl:441,504`) + `save_env_vars` écrivant tout l'environnement dans le dossier upload (`menus.cl:424-428`) ⇒ exécution de code.
+  - **Critique** — injection shell `shell("rm -rf " /+ path /+ "/*" /+ session_id ...)` avec `session_id` issu de la requête (`source/session.cl:210-214`) ; idem `shell("gzip " /+ fname)` (`source/install_update.cl:147`).
+  - **Critique** — compte `root/root` créé par défaut (`source/dbupdate.cl:164-169`) ; mot de passe en clair stocké/affiché (`source/utilisateur.wcl:15,36`) ; `usrPassword` clair conservé (`source/user.cl:212`).
+  - Majeur — `set_app_permission` référence `permAccess` inexistant (`source/user.cl:341-351`) ; `usrPublicKey` sans `dbProperty` (`user.cl:226`) ; `Openssl` utilisé (`certificat.cl:27`) absent de `uses`/`use_module`, `Md5` déclaré inutilisé (`init.cl:15-21`), `.wcl` non enregistrés (`init.cl:48` commenté) ; 14 templates `.wcl` référencés absents (`menus_admin.cl:41-232`).
+  - Majeur — SQL brut construit à la main et duplication massive (`tickets.cl:51-139`, `user.cl:407-441,740-814`, `session.cl:190-199`) ; `check_ticket?` lit `Db/row` après `endOfQuery` sans `fetch` (`tickets.cl:62-64`) ; `get_ticket_intvals` exclut les utilisateurs sans groupe (`:119-139`).
+  - Majeur — `update_databases` : `ON_DB_UPDATE` jamais remis à faux en cas d'erreur (`source/session.cl:86-89`) ; transactions sans rollback (`:118-123`) ; migration v31 `MODIFY` MySQL-only sans branche PGSQL (`dbupdate.cl:671-674`) ; v25 teste `oGroup` mais met à jour `groupAbstract?` (`:586-591`) ; colonne `oCurrency` PGSQL absente MySQL/modèle (`:76`).
+  - Majeur — XSS `menus.cl:283` (`usrFullName` brut), `menus.cl:401` (`$["WINDOW TITLE"]` brut) ; `BASE_HTML_HEADERS` grossit à chaque requête (`menus.cl:387`) ; `html.cl:183-209` échappe `'` en `\"` ; `url_webapp_file` copie de `url_img` (`html.cl:72-88`) ; `xssFilter` transforme `=` en `:` (`form.cl:105`) ; `htmlFormParse` sans CSRF et jamais appelé (`form.cl:132`).
+  - Mineur — `install_update.wcl:10` appelle `install_init()` inexistant ; balises `</from>` dans `langues.wcl:54,58,66,75,79` ; ~190 devises codées en dur (`monnaie.cl:70-385`), doublon `ALL` (`:72-73`) ; duplication `accueil.cl`/`menus_admin.cl` ; `MAIL` Clariprint codé en dur (`session.cl:283,305`) ; `end_of_part` appelé 3× (`:296-304`) ; typo `WLC_USE_SESSION` (`menus.cl:430`) ; encodage mixte ; en-têtes faux (`user.cl:3` « monnaie.wcl ») ; aucun test/README.
+
+#### Casper — 2/5
+- **Rôle :** serveur HTTP pré-forké (options `-casper`, `-su`, `-listen`, `-unix-socket`, `-maxchild`, `-timeout`, `-pid-file`, `-launchd`), 826 lignes dont 249 mortes.
+- **Points forts :** boucle maître/enfants lisible (`source/main.cl:293-349`), timeouts et reprise SIGHUP documentés, gestion des sockets/pid en sortie nominale.
+- **Problèmes :**
+  - Majeur — `source/server.cl` (249 l.) hors compilation (`init.cl:14` ne liste que `main.cl`) : doublons morts de `init_user`, `read_environment`, options `-prefork/-show-limits/-launchd` (`server.cl:36-163`) ; en-tête erroné « main.cl » (`server.cl:3`).
+  - Majeur — `create_pid_file` : test inversé `if isfile?(PID_FILE)` ⇒ pid file jamais créé, et `signal(SIGHUP, sighup_handler)` (`main.cl:150-156`) non enregistré ⇒ SIGHUP tue le process sans arrêt propre.
+  - Majeur — double `fclose(s)` sur SIGHUP (`main.cl:324` puis `347`) et `unlink(PID_FILE)` inconditionnel même en debug (`main.cl:348`).
+  - Majeur — code de test résiduel (`N::50000`, `AAClass`, routes `*/bob.wcl`, `bigtable`) dans le module (`main.cl:367-407`).
+  - Mineur — branche `if (length(UNIX_SOCKET)>0)` vide (`main.cl:295-297`) ; `option_usage` pid-file annonce `-log-file` (`main.cl:101`) ; `setpgrp()` retourne `getpgrp()` (`server.cl:188`) ; `setenv` sur données distantes sans filtrage (`main.cl:233-241`) ; `version = "v0.0.0"` (`init.cl:16`) ; aucun test/README ; portabilité Unix/launchd uniquement.
+
+#### Harbor — 2,5/5
+- **Rôle :** micro-framework API REST au-dessus de Wcl/Http, routage par surcharges de `Harbor/api`, serveur `-serve` (`-listen-port`, `-listen-socket`), 355 lignes.
+- **Points forts :** petit, lisible, séparation modèle/serveur, routage déclaratif élégant par arité (`source/model.cl:6-31`), README présent.
+- **Problèmes :**
+  - **Critique/majeur** — garde d'autorisation ambiguë `apply(check?, api_params) & apply(api, api_params)` (`source/server.cl:76`) alors que `check?` renvoie `false` pour `AUTH_MODE = "none"` par défaut (`source/model.cl:41-46`) : comportement par défaut à clarifier de toute urgence (refus systématique ou exécution non contrôlée selon la sémantique de `&`) ; `setAuthMode` n'accepte aucune valeur (`model.cl:50`).
+  - Majeur — `forker?()` sans réap des enfants ; `MAX_CHILDREN` jamais appliqué (`source/server.cl:8,49-58`) ⇒ zombies ; handler d'exception unique 500 sans 404/405 (`:77-79`).
+  - Majeur — `Content-Type: application/json` envoyé systématiquement alors que les handlers font `echo`/`printf` (`source/server.cl:74`) ; query string et décodage URL ignorés (`:69-72`) ; `input` assigné inutilisé (`:63-64`).
+  - Mineur — `HTTP_METHODS` mort (`source/model.cl:2`) ; commentaire de mode incohérent (`model.cl:37`) ; `test`/ping non typés (`model.cl:20-31`) ; en-tête init « ApiServer » (`init.cl:2`) ; `uses = list(Wcl)` seulement (`init.cl:12`) ; README inexact (`Http/request`, méthode « GET » alors que `lower()` est appliqué, coquille `{"items})`, `README.md:24,29,36`) ; tests non automatisés (`tests/base_api.cl`, aucun assert, absent du build).
+
+#### WebLocale — 2/5
+- **Rôle :** outil d'administration WclSite pour traduire les libellés via LibLocale, et startup item enregistrant les termes non traduits en session. 166 lignes `.cl`.
+- **Points forts :** très compact ; intégration WclSite/LibLocale directe ; formulaire de traduction simple ; métadonnées `part_of = LibLocale`, `version = "v1.0.0"` présentes.
+- **Problèmes :**
+  - Majeur — `WclSite/MENU_ADMINISTRATION_LANGUE` (singulier) utilisé pour le contrôle de droits (`source/model.cl:50`) alors que le menu parent est `MENU_ADMINISTRATION_LANGUES` (`model.cl:24`) — risque de `selector_error`/mauvaise vérification de permission (cf. `WclSite/source/menus_admin.cl:60,66`).
+  - Majeur (sécurité) — traductions injectées sans échappement HTML dans `value="..."`/`<textarea>` (`source/model.cl:89-90`) ⇒ XSS stockée.
+  - Moyen — logique + HTML monolithiques dans `load_wcl` (`:59-97`) ; code commenté/mort (`:5-17,29,78`) ; `ii` incrémenté jamais utilisé (`:85`), `val` inutilisé (`:66`) ; `WebLocaleTool` et `close` no-op (`:3,31-33`) ; `WebLocalStartupItem` vide (`:43`) ; drapeau global mutable `REGISTER_UNTRANSLATED` (`:55,61`) ; chaînes françaises en dur dans un module de localisation (`:20-22,94`) ; `register` sans vérification de session (`:52`).
+  - Config — dépendance WclSite lourde ; `init.cl` générique non nettoyé ; pas de tests ni doc.
+
+#### LibLocale — 1,5/5
+- **Rôle :** moteur de localisation (langues, termes, contextes, table de hachage 4096, XML via Sax, sérialisation binaire, JSON, options CLI). `source/model.cl` 1 010 l.
+- **Points forts :** API riche et cohérente (`translate`, `applicable_translate`, `known_term?`, `insert_term`/`get_term`/`delete_term`) ; chargement XML + fallback sérialisé ; sortie XML lisible ; options `-buildlocales`/`-locales2json` ; en-tête de fichier structuré.
+- **Problèmes :**
+  - Majeur — `reset_locale_with_xml_file()` passe un `locale_context` à la surcharge `(xmlfile:string)` inexistante (`source/model.cl:783-785`) ⇒ erreur de type ; `merge_locale_with_xml_file(xmlfile)` ignore son argument et recharge le contexte global (`:778-781`).
+  - Majeur — `save_json` n'échappe pas les chaînes (`printf("~S:~S", ...)`, `source/model.cl:979-980`) ⇒ JSON invalide avec guillemets/backslashes ; `print_xml` force `windows-1252` (`:731`).
+  - Majeur — `flock` pris après `fopen(...,"w")` qui tronque déjà le fichier (`source/model.cl:528-535,625-629,635-639,962-971`) ⇒ course/concurrence ; `save_serialized` écrit des entiers 4 octets natifs (`:545-547`, non portable endianness/arch) ; `load_xml(xmlfile)` retourne `true` même si Sax échoue (`:675-678`) ; `load_xml(ctx)` retourne toujours `true` (`:822-825`).
+  - Moyen — hachage et `memcmp` en `externC` dupliqués 6+ fois (`:320-348,399-404,435-440,463-478`) ; deux parseurs XML parallèles (`:682-712` et `:799-874`) ; code mort/commenté et constantes debug `LOCALE_KGB`/`LOCALE_FILES` (`:18-19,369,378,607-611,1007-1011`) ; `html_entities` en C inline utilisant `ClEnv->cout` (`:879-934`) ; stub `should_update_xml_from_serialized?` à `false` (`:792`) ; `get_best_term` retourne `unknown_term` au lieu de `t` (`:504,516`) ; `init.cl:2` parle de « module Locale » ; `uses` inclut `Wcl` sans référence (`init.cl:10`).
+
+#### FastCgi, Py, WebAsset — N/A
+- **Coquilles vides** : chaque dossier ne contient qu'un fichier `.DS_Store` (aucun code, aucun `init.cl`, aucune doc, non suivis par Git).
+- **Action** : décider explicitement entre suppression/archivage et création d'un module réel. En l'état, ces modules ne peuvent pas être audités ni construits.
+
+### 4.3 Formats, parsing, encodage
+
+#### Sax — 2,5/5
+- **Rôle :** parseur XML SAX événementiel en CLAIRE pur, ~470 lignes (`source/api.cl` 355 l.).
+- **Points forts :** API simple, dispatch par restrictions CLAIRE, documentation inline riche, réutilisé par Dom/Xmlo/Soap/LibLocale, aucune dépendance C.
+- **Problèmes :**
+  - Majeur — `catch any` avale toute exception et retourne `close(exception!())` comme résultat (`source/api.cl:327-330`) ; les handlers globaux sont remis à zéro, l'appelant reçoit un objet exception sans erreur.
+  - Majeur — `set_handler(property, property)` (`source/api.cl:163-166`) est inopérant : `BEGIN_HANDLER`/`END_HANDLER` ne sont jamais relus, code de restauration commenté (`:311-313,319-321`).
+  - Majeur — parsing incomplet : entités (`&amp;`, etc.) non décodées, `<![CDATA[` traité comme balise (`source/api.cl:276-286`), DOCTYPE non-commentaire consomme jusqu'à `"-->"` (`:285`), `xmlns` collecté mais jamais résolu.
+  - Mineur — listes globales mutables `larg2/3/4` (`source/api.cl:128-139`) ⇒ non réentrant ; `larg1/build_larg1` morts ; champs morts `DEBUG` (`:6`), `applyToCallback` (`:184`), `xml_signature_handler` (`:191`), `core_charset/file_charset` (`:174-203`) ; hack interne `mClaire/graph` (`:308-309`) ; doc HTML 2006 périmée (`xml_enter/xml_leave`) ; `Sax.presentation` vide ; aucun test ; commentaire init « module Expat » (`init.cl:2`).
+
+#### Dom — 2,5/5
+- **Rôle :** DOM XML minimal (arbre + sérialisation + « xpath » wildcard), ~370 lignes.
+- **Points forts :** modèle très lisible (3 classes), API compacte (`makeXMLDoc`, `save`, `xpath_query`), réutilise Sax, dépendance unique.
+- **Problèmes :**
+  - Majeur — aucun échappement/décodage XML : attributs et texte imprimés bruts (`source/model.cl:61-63,76`) et lus bruts (`:126`) ⇒ XML invalide si `<`, `&`, `"` ; entités non décodées.
+  - Majeur — `save(d, filename)` (`source/model.cl:88-90`) ne restaure pas le port de sortie (`use_as_output(p)` sans sauvegarde), ni en cas d'erreur ⇒ sortie standard détournée vers un port fermé.
+  - Mineur — `makeXMLDocFromFile` ne ferme pas le port (`source/model.cl:147-150`) ; `XMLDoc.filename` jamais renseigné ; `domStartHandler` dépend de `attrTable.mClaire/graph` (`:120-126`) ; test `if (_x % XMLDoc)` dupliqué (`:130,132`) ; `self_print` produit `<tag ..>` incohérent (`:40-42`).
+  - Mineur — XPath très limité : guillemets simples seulement, pas de `//`, `@`, prédicats multiples (`source/xpath.cl:2-11`) ; pas de validation (requête vide ⇒ index hors borne `:30`) ; `count` compte la racine (`model.cl:163-165`).
+  - Mineur — commentaires d'en-tête obsolètes, code commenté (`:64,110-113`), `version = "v0.0.0"` (`init.cl`), ni doc ni tests.
+
+#### Xmlo — 1,5/5
+- **Rôle :** mapping objet↔XML bidirectionnel (schéma, namespaces, CSV), ~1 140 lignes (`printxml.cl` 389, `xmlize.cl` 362, `readxml.cl` 278, `schema.cl` 111).
+- **Points forts :** fonctionnalités riches, points d'extension utilisés par Soap (`objectToEnterTag/LeaveTag`, `tagToClass`, `xmlPrint`), sérialisation typée, mode CSV, schéma XSD.
+- **Problèmes :**
+  - **Critique** — `leaveTag` encapsule tout dans `try ... catch any` qui n'affiche qu'un commentaire debug (`source/readxml.cl:205-218`) ⇒ erreurs et données silencieusement perdues.
+  - Majeur — sens de conversion inversé : `filter!(converter!("UTF-8",charset),self)` (`source/readxml.cl:237`) au lieu de `(charset,"UTF-8")`.
+  - Majeur — cache global `BUFFER_xmlNameToObject` indexé uniquement par le tag (clé contexte commentée, `source/xmlize.cl:332-340`) ⇒ croissance non bornée et résolution périmée entre contextes/parsers ; modèle « contexte » à moitié mort (`xmlized?`, `properties?`, `descendants`, `anonymous`, `inner_charset`, `src_charset`, `new_list_mode`).
+  - Majeur — duplication massive `xmlizeClass` (`source/xmlize.cl:108-114` et `284-290`), blocs commentés (`:163-172,195-207,293-312`), ~18 lignes `//[V_XMLOBJECTS]` dans `printxml`, `printIndent` no-op avec paramètre `indent` propagé partout (`printxml.cl:100-103`), branche `blob` inatteignable (`:11`), `attribute!` mort (`:308`), `STACK`/`read_csv`/`csv_list`/`currentObject`/`basicValue?` morts (`readxml.cl:13,28,33,261-277`), `SetAnch` branche vide (`:174-176`), tautologie `peek(ctx,2) % any` (`:194`).
+  - Mineur — `printNamespaces` reboucle car `ctx.xmlns?[claire]` n'est jamais mis à true (`source/printxml.cl:350-354`) ; accès internes `mClaire/graph` (`:196,351`) ; hash maison avec `externC` (`xmlize.cl:22-62`) ; `schema.cl` : `DEEP`/`allProps` morts (`:36,47`), noms non échappés ; version `v0.0.0`, aucun test, aucune doc.
+
+#### Json — 4/5 (mis à niveau le 20/12/2026 ; état initial 2/5)
+- **Rôle :** décodeur/encodeur JSON, `source/model.cl` 376 l., 75 tests.
+- **État actuel :** parseur/encodeur réécrits en descente récursive sur chaîne, conformes RFC 8259 sur les points audités : espaces `\n\r\t`, échappements `\" \\ \/ \b \f \n \r \t \uXXXX`, paires de substitution UTF-16, nombres entiers/flottants/exposants, rejet des zéros en tête, virgules finales, littéraux et caractères de contrôle invalides, données résiduelles. Erreurs explicites avec position.
+- **Corrections apportées :**
+  - `decode` : validation stricte et `table!()` avec valeur par défaut `unknown` cohérente ; `decode(port)` lit à partir de l'index courant ; `decode_file` vérifie l'existence et ferme le descripteur en cas d'erreur.
+  - `encode` : échappement JSON correct des chaînes (contrôles en `\u00XX`), `null` pour les valeurs `unknown` (clés présentes), garde circulaire par pile `ENCODE_OBJ` + `MAX_DEPTH`, restauration du port de sortie en cas d'erreur, fermeture des fichiers.
+  - Dépendances `Iconv` et `Reader` supprimées (`uses = list(Core)`), code mort et commentaires de debug retirés, `init.cl` réduit à 10 lignes et version `v1.1.0`.
+  - Ajout de `Json/README.md`, `Json/tests/test.cl` (75 assertions) et `Json/tests/fixture.json`.
+- **Reste à faire / limites :** encodeur non réentrant/thread-safe à cause des globals historiques `ENCODE_OBJ`/`CUR_DEPTH` (API conservée), pas de gestion explicite des flottants `NaN`/`Infinity`, pas d'échappement optionnel de U+2028/U+2029.
+- **Problèmes initiaux résolus :** `read_number` (ENDCHAR incomplet), `read_string` (échappements et surrogates), `encode(string)` via `~S`, clés `unknown` omises, garde circulaire inopérante, `error("??")`, variables/classes mortes, défaut `table!` incohérent, absence de tests/doc.
+
+#### Iconv — 2/5
+- **Rôle :** conversions de jeux de caractères via `iconv` + filtre de streaming, ~1 100 lignes (`source/model.cl` 258, `include/utf8_core.h` 257 tiers, tests 137).
+- **Points forts :** seule brique avec tests unitaires et gros volume ; exceptions typées `iconv_open_error`/`iconv_error` ; validations `ENCODINGS` ; wrapper `filter` utile ; licence MIT claire pour `utf8_core.h`.
+- **Problèmes :**
+  - **Critique** — fuites mémoire dans `converter` : `outbuf` malloc jamais libéré (`source/model.cl:177`), `inbuf` avec pending jamais libéré (`:167`), `in_buff` jamais libéré et double malloc (`:212-213`) ; `free!` manuel non appelé par `close_port` (`:157-162`) qui ne fait pas `iconv_close`.
+  - Majeur — `read_port` (`:210-257`) : `in_buff` déjà rempli du pending est écrasé par `read_port(target,in_buff,toread)` (`:230`) ; conversion sautée si `eof?(target)` (`:233`) ⇒ dernière tranche perdue ; `if (code = _E2BIG)` référence `code` non défini au lieu de `_errno` (`:244`).
+  - Majeur — `utf8?` heuristique : simple recherche du caractère 195 (`:106`) ⇒ faux positifs Latin-1 (« Ã ») et faux négatifs UTF-8 non latin (cyrillique) ⇒ `utf8!`/`latin!` corrompent ; `_utf8?` (validateur réel, `:108-110`) jamais utilisé alors qu'il force l'embarquement de `utf8_core.h` (dead code/dépendance).
+  - Majeur — boucle `(n > 0)` (`:206,256`) confuse : `iconv` retourne 0 en succès ; `converted :+ n` additionne ce retour.
+  - Mineur — `init.cl:20-21` chemins MacPorts codés en dur (`-I/opt/local/include -L/opt/local/lib`) ⇒ portabilité ; fautes `"MacCyril-lic"` (`:21`), `"unknwon"` (`:62`) ; `TRACE_DEBUG/TRACE_API` morts (`:2-3`) ; `version v0.0.0` ; aucun commentaire `@doc`.
+  - Mineur — tests (`test/test.cl`) exécutés au chargement, écrivent dans le cwd, chemins relatifs, `catch any` silencieux (`:88-90,105-107`), plusieurs blocs sans assertion (`:76-81,119-130`), caractère non-UTF-8 `:79` ; ne couvrent ni `iconv`/`utf8?` ni chemins d'erreur.
+
+### 4.4 Système, réseau, crypto, messagerie
+
+#### Sys — 2/5
+- **Rôle :** port `syslogport` et intégration syslog à la trace Claire, ~277 lignes.
+- **Points forts :** petit module lisible, bien intégré au protocole `port`/`filter` et à `ctrace()` ; options CLI (`-syslog`) ; commentaires utiles sur les niveaux.
+- **Problèmes :**
+  - Majeur — le niveau configuré n'est jamais utilisé : `syslog(0, ...)` force la priorité 0 (emerg) au lieu de `self->level` (`source/log.cl:61`).
+  - Majeur — constantes dupliquées/collisionnées : `SYSLOG_AUTH` défini deux fois (4 puis 10), `SYSLOG_ALERT` deux fois (facility 14 puis level 1) ; `case "alert"` et `case "auth"` dupliqués ; fautes `DEAMON`, `AUSIT` (`source/log.cl:6,12,16,28,88,94,98,109`).
+  - Majeur — fuite mémoire à chaque écriture : `malloc(len + 1)` jamais libéré ; échec d'allocation non vérifié (`source/log.cl:58`).
+  - Mineur — `close_port` ne remet pas `isopen?` à faux ; état global `openlog` partagé entre instances (`:64`) ; constantes recopiées au lieu des macros `syslog.h` ; portabilité Unix, `Sys.h` inclut `<syslog.h>` sans garde (`include/Sys.h:4`) ; métadonnées génériques ; aucune doc ni test ; le README racine décrit à tort des helpers système généraux.
+
+#### Dotenv — 1,5/5
+- **Rôle :** chargement d'un fichier `.env` dans l'environnement, options CLI `-dotenv`/`-file-env`. `source/model.cl` 41 l., `init.cl` 65, `README.md` 34, fixture `tests/.env`, artefacts Go (`Dotenv/model.go` vide, `go.mod`, `go.work`).
+- **Points forts :** très simple ; API `loadenv(filename)` + surcharge sans argument ; deux options CLI ; gestion basique des guillemets doubles et `\"` ; README court.
+- **Problèmes :**
+  - **Critique (fonctionnel)** — le parseur suppose `key = value` avec exactement un espace après `=` ; `substring(line, eqpos + 2, ...)` saute un caractère (`source/model.cl:11-13`) ⇒ le format standard `KEY=value` est tronqué/ignoré (`(eqpos+2)<length(line)` rejette aussi `A=1`). Valeurs vides/espaces multiples mal gérées ; pas de single quotes, `export`, commentaires inline, séquences `\n`, multiligne.
+  - Majeur — `fopen` non vérifié et pas de `try/finally` (fuite de descripteur) ; fichier absent ignoré silencieusement (`source/model.cl:4-21`) ; `setenv` écrase toujours et retour ignoré ; clé non validée (`:18`) ; commentaire non détecté si espace avant `#` (`:11`).
+  - Config/métadonnées — `version` commentée (`init.cl:11`) ; module absent de `build.sh` ; artefacts Go récents non suivis (`Dotenv/Dotenv/model.go` vide, `go.mod` go 1.25, `go.work`) ; `tests/.env` sans code de test ; coquille `/etc/project.evn` (`README.md:23`) ; `option_respond` mute la liste appelante `l << 1` (`model.cl:40`) ; traces `//[1]` résiduelles (`:5,10,14,20`).
+
+#### Dns — 1/5
+- **Rôle :** résolution DNS via l'API resolver BIND/glibc, ~165 lignes (98 de code).
+- **Points forts :** compact ; constantes de types RR documentées ; renvoie un `set[string]` dédupliqué ; gère A, AAAA, LOC, MX et noms (CNAME/NS/PTR).
+- **Problèmes :**
+  - **Critique** — bloc C quasi monolithique : `ns_initparse` non vérifié, `ns_parserr` abandonne silencieusement, retours de `ns_name_uncompress`/`inet_ntop`/`loc_ntoa` ignorés ; `buf` non initialisé peut être ajouté tel quel (`source/model.cl:64,68,88,91`).
+  - Majeur — buffer UDP fixe de 512 octets, sans EDNS0 ni repli TCP ⇒ réponses volumineuses tronquées (`source/model.cl:48,60`).
+  - Majeur — tous les types non gérés (TXT, SOA, SRV, CAA…) sont interprétés comme des noms de domaine ; préférence MX perdue (`source/model.cl:87,90`).
+  - Majeur — `static int init` non thread-safe, `res_init()` global ; erreurs (NXDOMAIN, timeout, SERVFAIL) confondues avec un ensemble vide (`source/model.cl:47,54,62`).
+  - Majeur — linkage non portable : `-lbind` sur tout non-Darwin, souvent inexistant sur Linux moderne (`init.cl:21`).
+  - Mineur — manipulation directe des macros GC (`GC_STRING`, `_string_`, `addFast`) ; type `ty:integer` non contraint ; constantes recopiées ; aucun test, aucune doc, README absent.
+
+#### Md5 — 2,5/5
+- **Rôle :** hachage MD5 de chaînes/fichiers (hexadécimal ou digest brut), ~408 lignes.
+- **Points forts :** autonome, sans dépendance externe ; noyau MD5 classique bien commenté ; lecture fichier par blocs de 4096 ; API hex + digest brut.
+- **Problèmes :**
+  - Majeur — `fopen` non vérifié et jamais fermé dans `md5_file`/`md5_file_digest` : fuite de descripteur et crash possible si fichier absent (`source/model.cl:26,41`).
+  - Mineur — duplication des quatre fonctions (`source/model.cl:4,12`) ; `memset(ctx, 0, sizeof(ctx))` n'efface que la taille d'un pointeur (`source/cmd5.cpp:145`) ; C++ daté (`register` invalide en C++17, casts `unsigned*`, `<cstring>` non inclus, `cmd5.cpp:61,84`) ; version `v0.0.0`, `cmd5.h` déclaré sans chemin `include/` (`init.cl:9,11`).
+  - Majeur — aucun test, aucune doc module ; MD5 obsolète pour la sécurité, seul le README racine l'indique.
+
+#### Zlib — 2,5/5
+- **Rôle :** filtres de compression/décompression deflate et gzip au-dessus de zlib, ~301 lignes Claire + en-têtes.
+- **Points forts :** bonne structure en sections, documentation intégrée `@presentation/@doc`, types bornés `(0 .. 9)`, classe `zlib_error` dédiée, filtres `deflater/gziper` bien intégrés, streaming par buffers de 1024.
+- **Problèmes :**
+  - **Critique** — `close_port` appelle `deflateEnd(self->zin)` sur un flux initialisé par `inflateInit2` : doit être `inflateEnd` (`source/model.cl:144`).
+  - Majeur — lecture gzip incomplète : seuls 10 octets sont sautés sans valider l'en-tête ni gérer FEXTRA/FNAME/FCOMMENT/FHCRC ; CRC32 et ISIZE du trailer jamais vérifiés (`source/model.cl:195-196`).
+  - Majeur — `check_zlib_rc` ignore silencieusement les codes non listés (`Z_NEED_DICT`, `Z_VERSION_ERROR`, etc.) (`source/model.cl:94`).
+  - Majeur — état `aborted?` jamais positionné : l'abandon propre est impossible (`source/model.cl:61,134`).
+  - Mineur — `finish` signale ses erreurs avec le libellé copié `"write_port @ deflater"` (`source/model.cl:278`) ; `fclose(z)` dans les chemins d'échec d'initialisation (`:119`) ; doc inexacte (gzip = RFC 1952 et non 1950) ; en-têtes `zlibdll/` embarqués mais inutilisés par `init.cl` ; build Windows fragile (`realpath(getenv("_"))`, `init.cl:5,8`) ; aucun test dédié.
+
+#### Openssl — 1,5/5
+- **Rôle :** wrapper OpenSSL (clés, X509, PKCS#7/8/12, digests, signatures, chiffrement, TLS, AES), ~3 355 lignes.
+- **Points forts :** couverture fonctionnelle large ; documentation `@doc` riche ; wrappers `freeable_object` et classe d'erreur ; TLS client moderne (TLS≥1.2, SNI, ALPN, `SSL_set1_host`).
+- **Problèmes :**
+  - **Critique** — AES : `char* buff[256]` est un tableau de 256 pointeurs, pas un buffer d'octets, passé à `EVP_EncryptUpdate`/`EVP_DecryptUpdate` ⇒ débordement mémoire (`source/aes.cl:42,107`).
+  - **Critique** — AES-GCM : résultat de `EVP_DecryptFinal_ex` ignoré, donc tag d'authentification jamais validé ; extraction du tag fragile (`source/aes.cl:102,119`).
+  - **Critique** — `openssl_error!` écrit `buff[bufflen]` avec `bufflen` non initialisé (`source/common.cl:51`).
+  - **Critique** — `i2d(PKCS7)` écrit dans un buffer fixe de 20 000 octets sans contrôler le retour (`source/pkcs7.cl:80`).
+  - Majeur — `key!(rsa/dsa)` transfère la propriété à `EVP_PKEY` tout en gardant `src_rsa/src_dsa` qui libèrent aussi ⇒ double libération (`source/key.cl:113,121`).
+  - Majeur — `dsa!(nbits)` ne génère pas de clé ; retours de `PEM_read_bio_PUBKEY`, `X509_sign`, `add_extension` ignorés ; défaut SHA-1 (`source/key.cl:64,230`, `x509.cl:698`).
+  - Majeur — nombreuses fuites : `BIO` PKCS#8/12, `X509_STORE`/stacks PKCS#7, `RSA` via `EVP_PKEY_get1_RSA` (`source/pkcs8.cl:42`, `pkcs7.cl:228`, `key.cl:680`).
+  - Majeur — TLS : gestion d'erreurs par `errno` au lieu de `SSL_get_error`, boucle infinie possible si `SSL_write` renvoie 0, pas de `SSL_shutdown`/fermeture fd, `printf` de debug (`source/ssl.cl:103,163`).
+  - Majeur — build : `-L/opt/local/lib -lssl -lssl -lcrypto` codé en dur, dépendance à `../csrc/ssl_callbacks.cpp` généré et inutilisé (`init.cl:15,26`).
+  - Mineur — API/algorithmes obsolètes (DES, RC4, SHA-1, RSA 512 dans les tests), code TLS commenté, doc générée antérieure à AES, tests limités à un round-trip AES sans altération (`tests/aes.cl:9`).
+
+#### Mail — 1,5/5
+- **Rôle :** création, envoi SMTP et lecture MIME d'emails, ~1 876 lignes dont ~919 lignes mortes.
+- **Points forts :** modèle `email/part/multipart` clair ; API fluide (`email!`, `print_in_*`, `end_of_part`) ; bonne documentation `@presentation/@doc` ; parsing MIME et SMTP AUTH.
+- **Problèmes :**
+  - **Critique** — `smtp_send(self, server, smtp_from)` ignore `smtp_from` et réutilise `self["From"]` (`source/model2.cl:498`).
+  - **Critique** — envoi SMTP sans dot-stuffing fiable : la branche `escapedot?` ne double pas les lignes commençant par `.` ; branche brute également (`source/model2.cl:431,443`).
+  - Majeur — aucun STARTTLS ; AUTH PLAIN envoyé en clair, port 25 par défaut ; trois surcharges `smtp_send` quasi dupliquées, sockets non fermées en cas d'erreur (`source/model2.cl:501,540,568`).
+  - Majeur — `email!(from, tos)` écrase `To` à chaque itération : seul le dernier destinataire reste (`source/model2.cl:148`).
+  - Majeur — `add_attachment` ne ferme jamais le fichier ouvert ; variable `ps` inutile (`source/model2.cl:249`).
+  - Majeur — date avec `%m` (mois) au lieu de `%M` (minutes) ; `hostname()` alloue sans libérer et ignore `gethostname` (`source/model2.cl:131,97`).
+  - Majeur — `init.cl` ne compile que `model2.cl` ; six fichiers source anciens sont du code mort incohérent (champs inexistants `_attachments`, `_bodies`) (`init.cl:11`, `source/model.cl:85`).
+  - Majeur — tests inutilisables : `test.cl` cible l'ancienne API et contient un mot de passe en clair ; `test2.cl` appelle `send` et dépend de fichiers absents (`test.cl:11,59`, `test2.cl:29`).
+  - Mineur — parsing limité : boundary non quotée refusée, seuls trois types `multipart/*`, en-tête sans `:` non géré, encoded-words multiples non décodés (`source/model2.cl:633,649,655`).
+
+### 4.5 Documents / rendu
+
+#### Pdf — 2,5/5
+- **Rôle :** génération et lecture de PDF 1.4 : API bas niveau (pages, chemins, texte, couleurs, images, signatures), rendu HTML/CSS avec sauts de page automatiques, parseur PNG/JPEG, lecteur PDF et vérification de signatures. ~11 040 lignes de sources `.cl` (hors tests) : `html.cl` 3 622, `api.cl` 1 901, `css.cl` 1 476, `writer.cl` 1 008, `reader.cl` 660, `model.cl` 612, `output.cl` 609, `tool.cl` 459, `font.cl` 382, `png.cl` 297.
+- **Points forts :** découpage clair modèle/outils/polices/CSS/HTML/PNG/lecteur/écriture/API ; API surchargée proprement ; documentation intégrée riche (146 `@doc/@cat` dans `api.cl`) avec exemples ; autonome hors Zlib/OpenSSL (PNG, JPEG, polices AFM + cache sérialisé) ; 26 scripts de scénarios dans `test/` (area, attachment, form, image, link, pagebreak, paragraph, table, text, xobject).
+- **Problèmes :**
+  - Majeur — `source/writer.cl:210-221` : `end_stream` ferme deux fois `self.streamport` et ne ferme jamais `self.streambuf` quand `deflate?` est vrai (fuite de port par flux ; `output.cl:157-170` le fait correctement).
+  - Majeur — `source/output.cl` (609 l.) absent de `made_of` (`init.cl:12-21`) : fichier mort, doublon divergent de `writer.cl` (typo `pdf_sigtnature_field` l.333).
+  - Majeur — `init.cl:6-10` : `Openssl` imposé à tout le module alors que seules signatures/vérification l'utilisent ; `Reader` déclaré dans `uses` mais inutilisé.
+  - Majeur — `source/api.cl:131-136,140-145,1501-1505,1407-1411` : pas de `try/finally` autour de `use_as_output` ; une exception laisse `cout` redirigé ; `fopen` non vérifié (`api.cl:132`). `eval(read(...))` avec le nom de fichier interpolé (`api.cl:141-144`) : fragile/injection.
+  - Mineur — portabilité : `externC` et buffer global `SELF_FLOAT_BUF` (`source/writer.cl:27-37`), accès `ClEnv->buffer` (`source/reader.cl:225-233`), `"fonts"` relatif au cwd (`source/font.cl:76-77`), mutation de l'argument `face` (`font.cl:191-196`).
+  - Mineur — incohérences doc/code : `api.cl:222` (`insert_page_after` pour `insert_page_before`), `api.cl:254` (`get_page_rect` dupliqué), `api.cl:1170,1179` (`c[1], c[3], c[3]`), `model.cl:548` `"plain/text"` au lieu de `"text/plain"`, `MITTER_JOIN`.
+  - Mineur — code mort/commenté (`api.cl:1247-1250,1627-1632`, `model.cl:413-417`, `png.cl:193-220`) ; `png.cl:282-285` `catch any` masque l'erreur PNG et relit le port déjà consommé en JPEG ; `pdf_jpg()` sans `doc` après `error` (`png.cl:278-280`).
+  - Mineur — métadonnées pauvres : version figée `v1.0.0` (2004), pas d'auteur/licence ; `doc/Pdf.html` de 2006 sans JPEG ni API lecteur (`reader.cl` sans `@doc`) ; `include/Pdf.h` regénéré mais ignoré ; aucun README module.
+  - Mineur — tests sans assertions : `test/test.cl` génère seulement `test.pdf`, dépend du cwd, pas de tests lecteur/erreurs, RSA 1024 (`test/form/signature.cl`).
+  - Mineur — lisibilité : `html.cl` monolithe (3 622 l., 244 restrictions, fonctions >150 l.), numérotation « Part » incohérente (`html.cl`, `css.cl`, `model.cl`) ; `output.cl` et `writer.cl` en `iso-8859-1`.
+
+#### Gd — 2/5
+- **Rôle :** binding CLAIRE de libgd (images, polices, PNG/JPEG, transformations), ~706 lignes.
+- **Points forts :** API large et commentée d'après la doc gd (`source/model.cl:11-425`), sink C minimal pour l'export port/port HTTP (`source/sink.cpp`), utilitaires rotate/flip.
+- **Problèmes :**
+  - Majeur — `imageCreateFromPng/Jpeg` : commentaires inversés, `fopen` sans contrôle ni `fclose` (fuite de fd), mode `"r"` au lieu de `"rb"` (`source/model.cl:15-23`) ; aucun `imageDestroy` automatique (fuite mémoire, `xlImage <: import()`).
+  - Majeur — `imageStringFT` : `res` inutilisé et `brect + 1` décale/écrit hors bornes (`source/model.cl:402-420`).
+  - Majeur — `imageFilledSmoothRectangle` : canaux RGB mélangés (`bgreen` au lieu de `green`, `blue` en canal vert) (`source/model.cl:68-70`).
+  - Majeur — `source/utils.cl` : 4 fonctions quasi identiques, boucle palette `0 .. imageColorsTotal(im)` off-by-one (`:11,34,57,79`) et pixels de couleur 0 ignorés (`:20,43,66,88`).
+  - Mineur — `version` déclaré deux fois (`init.cl:9,15`) ; `-L/sw/lib/` codé en dur, `" gd.lib "` Windows (`init.cl:4-6`) ; `include/sink.h` sans garde d'inclusion ; `free(out)` au lieu de `gdFree` (`source/sink.cpp:22,32`) ; accès direct `im->sx`/`im->red[...]` fragile (`model.cl:365-382`) ; blocs commentés (`:25-27,150-155,233-245,352-361`) ; aucun test/README.
+
+#### Gantt — 1,5/5
+- **Rôle :** génération de diagrammes de Gantt PNG via Gd (`gGraph`, `gTask`, `gRule`), 541 lignes.
+- **Points forts :** modèle déclaratif clair (`source/model.cl:7-81`), dépendances propres (`init.cl:4`), exemple exécutable.
+- **Problèmes :**
+  - Majeur — calcul de coordonnées faux dans `draw(t,pos)` : `left` est déjà en pixels (`getEnd`) mais passé à `getXFromDuration`, puis `left + getEnd(t)` mélange pixels et échelle (`source/draw.cl:128-138`).
+  - Majeur — division par zéro : `nrows` nul (`source/draw.cl:38-44`), `r.scale`/`r.step` sans valeur par défaut (`source/model.cl:72-81`, `draw.cl:66-75`).
+  - Majeur — `setPositions` écrase `time_start` fourni dès qu'il y a `needs` (`source/draw.cl:10-15`), double incrément de ligne (`:17-20`), cycles non détectés.
+  - Mineur — texte centré positionné avec `time_duration` en pixels (`source/draw.cl:166`) ; propriétés mortes `auto_placement`, `scale_relative`, `time_mode`, `title`, `completion`, `color` (`source/model.cl:13-54`) ; chemin critique privé jamais appelé (`draw.cl:37,196-208`) ; `TEST:any := 0` (`draw.cl:145`) ; `exemple.cl` compilé dans le module (`init.cl:8`) et écrit `test.png` dans le cwd (`exemple.cl:27,68`) ; fautes de commentaires (`model.cl:10-11,26`) ; `version = "v0.0.0"` (`init.cl:9`) ; aucun test/README.
+
+---
+
+## 5. Limites de l'audit
+
+- Analyse **statique uniquement** : les modules n'ont pas été compilés ni exécutés ; certaines conclusions de compilation (notamment `Pgsql`, `Mysql` avec MySQL 8) sont des risques forts à confirmer par un build réel.
+- Les notes `/5` sont une synthèse subjective et homogène des constats (structure, robustesse, tests, doc, build), pas une mesure automatique.
+- Les dossiers générés et dépendances tierces embarquées (`Zlib/zlibdll`, `Iconv/utf8_core.h`) n'ont pas été audités en profondeur au-delà de leur intégration.
+- L'audit sécurité est limité aux constats remontés pendant l'analyse qualité ; un audit sécurité dédié reste recommandé pour `WclSite`, `Openssl`, `Http`, `Wcl`, `Mail` et `WebLocale`.
