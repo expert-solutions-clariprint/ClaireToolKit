@@ -40,7 +40,7 @@
 | **Xmlo** | Mapping objet ↔ XML | 1 156 | Non | Non | **1,5/5** | P1 |
 | **Gantt** | Diagrammes de Gantt PNG | 383 | Non | Non | **1,5/5** | P2 |
 | **LibLocale** | Moteur de localisation | 1 075 | Non | Non | **1,5/5** | P1 |
-| **Dotenv** | Chargement `.env` | 106 | Fixture seule | README | **1,5/5** | P1 |
+| **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 |
 | **Mysql** | Driver MySQL/MariaDB | 341 | Non | HTML (2006) | **1,5/5** | **P0** |
 | **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5** | **P0** |
 | **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P1 |
@@ -57,6 +57,7 @@
 
 - **Json (20/12/2026)** : parseur/encodeur réécrits (RFC 8259), échappements et paires de substitution UTF-16, nombres formatés, validation stricte avec erreurs positionnées, `null` pour les valeurs `unknown`, garde circulaire effective, dépendances `Iconv`/`Reader` supprimées, `init.cl` nettoyé (`v1.1.0`), README et 75 tests ajoutés. Score estimé après correction : **4/5**.
 - **Openssl (20/12/2026)** : AES-256-GCM réécrit (buffers corrects, tag vérifié avant écriture du clair, clé 32 octets validée), `openssl_error!` corrigé, buffers DER dynamiques (PKCS#7/X509/clés), fuites BIO/PKCS/RSA/stacks corrigées, `key!` passe par `EVP_PKEY_set1_*` + `free!`, DSA génère désormais sa clé, signatures par défaut en SHA-256, TLS durci (`SSL_get_error`, nettoyage/fermeture fd, plus de debug), dépendance morte `ssl_callbacks.cpp` supprimée, `init.cl` portable (`v1.1.0`), README et 39 tests ajoutés. Score estimé après correction : **4/5**.
+- **Dotenv (20/12/2026)** : parseur `.env` réécrit (`KEY=value`, espaces optionnels, `export`, commentaires, quotes simples/doubles et échappements, valeurs vides, validation des clés, erreurs avec fichier:ligne), gestion du fichier/fermeture en cas d'erreur, `init.cl` nettoyé (`v1.1.0`), ajout dans `build.sh`, README corrigé et 25 tests ajoutés. Score estimé après correction : **4/5**.
 
 Le détail initial ci-dessous est conservé pour traçabilité.
 
@@ -367,13 +368,17 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — fuite mémoire à chaque écriture : `malloc(len + 1)` jamais libéré ; échec d'allocation non vérifié (`source/log.cl:58`).
   - Mineur — `close_port` ne remet pas `isopen?` à faux ; état global `openlog` partagé entre instances (`:64`) ; constantes recopiées au lieu des macros `syslog.h` ; portabilité Unix, `Sys.h` inclut `<syslog.h>` sans garde (`include/Sys.h:4`) ; métadonnées génériques ; aucune doc ni test ; le README racine décrit à tort des helpers système généraux.
 
-#### Dotenv — 1,5/5
-- **Rôle :** chargement d'un fichier `.env` dans l'environnement, options CLI `-dotenv`/`-file-env`. `source/model.cl` 41 l., `init.cl` 65, `README.md` 34, fixture `tests/.env`, artefacts Go (`Dotenv/model.go` vide, `go.mod`, `go.work`).
-- **Points forts :** très simple ; API `loadenv(filename)` + surcharge sans argument ; deux options CLI ; gestion basique des guillemets doubles et `\"` ; README court.
-- **Problèmes :**
-  - **Critique (fonctionnel)** — le parseur suppose `key = value` avec exactement un espace après `=` ; `substring(line, eqpos + 2, ...)` saute un caractère (`source/model.cl:11-13`) ⇒ le format standard `KEY=value` est tronqué/ignoré (`(eqpos+2)<length(line)` rejette aussi `A=1`). Valeurs vides/espaces multiples mal gérées ; pas de single quotes, `export`, commentaires inline, séquences `\n`, multiligne.
-  - Majeur — `fopen` non vérifié et pas de `try/finally` (fuite de descripteur) ; fichier absent ignoré silencieusement (`source/model.cl:4-21`) ; `setenv` écrase toujours et retour ignoré ; clé non validée (`:18`) ; commentaire non détecté si espace avant `#` (`:11`).
-  - Config/métadonnées — `version` commentée (`init.cl:11`) ; module absent de `build.sh` ; artefacts Go récents non suivis (`Dotenv/Dotenv/model.go` vide, `go.mod` go 1.25, `go.work`) ; `tests/.env` sans code de test ; coquille `/etc/project.evn` (`README.md:23`) ; `option_respond` mute la liste appelante `l << 1` (`model.cl:40`) ; traces `//[1]` résiduelles (`:5,10,14,20`).
+#### Dotenv — 4/5 (mis à niveau le 20/12/2026 ; état initial 1,5/5)
+- **Rôle :** chargement d'un fichier `.env` dans l'environnement, options CLI `-dotenv`/`-file-env`. `source/model.cl` 166 l., `init.cl` 10 l., `README.md` 74 l., fixture `tests/.env` et nouveaux fixtures/tests.
+- **État actuel :** parseur réécrit avec lignes/numéros d'erreur, `KEY=value` standard et `KEY = value`, préfixe `export`, commentaires pleins et inline, quotes simples/doubles, échappements `\n \r \t \" \\ \$`, valeurs vides, validation des noms de variables, gestion du fichier avec fermeture en cas d'erreur ; 25 tests passent (`tests/test.cl`).
+- **Corrections apportées :**
+  - `source/model.cl` : fonctions privées `validate_key`, `parse_double_quoted`, `parse_single_quoted`, `parse_unquoted`, `parse_value`, `process_line` ; suppression des traces `//[n]` ; fichier absent signalé par une erreur explicite ; `loadenv()` conservé ainsi que les options CLI.
+  - `init.cl` : `made_of = list("model.cl")`, version `v1.1.0` restaurée et boilerplate retiré.
+  - `README.md` : syntaxe supportée, comportement d'erreur, exemples CLI/code et commande de test ; coquille `/etc/project.evn` corrigée.
+  - `build.sh` : ajout de `"Dotenv"` dans `CLMODULES`.
+  - Tests : `tests/test.cl`, fixtures `syntax.env` et cas d'erreur (`invalid_missing_eq.env`, `invalid_key.env`, `invalid_quote.env`, `invalid_trailing.env`).
+- **Reste à faire / limites :** `setenv` CLAIRE ne permet pas de contrôler le code retour système ; les artefacts Go non suivis (`Dotenv/Dotenv/`, `Dotenv/go.work`) sont laissés en l'état et ne sont pas intégrés au module ; pas de support des valeurs multilignes.
+- **Problèmes initiaux résolus :** parseur cassé sur `KEY=value`, absence de `export`/quotes simples/commentaires inline/échappements, fichier absent silencieux, clé non validée, traces de debug, version commentée, module absent du build, fixture sans test, coquille README.
 
 #### Dns — 1/5
 - **Rôle :** résolution DNS via l'API resolver BIND/glibc, ~165 lignes (98 de code).

@@ -4,6 +4,7 @@ CLMODULES=(
 #------- Building System Tools ----"
 	"Zlib"
 	"Sys"
+	"Dotenv"
 	"Redis"
 	"Md5"
 	"Iconv"
