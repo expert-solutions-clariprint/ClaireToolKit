@@ -1,0 +1,15 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    # Runner self-hosted disposant de la toolchain Claire (commande `claire`).
+    runs-on: [self-hosted, claire]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build et tests unitaires par module
+        run: ./scripts/run-tests.sh
