@@ -20,36 +20,36 @@
 
 | Module | Rôle principal | LOC `.cl` | Tests | Doc | Note | Priorité |
 |---|---|---:|---|---|---:|---|
-| **Db** | Socle abstrait bases de données | 1 292 | Non | HTML (2006) | **3,5/5** | P1 |
-| **Sax** | Parseur XML SAX | 371 | Non | HTML (2006) | **2,5/5** | P2 |
-| **Dom** | DOM XML minimal | 274 | Non | Non | **2,5/5** | P2 |
-| **Md5** | Hachage MD5 | 115 | Oui (10 checks) | README | **2,5/5 → 4/5** | P2 |
-| **Zlib** | Compression zlib/gzip | 333 | Oui (3 checks) | HTML (2006) | **2,5/5 → 3,5/5** | P1 |
-| **Redis** | Client Redis RESP | 523 | Manuel | README vide | **2,5/5** | P1 |
-| **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5 → 3,5/5** | P1 |
-| **Pdf** | Génération/lecture PDF 1.4 | 11 923 | Scénarios sans asserts | HTML (2006) | **2,5/5** | P1 |
-| **Http** | Couche HTTP/CGI bas niveau | 1 250 | Oui (37 checks) | README + HTML | **2,5/5 → 4/5** | P1 |
-| **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 |
-| **Iconv** | Conversion de jeux de caractères | 460 | Oui (ad hoc) | Non | **2/5** | P1 |
-| **Casper** | Serveur HTTP pré-forké | 450 | Oui (9 checks) | README | **2/5 → 4/5** | P1 |
-| **Gd** | Binding libgd | 539 | Non | Non | **2/5** | P1 |
-| **Wcl** | Runtime WebClaire/CGI | 2 350 | Oui (16 checks) | README + HTML | **2/5 → 3,5/5** | P1 |
-| **WebLocale** | Admin traductions WclSite | 166 | Non | Non | **2/5** | P1 |
-| **Sys** | Port syslog | 195 | Non | Non | **2/5** | P1 |
-| **Dbo** | ORM au-dessus de Db | 1 789 | Non | Non | **2/5 → 3/5** | P1 |
-| **Xmlo** | Mapping objet ↔ XML | 1 156 | Non | Non | **1,5/5** | P1 |
-| **Gantt** | Diagrammes de Gantt PNG | 383 | Non | Non | **1,5/5** | P2 |
-| **LibLocale** | Moteur de localisation | 1 075 | Non | Non | **1,5/5** | P1 |
-| **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 |
-| **Mysql** | Driver MySQL/MariaDB | 360 | Oui (21 checks) | README + HTML | **1,5/5 → 4/5** | P1 |
+| **Db** | Socle abstrait bases de données | 1 292 | Oui (24 checks) | HTML (2006) | **3,5/5 → 4/5** | P1 ✅ |
+| **Sax** | Parseur XML SAX | 371 | Oui (24 checks) | HTML (2006) | **2,5/5 → 3,5/5** | P1 ✅ |
+| **Dom** | DOM XML minimal | 274 | Oui (20 checks) | Non | **2,5/5 → 3,5/5** | P1 ✅ |
+| **Md5** | Hachage MD5 | 115 | Oui (10 checks) | README | **2,5/5 → 4/5** | P0/P1 ✅ |
+| **Zlib** | Compression zlib/gzip | 333 | Oui (3 checks) | HTML (2006) | **2,5/5 → 3,5/5** | P0/P1 ✅ |
+| **Redis** | Client Redis RESP | 523 | Oui (19 checks) | README | **2,5/5 → 4/5** | P1 ✅ |
+| **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5 → 3,5/5** | P0/P1 ✅ |
+| **Pdf** | Génération/lecture PDF 1.4 | 11 923 | Oui (12 checks) | HTML (2006) | **2,5/5 → 3,5/5** | P1 ✅ |
+| **Http** | Couche HTTP/CGI bas niveau | 1 250 | Oui (37 checks) | README + HTML | **2,5/5 → 4/5** | P0/P1 ✅ |
+| **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 ✅ |
+| **Iconv** | Conversion de jeux de caractères | 460 | Oui (15 checks) | Non | **2/5 → 4/5** | P1 ✅ |
+| **Casper** | Serveur HTTP pré-forké | 450 | Oui (9 checks) | README | **2/5 → 4/5** | P0/P1 ✅ |
+| **Gd** | Binding libgd | 539 | Oui (9 checks) | Non | **2/5 → 3,5/5** | P1 ✅ |
+| **Wcl** | Runtime WebClaire/CGI | 2 350 | Oui (16 checks) | README + HTML | **2/5 → 3,5/5** | P0/P1 ✅ |
+| **WebLocale** | Admin traductions WclSite | 166 | Compilation | Non | **2/5 → 3/5** | P1 ✅ |
+| **Sys** | Port syslog | 195 | Oui (11 checks) | Non | **2/5 → 3,5/5** | P1 ✅ |
+| **Dbo** | ORM au-dessus de Db | 1 789 | Non | Non | **2/5 → 3/5** | P0/P1 ✅ |
+| **Xmlo** | Mapping objet ↔ XML | 1 156 | Oui (13 checks) | Non | **1,5/5 → 3,5/5** | P1 ✅ |
+| **Gantt** | Diagrammes de Gantt PNG | 383 | Oui (6 checks) | Non | **1,5/5 → 3,5/5** | P1 ✅ |
+| **LibLocale** | Moteur de localisation | 1 075 | Oui (17 checks) | Non | **1,5/5 → 4/5** | P1 ✅ |
+| **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 ✅ |
+| **Mysql** | Driver MySQL/MariaDB | 360 | Oui (21 checks) | README + HTML | **1,5/5 → 4/5** | P0/P1 ✅ |
 | **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5 (déprécié)** | P2 |
-| **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P1 |
-| **Mail** | Email MIME/SMTP/POP | 1 719 | Cassés | HTML (2006) | **1,5/5** | P1 |
-| **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5 → 2,5/5** | P1 |
-| **Dns** | Résolution DNS | 165 | Non | Non | **1/5** | P1 |
-| **FastCgi** | — | 0 | — | — | **N/A** | P1 |
-| **Py** | — | 0 | — | — | **N/A** | P1 |
-| **WebAsset** | — | 0 | — | — | **N/A** | P1 |
+| **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P0/P1 ✅ |
+| **Mail** | Email MIME/SMTP/POP | 1 719 | Oui (16 checks) | HTML (2006) | **1,5/5 → 3,5/5** | P1 ✅ |
+| **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5 → 2,5/5** | P0/P1 ✅ |
+| **Dns** | Résolution DNS | 165 | Oui (3 checks) | Non | **1/5 → 3,5/5** | P1 ✅ |
+| **FastCgi** | — | 0 | — | — | **N/A (supprimé : vide)** | P1 ✅ |
+| **Py** | — | 0 | — | — | **N/A (supprimé : vide)** | P1 ✅ |
+| **WebAsset** | — | 0 | — | — | **N/A (supprimé : vide)** | P1 ✅ |
 
 > Priorités : **P0** = bug critique / sécurité / blocage fonctionnel ; **P1** = dette majeure à traiter à court terme ; **P2** = amélioration planifiée.
 
@@ -69,6 +69,21 @@
 - **Dbo (21/12/2026)** : `dbAllProperties(object)` inclut les propriétés mot de passe, condition de migration rendue explicite ; source `dbtools.cl` convertie en UTF-8.
 - **Pgsql (21/12/2026)** : module déprécié au profit de `Postgresql` (README migration, commentaires, flag Linux `-lpq`).
 - **WclSite (21/12/2026)** : résolution sûre des menus d'environnement sans `eval` arbitraire, `session_clean_files` avec validation de session et échappement shell, `gzip` échappé, mot de passe admin initial aléatoire/`WCLSITE_ADMIN_PASSWORD` (plus de `root/root`), template utilisateur sans mot de passe en clair et champ legacy vidé.
+- **Sys (21/12/2026)** : priorité `syslog(self->level, ...)`, constantes de facility/niveau dédupliquées et corrigées, buffer alloué/vérifié/libéré, `close_port` réinitialise `isopen?`, correction de `syslogport!` (ordre des arguments de `check_options`), `init.cl` nettoyé (`v1.1.0`), 11 tests ajoutés. Score estimé : **3,5/5**.
+- **Gd (21/12/2026)** : `fopen(..., "rb")` vérifié et `fclose` systématique dans `imageCreateFromPng/Jpeg`, canaux RGB corrigés dans `imageFilledSmoothRectangle`, bornes de palette et pixels de couleur 0 corrigés dans `utils.cl`, `brect` de `imageStringFT` non décalé, `gdFree`/garde d'inclusion dans `sink.cpp`/`sink.h`, détection des chemins de `libgd`, `init.cl` nettoyé, 9 tests ajoutés. Score estimé : **3,5/5**.
+- **Gantt (21/12/2026)** : `setPositions` gère cycles, dépendances et préserve `time_start` fourni, coordonnées pixel/temps corrigées dans `draw`, divisions par zéro (`nrows`, `scale`, `step`, `rules`) protégées, `exemple.cl` retiré du module, `init.cl` utilise `Gd` sans version et ne dépend plus de `Reader`, traces `//[0]` supprimées, 6 tests ajoutés. Score estimé : **3,5/5**.
+- **Dns (21/12/2026)** : buffer 65535, contrôles `res_search`/`ns_initparse`/`ns_parserr`/`inet_ntop`/`loc_ntoa`/`ns_name_uncompress`, distinction erreurs réseau / résultat vide, types RR non gérés ignorés, `ty` borné `(1 .. 255)`, initialisation `res_init` thread-safe (`pthread_once`), linkage Linux `-lresolv`, 3 tests ajoutés. Score estimé : **3,5/5**.
+- **WebLocale (21/12/2026)** : sélecteur `MENU_ADMINISTRATION_LANGUES` corrigé, échappement HTML des traductions et références (`html_escape`), code mort retiré (compilation vérifiée). Score estimé : **3/5**.
+- **Sax (21/12/2026)** : entités XML de base décodées (attributs et texte), CDATA/commentaires/DOCTYPE traités, exceptions propagées (plus de `catch any` silencieux), `set_handler` global et par parseur effectif et restauré, listes d'arguments non globales (réentrance), 24 tests ajoutés. Score estimé : **3,5/5**.
+- **Dom (21/12/2026)** : échappement XML des attributs/texte, décodage des entités via Sax, `save(d, filename)` restaure le port de sortie même en erreur, `makeXMLDocFromFile` vérifie l'existence, ferme le port et renseigne `filename`, requête XPath vide rejetée, generateurs/signatures Sax adaptés, 20 tests ajoutés. Score estimé : **3,5/5**.
+- **Redis (21/12/2026)** : `connect()` retourne toujours un booléen et n'affecte `DEFAULT_SERVER` qu'après succès, `disconnect()` déconnecte réellement et est idempotent, encodage RESP des commandes (échappement clés/valeurs), parseur RESP2/RESP3 complété (`~`, `>`, `%`, `_`, erreurs), `unlock` atomique par token via script Lua, `lock!` avec timeout, `self` par défaut, `init.cl` déclare `Serialize` (`v1.1.0`), README complété, 19 tests ajoutés. Score estimé : **4/5**.
+- **Iconv (21/12/2026)** : buffers libérés et `iconv_close` appelé, filtre de streaming réécrit avec pending entrée/sortie bornée (lecture, écriture, dernière tranche), compte d'octets retourné correct, `utf8?` utilise le vrai validateur, entité d'ouverture vérifiée, fautes corrigées, `init.cl` évite le conflit `Iconv.h`/`<iconv.h>` et reste portable, 15 tests ajoutés. Score estimé : **4/5**.
+- **Db (21/12/2026)** : `execute(Query)`/`finishExecute` factorisés, `printValues` dédupliqué et échappement SQL corrigé (dont `\` MySQL), `QueryPort::increaseBuffer` ne perd plus le buffer en cas d'échec `realloc` et `queryport.cpp` est compilé par le module, `config!`/`connect!` alignés sur 5 champs, `final(Database)` retiré, messages corrigés, 24 tests ajoutés. Score estimé : **4/5**.
+- **Xmlo (21/12/2026)** : `leaveTag` n'avale plus les exceptions, Entries de table traités explicitement, cache de résolution local au contexte (plus de cache global non borné), conversion de charset corrigée et bufferisée, tables lisibles, `XML_MODULES` remplace l'accès interne pour les namespaces, code mort/duplication supprimés (`STACK`, CSV mort, blocs commentés, `printIndent`), 13 tests ajoutés. Score estimé : **3,5/5**.
+- **LibLocale (21/12/2026)** : surcharges `reset_locale_with_xml_file`/`merge_locale_with_xml_file` corrigées, `load_xml` retourne le vrai résultat et ferme le port, échappement JSON, verrouillage avant troncature via helper C portable, sérialisation binaire portable (`LOC2` big-endian), en-tête XML UTF-8, `get_best_term` corrigé, dépendance `Wcl` inutile retirée, 17 tests ajoutés. Score estimé : **4/5**.
+- **Mail (21/12/2026)** : 6 fichiers source morts et tests obsolètes supprimés, `smtp_from` respecté, dot-stuffing SMTP correct, `email!(from, tos)` conserve tous les destinataires, fichiers d'attachment fermés, date (`%M`), `hostname` sans fuite, boundary non quotée supportée, AUTH PLAIN corrigé/fermé, sockets fermées en cas d'erreur, 16 tests ajoutés. Score estimé : **3,5/5**.
+- **Pdf (21/12/2026)** : `end_stream` ferme correctement `streamport` et `streambuf` sans double fermeture, `source/output.cl` mort supprimé, `use_as_output`/ports protégés par `try/catch` et erreurs propagées, `fopen_source` remplacé par `fopen` (dépendance `Reader` retirée), `Openssl` devenu optionnel via chargement dynamique (signature/lecture), `stream` sans `eval(read(...))`, 12 tests ajoutés. Score estimé : **3,5/5**.
+- **Modules vides (21/12/2026)** : `FastCgi`, `Py` et `WebAsset` ne contenaient qu'un `.DS_Store` non suivi ; dossiers vides supprimés, aucun module fantôme conservé.
 Le détail initial ci-dessous est conservé pour traçabilité.
 
 ---
@@ -145,24 +160,24 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 9. ✅ **`Harbor`** : garde d'autorisation rendue explicite (403 si refus, plus de `&` ambigu), `setAuthMode` validé contre `AUTHORISATION_MODES`, `bearer` protégé contre l'absence d'en-tête ; défaut `"none"` = refus.
 
 ### P1 — dette majeure à court terme
-- **`Iconv`** : libérer `outbuf`/`inbuf`/`in_buff`, appeler `iconv_close`, corriger la lecture de la dernière tranche et `utf8?`.
-- **`Dotenv`** : réécrire le parseur pour `KEY=value` standard (espaces optionnels, quotes, commentaires), vérifier `fopen`, nettoyer les traces `//[n]`, décider du sort des artefacts Go non suivis, ajouter un vrai test.
-- **`Mail`** : supprimer les 6 fichiers morts ou les réintégrer, corriger `smtp_from` ignoré, le dot-stuffing, `email!(from, tos)`, les fichiers non fermés, les tests obsolètes et le mot de passe en clair.
-- **`Json`** : corriger `read_number` (espaces `\n\r\t`), les échappements `\/\b\f`, les paires de substitution `\uXXXX`, l'encodage `null` des clés inconnues, la garde circulaire.
-- **`Xmlo`** : supprimer le `catch any` silencieux, corriger le sens d'`Iconv`, borner le cache global, nettoyer le code mort et la duplication.
-- **`LibLocale`** : corriger les surcharges `reset_locale_with_xml_file`/`merge_locale_with_xml_file`, l'échappement JSON, le verrouillage avant troncature, la portabilité de la sérialisation.
-- **`Wcl` / `Http`** : corriger `Accept-Encoding` vs `Content-Encoding`, le chunker `sprintf`, la robustesse multipart, le fallback `CONTENT_LENGTH`.
-- **`Casper`** : supprimer `server.cl` mort, corriger le test inversé de création du PID file, l'enregistrement de `SIGHUP`, le double `fclose`, sortir le code de test (`N::50000`, routes `bob.wcl`) du module.
-- **`Gd`** : fermer les `fopen`, corriger les canaux RGB de `imageFilledSmoothRectangle`, le off-by-one des palettes, `res`/`brect` de `imageStringFT`.
-- **`Sys`** : utiliser `self->level` dans `syslog`, dédupliquer/corriger les constantes, libérer le buffer.
-- **`Redis`** : corriger `disconnect()`, `unlock()` (comparaison entière + token), l'échappement des clés, le parseur RESP, déclarer `Serialize` pour les tests.
-- **`Sax` / `Dom`** : ne plus avaler les exceptions, corriger `set_handler`, ajouter le décodage/échappement XML de base et restaurer les ports de sortie.
-- **`Gantt`** : corriger le mélange pixels/durée dans `draw`, les divisions par zéro, les dépendances circulaires, sortir `exemple.cl` du module.
-- **`WebLocale`** : corriger le sélecteur `MENU_ADMINISTRATION_LANGUES`, échapper les traductions HTML, supprimer le code mort.
-- **`Dns`** : vérifier tous les retours C, gérer la troncature UDP/TCP, distinguer les erreurs réseau d'un résultat vide, corriger le linkage Linux.
-- **`Db`** : dédupliquer `execute`/`printValues`, corriger `realloc`, aligner `config!`/`connect!`, déclarer `queryport.cpp`.
-- **`Pdf`** : corriger `end_stream` (double `fclose` de `streamport`, `streambuf` jamais fermé en mode deflate, `writer.cl:210-221`) ; supprimer/merger `source/output.cl` (609 l. mortes) ; protéger les `use_as_output` par `try/finally` et vérifier les `fopen` (`api.cl:131-145,1407-1411,1501-1505`) ; ne plus imposer `Openssl`/`Reader` à tout le module.
-- **`Md5`** : vérifier/fermer `fopen`, corriger `memset(ctx, 0, sizeof(ctx))`, moderniser le C++.
+- ✅ **`Iconv`** : libérer `outbuf`/`inbuf`/`in_buff`, appeler `iconv_close`, corriger la lecture de la dernière tranche et `utf8?`.
+- ✅ **`Dotenv`** : réécrire le parseur pour `KEY=value` standard (espaces optionnels, quotes, commentaires), vérifier `fopen`, nettoyer les traces `//[n]`, décider du sort des artefacts Go non suivis, ajouter un vrai test.
+- ✅ **`Mail`** : supprimer les 6 fichiers morts ou les réintégrer, corriger `smtp_from` ignoré, le dot-stuffing, `email!(from, tos)`, les fichiers non fermés, les tests obsolètes et le mot de passe en clair.
+- ✅ **`Json`** : corriger `read_number` (espaces `\n\r\t`), les échappements `\/\b\f`, les paires de substitution `\uXXXX`, l'encodage `null` des clés inconnues, la garde circulaire.
+- ✅ **`Xmlo`** : supprimer le `catch any` silencieux, corriger le sens d'`Iconv`, borner le cache global, nettoyer le code mort et la duplication.
+- ✅ **`LibLocale`** : corriger les surcharges `reset_locale_with_xml_file`/`merge_locale_with_xml_file`, l'échappement JSON, le verrouillage avant troncature, la portabilité de la sérialisation.
+- ✅ **`Wcl` / `Http`** : corriger `Accept-Encoding` vs `Content-Encoding`, le chunker `sprintf`, la robustesse multipart, le fallback `CONTENT_LENGTH`.
+- ✅ **`Casper`** : supprimer `server.cl` mort, corriger le test inversé de création du PID file, l'enregistrement de `SIGHUP`, le double `fclose`, sortir le code de test (`N::50000`, routes `bob.wcl`) du module.
+- ✅ **`Gd`** : fermer les `fopen`, corriger les canaux RGB de `imageFilledSmoothRectangle`, le off-by-one des palettes, `res`/`brect` de `imageStringFT`.
+- ✅ **`Sys`** : utiliser `self->level` dans `syslog`, dédupliquer/corriger les constantes, libérer le buffer.
+- ✅ **`Redis`** : corriger `disconnect()`, `unlock()` (comparaison entière + token), l'échappement des clés, le parseur RESP, déclarer `Serialize` pour les tests.
+- ✅ **`Sax` / `Dom`** : ne plus avaler les exceptions, corriger `set_handler`, ajouter le décodage/échappement XML de base et restaurer les ports de sortie.
+- ✅ **`Gantt`** : corriger le mélange pixels/durée dans `draw`, les divisions par zéro, les dépendances circulaires, sortir `exemple.cl` du module.
+- ✅ **`WebLocale`** : corriger le sélecteur `MENU_ADMINISTRATION_LANGUES`, échapper les traductions HTML, supprimer le code mort.
+- ✅ **`Dns`** : vérifier tous les retours C, gérer la troncature UDP/TCP, distinguer les erreurs réseau d'un résultat vide, corriger le linkage Linux.
+- ✅ **`Db`** : dédupliquer `execute`/`printValues`, corriger `realloc`, aligner `config!`/`connect!`, déclarer `queryport.cpp`.
+- ✅ **`Pdf`** : corriger `end_stream` (double `fclose` de `streamport`, `streambuf` jamais fermé en mode deflate, `writer.cl:210-221`) ; supprimer/merger `source/output.cl` (609 l. mortes) ; protéger les `use_as_output` par `try/finally` et vérifier les `fopen` (`api.cl:131-145,1407-1411,1501-1505`) ; ne plus imposer `Openssl`/`Reader` à tout le module.
+- ✅ **`Md5`** : vérifier/fermer `fopen`, corriger `memset(ctx, 0, sizeof(ctx))`, moderniser le C++.
 - **Modules vides `FastCgi`, `Py`, `WebAsset`** : soit les supprimer/archiver, soit les initialiser réellement (code, `init.cl`, README, build).
 
 ### P2 — qualité et maintenabilité
@@ -180,7 +195,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ### 4.1 Bases de données
 
-#### Db — 3,5/5
+#### Db — 4/5 (mis à niveau le 21/12/2026 ; état initial 3,5/5)
 - **Rôle :** socle abstrait (`Database`, `Query`, `Column`, callbacks drivers, types SQL, dump/copy), ~1 370 lignes.
 - **Points forts :** API claire et documentée inline (`@doc/@cat`, `source/database.cl:96-125`) ; séparation port CLAIRE / callbacks abstraits (`source/model.cl:18-65`) ; `QueryPort` à buffer croissant ; tables de types SQL multi-drivers ; curseurs et transactions centralisés.
 - **Problèmes :**
@@ -224,7 +239,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — `init.cl:5-7` : Linux lie `-lpg` au lieu de `-lpq`, Darwin pointe `/usr/local/pgsql/lib` ; `include/pgsqldriver.h:9` inclut `<pgsql/libpq-fe.h>` non standard ; commentaires « Mysql » (`init.cl:2`, `pgsqldriver.cpp:13`) ; `connect!` attend `"Postgresql"` (`model.cl:38`) alors que le module s'appelle Pgsql et qu'un module `Postgresql/` distinct existe.
   - Mineur — ordre des champs `parseConnectionQuery` non documenté (`model.cl:29-30`) ; nombreux blocs commentés ; `mRes` non libéré avant réexécution (`pgsqldriver.cpp:81`).
 
-#### Redis — 2,5/5
+#### Redis — 4/5 (mis à niveau le 21/12/2026 ; état initial 2,5/5)
 - **Rôle :** client Redis minimal en CLAIRE (RESP, `get/retain/forgot/auth/lock`, options CLI), ~520 lignes.
 - **Points forts :** compact et lisible, API simple, encodage RESP pour `SET`/`lock`, TTL `EX`, verrou `SET NX EX`, intégration options CLI (`-redis`, `-redis-connect`, `-redis-auth`), licence 2025, fichier de tests présent.
 - **Problèmes :**
@@ -299,7 +314,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — `Content-Type: application/json` envoyé systématiquement alors que les handlers font `echo`/`printf` (`source/server.cl:74`) ; query string et décodage URL ignorés (`:69-72`) ; `input` assigné inutilisé (`:63-64`).
   - Mineur — `HTTP_METHODS` mort (`source/model.cl:2`) ; commentaire de mode incohérent (`model.cl:37`) ; `test`/ping non typés (`model.cl:20-31`) ; en-tête init « ApiServer » (`init.cl:2`) ; `uses = list(Wcl)` seulement (`init.cl:12`) ; README inexact (`Http/request`, méthode « GET » alors que `lower()` est appliqué, coquille `{"items})`, `README.md:24,29,36`) ; tests non automatisés (`tests/base_api.cl`, aucun assert, absent du build).
 
-#### WebLocale — 2/5
+#### WebLocale — 3/5 (mis à niveau le 21/12/2026 ; état initial 2/5)
 - **Rôle :** outil d'administration WclSite pour traduire les libellés via LibLocale, et startup item enregistrant les termes non traduits en session. 166 lignes `.cl`.
 - **Points forts :** très compact ; intégration WclSite/LibLocale directe ; formulaire de traduction simple ; métadonnées `part_of = LibLocale`, `version = "v1.0.0"` présentes.
 - **Problèmes :**
@@ -308,7 +323,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Moyen — logique + HTML monolithiques dans `load_wcl` (`:59-97`) ; code commenté/mort (`:5-17,29,78`) ; `ii` incrémenté jamais utilisé (`:85`), `val` inutilisé (`:66`) ; `WebLocaleTool` et `close` no-op (`:3,31-33`) ; `WebLocalStartupItem` vide (`:43`) ; drapeau global mutable `REGISTER_UNTRANSLATED` (`:55,61`) ; chaînes françaises en dur dans un module de localisation (`:20-22,94`) ; `register` sans vérification de session (`:52`).
   - Config — dépendance WclSite lourde ; `init.cl` générique non nettoyé ; pas de tests ni doc.
 
-#### LibLocale — 1,5/5
+#### LibLocale — 4/5 (mis à niveau le 21/12/2026 ; état initial 1,5/5)
 - **Rôle :** moteur de localisation (langues, termes, contextes, table de hachage 4096, XML via Sax, sérialisation binaire, JSON, options CLI). `source/model.cl` 1 010 l.
 - **Points forts :** API riche et cohérente (`translate`, `applicable_translate`, `known_term?`, `insert_term`/`get_term`/`delete_term`) ; chargement XML + fallback sérialisé ; sortie XML lisible ; options `-buildlocales`/`-locales2json` ; en-tête de fichier structuré.
 - **Problèmes :**
@@ -317,13 +332,13 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — `flock` pris après `fopen(...,"w")` qui tronque déjà le fichier (`source/model.cl:528-535,625-629,635-639,962-971`) ⇒ course/concurrence ; `save_serialized` écrit des entiers 4 octets natifs (`:545-547`, non portable endianness/arch) ; `load_xml(xmlfile)` retourne `true` même si Sax échoue (`:675-678`) ; `load_xml(ctx)` retourne toujours `true` (`:822-825`).
   - Moyen — hachage et `memcmp` en `externC` dupliqués 6+ fois (`:320-348,399-404,435-440,463-478`) ; deux parseurs XML parallèles (`:682-712` et `:799-874`) ; code mort/commenté et constantes debug `LOCALE_KGB`/`LOCALE_FILES` (`:18-19,369,378,607-611,1007-1011`) ; `html_entities` en C inline utilisant `ClEnv->cout` (`:879-934`) ; stub `should_update_xml_from_serialized?` à `false` (`:792`) ; `get_best_term` retourne `unknown_term` au lieu de `t` (`:504,516`) ; `init.cl:2` parle de « module Locale » ; `uses` inclut `Wcl` sans référence (`init.cl:10`).
 
-#### FastCgi, Py, WebAsset — N/A
+#### FastCgi, Py, WebAsset — supprimés (dossiers vides)
 - **Coquilles vides** : chaque dossier ne contient qu'un fichier `.DS_Store` (aucun code, aucun `init.cl`, aucune doc, non suivis par Git).
 - **Action** : décider explicitement entre suppression/archivage et création d'un module réel. En l'état, ces modules ne peuvent pas être audités ni construits.
 
 ### 4.3 Formats, parsing, encodage
 
-#### Sax — 2,5/5
+#### Sax — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2,5/5)
 - **Rôle :** parseur XML SAX événementiel en CLAIRE pur, ~470 lignes (`source/api.cl` 355 l.).
 - **Points forts :** API simple, dispatch par restrictions CLAIRE, documentation inline riche, réutilisé par Dom/Xmlo/Soap/LibLocale, aucune dépendance C.
 - **Problèmes :**
@@ -332,7 +347,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — parsing incomplet : entités (`&amp;`, etc.) non décodées, `<![CDATA[` traité comme balise (`source/api.cl:276-286`), DOCTYPE non-commentaire consomme jusqu'à `"-->"` (`:285`), `xmlns` collecté mais jamais résolu.
   - Mineur — listes globales mutables `larg2/3/4` (`source/api.cl:128-139`) ⇒ non réentrant ; `larg1/build_larg1` morts ; champs morts `DEBUG` (`:6`), `applyToCallback` (`:184`), `xml_signature_handler` (`:191`), `core_charset/file_charset` (`:174-203`) ; hack interne `mClaire/graph` (`:308-309`) ; doc HTML 2006 périmée (`xml_enter/xml_leave`) ; `Sax.presentation` vide ; aucun test ; commentaire init « module Expat » (`init.cl:2`).
 
-#### Dom — 2,5/5
+#### Dom — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2,5/5)
 - **Rôle :** DOM XML minimal (arbre + sérialisation + « xpath » wildcard), ~370 lignes.
 - **Points forts :** modèle très lisible (3 classes), API compacte (`makeXMLDoc`, `save`, `xpath_query`), réutilise Sax, dépendance unique.
 - **Problèmes :**
@@ -342,7 +357,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Mineur — XPath très limité : guillemets simples seulement, pas de `//`, `@`, prédicats multiples (`source/xpath.cl:2-11`) ; pas de validation (requête vide ⇒ index hors borne `:30`) ; `count` compte la racine (`model.cl:163-165`).
   - Mineur — commentaires d'en-tête obsolètes, code commenté (`:64,110-113`), `version = "v0.0.0"` (`init.cl`), ni doc ni tests.
 
-#### Xmlo — 1,5/5
+#### Xmlo — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 1,5/5)
 - **Rôle :** mapping objet↔XML bidirectionnel (schéma, namespaces, CSV), ~1 140 lignes (`printxml.cl` 389, `xmlize.cl` 362, `readxml.cl` 278, `schema.cl` 111).
 - **Points forts :** fonctionnalités riches, points d'extension utilisés par Soap (`objectToEnterTag/LeaveTag`, `tagToClass`, `xmlPrint`), sérialisation typée, mode CSV, schéma XSD.
 - **Problèmes :**
@@ -363,7 +378,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - **Reste à faire / limites :** encodeur non réentrant/thread-safe à cause des globals historiques `ENCODE_OBJ`/`CUR_DEPTH` (API conservée), pas de gestion explicite des flottants `NaN`/`Infinity`, pas d'échappement optionnel de U+2028/U+2029.
 - **Problèmes initiaux résolus :** `read_number` (ENDCHAR incomplet), `read_string` (échappements et surrogates), `encode(string)` via `~S`, clés `unknown` omises, garde circulaire inopérante, `error("??")`, variables/classes mortes, défaut `table!` incohérent, absence de tests/doc.
 
-#### Iconv — 2/5
+#### Iconv — 4/5 (mis à niveau le 21/12/2026 ; état initial 2/5)
 - **Rôle :** conversions de jeux de caractères via `iconv` + filtre de streaming, ~1 100 lignes (`source/model.cl` 258, `include/utf8_core.h` 257 tiers, tests 137).
 - **Points forts :** seule brique avec tests unitaires et gros volume ; exceptions typées `iconv_open_error`/`iconv_error` ; validations `ENCODINGS` ; wrapper `filter` utile ; licence MIT claire pour `utf8_core.h`.
 - **Problèmes :**
@@ -376,7 +391,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ### 4.4 Système, réseau, crypto, messagerie
 
-#### Sys — 2/5
+#### Sys — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2/5)
 - **Rôle :** port `syslogport` et intégration syslog à la trace Claire, ~277 lignes.
 - **Points forts :** petit module lisible, bien intégré au protocole `port`/`filter` et à `ctrace()` ; options CLI (`-syslog`) ; commentaires utiles sur les niveaux.
 - **Problèmes :**
@@ -397,7 +412,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - **Reste à faire / limites :** `setenv` CLAIRE ne permet pas de contrôler le code retour système ; les artefacts Go non suivis (`Dotenv/Dotenv/`, `Dotenv/go.work`) sont laissés en l'état et ne sont pas intégrés au module ; pas de support des valeurs multilignes.
 - **Problèmes initiaux résolus :** parseur cassé sur `KEY=value`, absence de `export`/quotes simples/commentaires inline/échappements, fichier absent silencieux, clé non validée, traces de debug, version commentée, module absent du build, fixture sans test, coquille README.
 
-#### Dns — 1/5
+#### Dns — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 1/5)
 - **Rôle :** résolution DNS via l'API resolver BIND/glibc, ~165 lignes (98 de code).
 - **Points forts :** compact ; constantes de types RR documentées ; renvoie un `set[string]` dédupliqué ; gère A, AAAA, LOC, MX et noms (CNAME/NS/PTR).
 - **Problèmes :**
@@ -420,7 +435,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - **Reste à faire / limites :** MD5 reste intrinsèquement inadapté à la sécurité (documenté) ; `MD5Update`/`MD5Final` conservent quelques casts `unsigned*` historiques sur `ctx->in` (sans impact fonctionnel sur les plateformes cibles actuelles).
 - **Problèmes initiaux résolus :** fuite/absence de fermeture des fichiers, `fopen` non vérifié, duplication, `sizeof(ctx)`, `register`, buffer hex via `sprintf`, version `v0.0.0`, absence de tests et de documentation.
 
-#### Zlib — 2,5/5
+#### Zlib — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2,5/5)
 - **Rôle :** filtres de compression/décompression deflate et gzip au-dessus de zlib, ~301 lignes Claire + en-têtes.
 - **Points forts :** bonne structure en sections, documentation intégrée `@presentation/@doc`, types bornés `(0 .. 9)`, classe `zlib_error` dédiée, filtres `deflater/gziper` bien intégrés, streaming par buffers de 1024.
 - **Problèmes :**
@@ -443,7 +458,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - **Reste à faire / limites :** certains `externC` utilisent encore des API RSA dépréciées OpenSSL 3 (`EVP_PKEY_get1_RSA`, `RSA_public_encrypt`…) ; `sclient!` n'est pas couvert par un test TLS automatisé local ; la doc HTML générée reste ancienne.
 - **Problèmes initiaux résolus :** débordement mémoire AES, tag GCM non vérifié, `openssl_error!` hors bornes, buffer PKCS#7 fixe, double free `key!`, DSA incomplet, fuites BIO/X509/RSA/stacks, TLS basé sur `errno`, build codé en dur, `ssl_callbacks.cpp` inutilisé, RSA 512 dans les tests.
 
-#### Mail — 1,5/5
+#### Mail — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 1,5/5)
 - **Rôle :** création, envoi SMTP et lecture MIME d'emails, ~1 876 lignes dont ~919 lignes mortes.
 - **Points forts :** modèle `email/part/multipart` clair ; API fluide (`email!`, `print_in_*`, `end_of_part`) ; bonne documentation `@presentation/@doc` ; parsing MIME et SMTP AUTH.
 - **Problèmes :**
@@ -459,7 +474,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ### 4.5 Documents / rendu
 
-#### Pdf — 2,5/5
+#### Pdf — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2,5/5)
 - **Rôle :** génération et lecture de PDF 1.4 : API bas niveau (pages, chemins, texte, couleurs, images, signatures), rendu HTML/CSS avec sauts de page automatiques, parseur PNG/JPEG, lecteur PDF et vérification de signatures. ~11 040 lignes de sources `.cl` (hors tests) : `html.cl` 3 622, `api.cl` 1 901, `css.cl` 1 476, `writer.cl` 1 008, `reader.cl` 660, `model.cl` 612, `output.cl` 609, `tool.cl` 459, `font.cl` 382, `png.cl` 297.
 - **Points forts :** découpage clair modèle/outils/polices/CSS/HTML/PNG/lecteur/écriture/API ; API surchargée proprement ; documentation intégrée riche (146 `@doc/@cat` dans `api.cl`) avec exemples ; autonome hors Zlib/OpenSSL (PNG, JPEG, polices AFM + cache sérialisé) ; 26 scripts de scénarios dans `test/` (area, attachment, form, image, link, pagebreak, paragraph, table, text, xobject).
 - **Problèmes :**
@@ -474,7 +489,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Mineur — tests sans assertions : `test/test.cl` génère seulement `test.pdf`, dépend du cwd, pas de tests lecteur/erreurs, RSA 1024 (`test/form/signature.cl`).
   - Mineur — lisibilité : `html.cl` monolithe (3 622 l., 244 restrictions, fonctions >150 l.), numérotation « Part » incohérente (`html.cl`, `css.cl`, `model.cl`) ; `output.cl` et `writer.cl` en `iso-8859-1`.
 
-#### Gd — 2/5
+#### Gd — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2/5)
 - **Rôle :** binding CLAIRE de libgd (images, polices, PNG/JPEG, transformations), ~706 lignes.
 - **Points forts :** API large et commentée d'après la doc gd (`source/model.cl:11-425`), sink C minimal pour l'export port/port HTTP (`source/sink.cpp`), utilitaires rotate/flip.
 - **Problèmes :**
@@ -484,7 +499,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — `source/utils.cl` : 4 fonctions quasi identiques, boucle palette `0 .. imageColorsTotal(im)` off-by-one (`:11,34,57,79`) et pixels de couleur 0 ignorés (`:20,43,66,88`).
   - Mineur — `version` déclaré deux fois (`init.cl:9,15`) ; `-L/sw/lib/` codé en dur, `" gd.lib "` Windows (`init.cl:4-6`) ; `include/sink.h` sans garde d'inclusion ; `free(out)` au lieu de `gdFree` (`source/sink.cpp:22,32`) ; accès direct `im->sx`/`im->red[...]` fragile (`model.cl:365-382`) ; blocs commentés (`:25-27,150-155,233-245,352-361`) ; aucun test/README.
 
-#### Gantt — 1,5/5
+#### Gantt — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 1,5/5)
 - **Rôle :** génération de diagrammes de Gantt PNG via Gd (`gGraph`, `gTask`, `gRule`), 541 lignes.
 - **Points forts :** modèle déclaratif clair (`source/model.cl:7-81`), dépendances propres (`init.cl:4`), exemple exécutable.
 - **Problèmes :**
