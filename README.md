@@ -68,7 +68,7 @@ artifacts and are ignored by `.gitignore`. The headers tracked under
 `<Module>/include/` are manually maintained support headers (for example
 `Db/include/queryport.h`, `Md5/include/cmd5.h`, `Iconv/include/utf8_core.h`,
 `LibLocale/include/locks.h`, `Gd/include/sink.h`, `Postgresql/include/pgdriver.h`,
-`Pgsql/include/pgsqldriver.h`); `Pier/include/Pier.h` is a historical generated
+`Postgresql/include/pgdriver.h`); `Pier/include/Pier.h` is a historical generated
 interface kept in the `Pier` module. Do not edit generated `csrc/` files.
 
 ---
@@ -147,8 +147,7 @@ isolation.
 - [`Db`](Db/README.md) — abstract database/query layer, SQL types, transactions, dump/copy.
 - [`Dbo`](Dbo/README.md) — ORM over Db: class/property mapping, CRUD, relations, migrations.
 - [`Mysql`](Mysql/README.md) — MySQL/MariaDB driver for Db.
-- [`Postgresql`](Postgresql/README.md) — native PostgreSQL driver (libpq) for Db.
-- `Pgsql` — deprecated PostgreSQL driver; use `Postgresql` (see [`Pgsql/README.md`](Pgsql/README.md)).
+- [`Postgresql`](Postgresql/README.md) — native PostgreSQL driver (libpq) for Db (remplace `Pgsql`, supprimé).
 - [`Redis`](Redis/README.md) — Redis RESP client with locks and TTL helpers.
 
 ### Data formats / XML / parsing

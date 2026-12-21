@@ -4,8 +4,7 @@ Socle abstrait d'accès aux bases de données pour CLAIRE : classes `Database`,
 `Query`, `Column`, port `QueryPort`, callbacks drivers, types SQL multi-drivers,
 gestion des transactions et helpers de dump/copie.
 
-Les drivers concrets sont fournis par `Mysql` et `Postgresql` (`Pgsql` est
-déprécié).
+Les drivers concrets sont fournis par `Mysql` et `Postgresql`.
 
 ## Dépendances
 

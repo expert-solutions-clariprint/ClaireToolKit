@@ -1,7 +1,7 @@
 # Audit qualité & maintenabilité — ClaireToolKit
 
 **Date :** 21 décembre 2026  
-**Périmètre :** 30 modules demandés + `Postgresql` ajouté à l’audit : `FastCgi, Sax, Casper, Gantt, Md5, Py, Wcl, Zlib, Dns, Gd, Json, Pgsql, Postgresql, WclSite, Db, Dom, Harbor, LibLocale, Mysql, Redis, Sys, WebAsset, Dbo, Http, WebLocale, Dotenv, Iconv, Mail, Openssl, Xmlo, Pdf`  
+**Périmètre :** 30 modules demandés + `Postgresql` ajouté à l’audit : `FastCgi, Sax, Casper, Gantt, Md5, Py, Wcl, Zlib, Dns, Gd, Json, Pgsql (supprimé), Postgresql, WclSite, Db, Dom, Harbor, LibLocale, Mysql, Redis, Sys, WebAsset, Dbo, Http, WebLocale, Dotenv, Iconv, Mail, Openssl, Xmlo, Pdf`  
 **Axes :** qualité & maintenabilité (structure, lisibilité, duplication, code mort, gestion d'erreurs, configuration/build, tests, documentation). Les problèmes de sécurité impactant directement la robustesse sont signalés, sans audit sécurité exhaustif.  
 **Méthode :** analyse statique des sources `.cl`, `.h`, `.c`, `.cpp`, `.wcl`, `init.cl`, tests et docs. Les dossiers générés (`csrc/`, `Darwin-*`, `Linux-*`, `.libs/`) et les en-têtes générés ont été exclus. Aucune compilation ni exécution de tests n'a été réalisée.
 
@@ -13,7 +13,7 @@
 - **Note moyenne qualité/maintenabilité : ~1,98 / 5** sur les 28 modules avec code (avec `Postgresql` à 4/5).
 - **Aucun module n'atteint 4/5.** Un seul se détache (`Db`, 3,5/5) ; 18 modules sont à 2/5 ou moins.
 - **Points bloquants récurrents :** bugs critiques de logique ou de mémoire, absence quasi générale de tests automatisés et de CI, configuration de build codée en dur, code mort massif, documentation rare et souvent figée en 2006.
-- **3 modules sont vides** et **1 driver PostgreSQL historique (`Pgsql`) reste non compilable/déprécié** ; `Postgresql` compile et ses 53 tests passent contre libpq 18.
+- **3 modules sont vides** (dossiers supprimés) ; l’ancien driver `Pgsql` a été supprimé au profit de `Postgresql`, qui compile et dont les 53 tests passent contre libpq 18.
 - **État Git à noter :** `Dotenv/init.cl` est modifié non commité, et `Dotenv/Dotenv/` + `Dotenv/go.work` sont non suivis.
 
 ### Tableau de synthèse
@@ -42,7 +42,7 @@
 | **LibLocale** | Moteur de localisation | 1 075 | Oui (17 checks) | Non | **1,5/5 → 4/5** | P1 ✅ |
 | **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 ✅ |
 | **Mysql** | Driver MySQL/MariaDB | 360 | Oui (21 checks) | README + HTML | **1,5/5 → 4/5** | P0/P1 ✅ |
-| **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5 (déprécié)** | P2 |
+| **Pgsql** | — | 0 | — | — | **N/A (supprimé)** | ✅ |
 | **Postgresql** | Driver PostgreSQL (libpq) | 359 | Oui (53 checks) | README | **2/5 → 4/5** | P1 ✅ |
 | **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P0/P1 ✅ |
 | **Mail** | Email MIME/SMTP/POP | 1 719 | Oui (16 checks) | HTML (2006) | **1,5/5 → 3,5/5** | P1 ✅ |
@@ -68,7 +68,7 @@
 - **Zlib (21/12/2026)** : `inflateEnd(self->zin)` dans `close_port` (au lieu de `deflateEnd`), tests `tests/test.cl` (3 checks gzip) ajoutés.
 - **Harbor (21/12/2026)** : garde d'autorisation explicite (403 si `check?` refuse), `setAuthMode` validé, `bearer` tolérant à l'absence d'en-tête ; défaut `"none"` = refus.
 - **Dbo (21/12/2026)** : `dbAllProperties(object)` inclut les propriétés mot de passe, condition de migration rendue explicite ; encodage source laissé en ISO-8859-1 (migration UTF-8 reportée).
-- **Pgsql (21/12/2026)** : module déprécié au profit de `Postgresql` (README migration, commentaires, flag Linux `-lpq`).
+- **Pgsql (21/12/2026)** : module déprécié puis supprimé du dépôt au profit de `Postgresql` (dossier `Pgsql/` retiré, références README/audit nettoyées).
 - **Casper / Wcl (21/12/2026)** : `SIGTERM` (signal de `kill`) est maintenant capturé par Casper pour un arrêt propre (port fermé, enfants attendus, fichier PID supprimé, code 0) ; les enfants Casper réinitialisent `SIGTERM` à `SIG_DFL` ; la suppression du fichier PID à l'arrêt est désormais idempotente (`remove_pid_file`, tolère un fichier déjà supprimé par un script d'arrêt) ; `Wcl/on_sigterm` ne tente plus d'émettre un en-tête HTTP sur un handler non initialisé (plus de `Undefined access to Http/output` dans le processus parent). Vérifié par test unitaire et scénario réel `rm pidfile` + `SIGTERM` (sortie 0, 13 checks Casper).
 - **WclSite (21/12/2026)** : résolution sûre des menus d'environnement sans `eval` arbitraire, `session_clean_files` avec validation de session et échappement shell, `gzip` échappé, mot de passe admin initial aléatoire/`WCLSITE_ADMIN_PASSWORD` (plus de `root/root`), template utilisateur sans mot de passe en clair et champ legacy vidé.
 - **Encodage des sources (21/12/2026)** : migration UTF-8 reportée tant que l'application principale, les données et les pages WclSite/Wcl restent en ISO-8859-1 ; les conversions UTF-8 accidentelles de la branche (`WclSite` × 5, `Dbo`, `Gd`, `Mysql`) ont été restaurées en ISO-8859-1 et l'écran de connexion WclSite déclare désormais explicitement `charset=iso-8859-1`.
@@ -117,7 +117,7 @@ Le détail initial ci-dessous est conservé pour traçabilité.
 - **`build.sh` omet** `Dns`, `Pgsql`, `Dotenv`, `FastCgi`, `Py`, `WebAsset` (modules dépréciés ou supprimés).
 - **Métadonnées `init.cl` incohérentes** : versions `v0.0.0` pour `Casper`, `Gantt`, `Md5`, `Dom`, `Iconv`, `Xmlo` ; version commentée dans `Dotenv/init.cl:11` ; clé `version` dupliquée dans `Gd/init.cl:9,15`.
 - **Dépendances implicites ou manquantes** : `Db/init.cl` ne déclare pas `queryport.cpp` ; `WclSite` utilise `Openssl` sans le déclarer dans `uses` ; `Wcl/init.cl` charge `Sys` deux fois et déclare `Redis` sans usage apparent ; `Dbo` déclare un fichier vide `error.cl`.
-- `Pgsql` et `Postgresql` coexistent dans le dépôt avec des API différentes ; le module demandé `Pgsql` est le plus incomplet.
+- `Pgsql` et `Postgresql` coexistaient dans le dépôt avec des API différentes ; `Pgsql` a été supprimé (seul `Postgresql` reste maintenu).
 
 ### 2.4 Code mort, duplication et fichiers orphelins
 - **`Mail`** : 6 fichiers source sur 7 ne sont pas compilés (`model.cl`, `pop.cl`, `reading.cl`, `smtp.cl`, `utils.cl`, `writting.cl`, ~919 lignes) ; seul `model2.cl` est dans `made_of`.
@@ -163,7 +163,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 4. ✅ **`Wcl`** : `Set-Cookie`, IDs de session `/dev/urandom`, code de sortie `-wcl` — traité (`3f1a40b`).
 5. ✅ **`Dbo`** : condition de migration rendue explicite (`if current = top ... else`), `dbAllProperties(object)` inclut désormais les propriétés mot de passe.
 6. ✅ **`Mysql`** : `LIKE`, `SHOW TABLES` MySQL 8, gestion `mRes` — traité (`df712b0`).
-7. ✅ **`Pgsql`** : **déprécié** au profit de `Postgresql` (README de migration, commentaire `init.cl`/`model.cl`, lien Linux `-lpq` corrigé).
+7. ✅ **`Pgsql`** : **déprécié puis supprimé** au profit de `Postgresql` (module retiré du dépôt).
 8. ✅ **`Zlib`** : `inflateEnd(self->zin)` corrigé, 3 tests gzip passent (`tests/test.cl`).
 9. ✅ **`Harbor`** : garde d'autorisation rendue explicite (403 si refus, plus de `&` ambigu), `setAuthMode` validé contre `AUTHORISATION_MODES`, `bearer` protégé contre l'absence d'en-tête ; défaut `"none"` = refus.
 
@@ -191,7 +191,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ### P2 — qualité et maintenabilité
 - ✅ **CI minimale et runner standardisé (21/12/2026)** : `scripts/run-tests.sh` compile et exécute les tests par module, avec détection de plateforme, modes script/exécutable, timeout et résumé ; les tests d'intégration `Postgresql`/`Redis` sont opt-in via `RUN_INTEGRATION=1`. `.github/workflows/ci.yml` exécute le runner sur un runner self-hosted `claire`. Vérifié localement : 21 modules unitaires verts (dont `Openssl` × 2) et 2 modules d'intégration verts (`Postgresql` 53 checks, `Redis` 19 checks) avec services temporaires.
-- ✅ **`init.cl` normalisés (21/12/2026)** : blocs template commentés supprimés, versions harmonisées (`Dom`/`Dom3`/`Jdf` en `v1.0.0`), options de build documentées. Chemins codés en dur remplacés par variables d'environnement et outils système : `GD_INCLUDE_DIR`/`GD_LIB_DIR` + `pkg-config gdlib` ; `ICONV_INCLUDE_DIR`/`ICONV_LIB_DIR` + binaire `iconv` du `PATH` ; `MYSQL_CONFIG`/`MYSQL_INCLUDE_DIR`/`MYSQL_LIB_DIR` ; `PG_CONFIG`/`PG_INCLUDE_DIR`/`PG_LIB_DIR` (Postgresql et Pgsql) ; `OPENSSL_INCLUDE_DIR`/`OPENSSL_LIB_DIR`/`OPENSSL_PREFIX` + `pkg-config openssl`. Compilation vérifiée (`Gd`, `Iconv`, `Mysql`, `Openssl`, `Postgresql`) et tests verts.
+- ✅ **`init.cl` normalisés (21/12/2026)** : blocs template commentés supprimés, versions harmonisées (`Dom`/`Dom3`/`Jdf` en `v1.0.0`), options de build documentées. Chemins codés en dur remplacés par variables d'environnement et outils système : `GD_INCLUDE_DIR`/`GD_LIB_DIR` + `pkg-config gdlib` ; `ICONV_INCLUDE_DIR`/`ICONV_LIB_DIR` + binaire `iconv` du `PATH` ; `MYSQL_CONFIG`/`MYSQL_INCLUDE_DIR`/`MYSQL_LIB_DIR` ; `PG_CONFIG`/`PG_INCLUDE_DIR`/`PG_LIB_DIR` (Postgresql) ; `OPENSSL_INCLUDE_DIR`/`OPENSSL_LIB_DIR`/`OPENSSL_PREFIX` + `pkg-config openssl`. Compilation vérifiée (`Gd`, `Iconv`, `Mysql`, `Openssl`, `Postgresql`) et tests verts.
 - ✅ **README par module (21/12/2026)** : `README.md` ajouté pour `Db`, `Dbo`, `Dns`, `Dom`, `Dom3`, `Gantt`, `Gd`, `Iconv`, `Jdf`, `LibLocale`, `Mail`, `Pdf`, `Postal`, `Regex`, `Sax`, `Scache`, `Soap`, `Sys`, `VaultRedis`, `WclSite`, `WebLocale`, `Xmlo`, `Xmlrpc`, `Zlib` (les modules `choco`/`michoco`/`Pier` restent hors périmètre de ces modifications). Chaque README décrit rôle, dépendances, API, exemple et test/limites.
 - ✅ **Documentation (21/12/2026)** : README racine refondu (build, tests, variables, encodage, catalogue réel des modules, en-têtes suivis vs générés) ; docs HTML 2006 des modules déplacées dans `archive/legacy-docs/<Module>/` avec README d'archive ; références mises à jour (`Http`, `Wcl`, `Openssl`) et commandes de test `Openssl` rendues indépendantes de `Darwin-arm-g++21.0.0`.
 - ✅ **Fichiers monolithes découpés (21/12/2026)** : `Pdf/source/html.cl` (3 622 l.) → `html.cl` + `html_layout.cl` + `html_flow.cl` ; `WclSite/source/user.cl` (828 l.) → `user.cl` + `permissions.cl` ; `WclSite/source/dbupdate.cl` (680 l.) → `dbupdate.cl` + `dbupdate_v2.cl` ; `LibLocale/source/model.cl` (1 028 l.) → `model.cl` + `persistence.cl` ; `Wcl/source/error.cl` (953 l.) → `error.cl` + `error_report.cl` ; `Openssl/source/x509.cl` (838 l.) → `x509.cl` + `x509_pem.cl` ; `Openssl/source/key.cl` (858 l.) → `key.cl` + `key_ops.cl` ; `Mail/source/model2.cl` (664 l.) → `model2.cl` + `mime.cl`. L'ordre de compilation est conservé dans les `made_of` ; tests `Mail` (16), `LibLocale` (17), `Wcl` (16), `Openssl` (39), `Pdf` (26 après ajout des tests de régression TOC/`pageof`, `stream`, PNG/JPEG) verts et compilation `WclSite` OK.
@@ -237,7 +237,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - **Reste à faire / limites :** pas de test d'intégration avec un serveur MySQL réel dans cet environnement ; la documentation HTML historique reste ancienne.
 - **Problèmes initiaux résolus :** `mysql_list_tables` MySQL 8, driver C++ mort, portabilité/header/flags, `LIKIE`, `add_list` ignoré dans `externC`, fuites/double free `mRes`, `close` inutile, mapping de types incomplet, `dbCreateDatabase` silencieux, typos, absence de README/tests.
 
-#### Pgsql — 1/5
+#### Pgsql — supprimé (21/12/2026)
 - **Rôle :** driver PostgreSQL pour Db, ~325 lignes (dont `source/model.cl` 39 l. et `source/pgsqldriver.cpp` 237 l.).
 - **Points forts :** mince, s'appuie sur `PQexec`, structure calquée sur Mysql (surcharges `pgSql!`, `connect!`).
 - **Problèmes :**
@@ -541,7 +541,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ## 5. Limites de l'audit
 
-- Analyse **statique complétée par des compilations/tests** pour les modules remédiés ; `Postgresql` a été compilé et testé avec libpq 18/PostgreSQL 18 (MacPorts). Les conclusions sur `Pgsql` restent statiques (module déprécié).
+- Analyse **statique complétée par des compilations/tests** pour les modules remédiés ; `Postgresql` a été compilé et testé avec libpq 18/PostgreSQL 18 (MacPorts). Le driver historique `Pgsql` a été supprimé.
 - Les notes `/5` sont une synthèse subjective et homogène des constats (structure, robustesse, tests, doc, build), pas une mesure automatique.
 - Les dossiers générés et dépendances tierces embarquées (`Zlib/zlibdll`, `Iconv/utf8_core.h`) n'ont pas été audités en profondeur au-delà de leur intégration.
 - L'audit sécurité est limité aux constats remontés pendant l'analyse qualité ; un audit sécurité dédié reste recommandé pour `WclSite`, `Openssl`, `Http`, `Wcl`, `Mail` et `WebLocale`.
