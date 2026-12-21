@@ -5,6 +5,7 @@
 //   claire -os 3 -f tests/test.cl
 // Then:
 //   redis-cli -p 16379 shutdown nosave
+// Variables optionnelles : REDIS_TEST_HOST (défaut 127.0.0.1), REDIS_TEST_PORT (défaut 16379)
 
 (load("init.cl"))
 
@@ -23,7 +24,9 @@ FAILED:integer := 0
 	else
 		(FAILED :+ 1, printf("FAIL - ~A: expected ~S, got ~S\n", name, expected, got))]
 
-(let c := Redis/redis_client(tcp_host = "127.0.0.1", tcp_port = 16379) in
+REDIS_TEST_HOST:string := (if isenv?("REDIS_TEST_HOST") getenv("REDIS_TEST_HOST") else "127.0.0.1")
+REDIS_TEST_PORT:integer := (if isenv?("REDIS_TEST_PORT") integer!(getenv("REDIS_TEST_PORT")) else 16379)
+(let c := Redis/redis_client(tcp_host = REDIS_TEST_HOST, tcp_port = REDIS_TEST_PORT) in
 	(Redis/connect(c),
 	 check_eq("simple query", Redis/query(c, "PING") as string, "PONG"),
 	 check("retain string", Redis/retain(c, "test:key", "hello") = "OK"),

@@ -7,7 +7,10 @@
 // Build: claire -s 7 7 -os 3 -cm
 // Run:   ./Darwin-arm-g++21.0.0/Postgresql -f tests/test.cl -q
 
-(setenv("PGPORT=55433"))
+PG_TEST_HOST:string := (if isenv?("PG_TEST_HOST") getenv("PG_TEST_HOST") else "127.0.0.1")
+PG_TEST_PORT:string := (if isenv?("PG_TEST_PORT") getenv("PG_TEST_PORT") else "55433")
+PG_TEST_ADDR:string := PG_TEST_HOST /+ ":" /+ PG_TEST_PORT
+(setenv("PGPORT=" /+ PG_TEST_PORT))
 
 PASSED:integer := 0
 FAILED:integer := 0
@@ -29,7 +32,7 @@ FAILED:integer := 0
 		(let s := fread(f, 100000) in (fclose(f), s))]
 
 // --- connection, DDL, catalog ---------------------------------------------
-(let db := Db/connect!("Postgresql:127.0.0.1:testdb:postgres:") in
+(let db := Db/connect!("Postgresql:" /+ PG_TEST_HOST /+ ":testdb:postgres:") in
 	(check("connect! returns PgDatabase", db % Postgresql/PgDatabase),
 	 check("driverType is PGSQL", db.driverType = Db/PGSQL),
 	 check("execute DDL", Db/execute(db,
@@ -123,16 +126,16 @@ FAILED:integer := 0
 
 	 // createDatabase wrapper and unsupported encoding validation
 	 check("unsupported encoding raises",
-		(try (Postgresql/dbCreateDatabase("127.0.0.1:55433", "claire_pg_bad_enc", "postgres", "", "BADENC", ""), false) catch any true)),
-	 check("createDatabase", Db/createDatabase("postgresql", "127.0.0.1:55433", "claire_pg_created_db", "postgres", "", "UTF8", "postgres")),
-	 (let created := Db/pg!("claire_pg_created_db", "127.0.0.1:55433", "postgres", "") in
+		(try (Postgresql/dbCreateDatabase(PG_TEST_ADDR, "claire_pg_bad_enc", "postgres", "", "BADENC", ""), false) catch any true)),
+	 check("createDatabase", Db/createDatabase("postgresql", PG_TEST_ADDR, "claire_pg_created_db", "postgres", "", "UTF8", "postgres")),
+	 (let created := Db/pg!("claire_pg_created_db", PG_TEST_ADDR, "postgres", "") in
 		(check("connected to created database", created != unknown),
 		 Db/disconnect(created))),
 	 check("drop created database", Db/execute(db, "DROP DATABASE IF EXISTS claire_pg_created_db") = 0),
 
 	 // invalid connection raises a DbError and can be retried
 	 check("invalid database raises",
-		(try (Db/pg!("claire_pg_no_such_db", "127.0.0.1:55433", "postgres", ""), false) catch any true)),
+		(try (Db/pg!("claire_pg_no_such_db", PG_TEST_ADDR, "postgres", ""), false) catch any true)),
 
 	 // client encoding
 	 (Postgresql/set_character_set_name(db, "UTF8"),

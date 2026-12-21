@@ -114,7 +114,7 @@
 // @doc Images
 [png_image_size(self:string) : tuple(float,float) ->
 	let fp := fopen(self,"r"),
-		header := "\211PNG\r\n\032\n",
+		header := string!(char!(137)) /+ "PNG" /+ string!(char!(13)) /+ string!(char!(10)) /+ string!(char!(26)) /+ string!(char!(10)),
 		data := fread(fp, 256),
 		width := 0.0,
 		height := 0.0
@@ -149,7 +149,7 @@ DOC_IMAGES[self:pdf_document, src:string] : (pdf_image U {unknown}) := unknown
 [load_png(self:pdf_document, fp:port) : pdf_png ->
 	//[-100] load_jpg(),
 	let png := pdf_png(doc = self),
-		header := "\211PNG\r\n\032\n",
+		header := string!(char!(137)) /+ "PNG" /+ string!(char!(13)) /+ string!(char!(10)) /+ string!(char!(26)) /+ string!(char!(10)),
 		data := "", idata := "", pdata := "",
 		p := 9, len := 0,
 		haveHeader? := false,

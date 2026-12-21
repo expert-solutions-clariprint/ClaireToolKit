@@ -12,11 +12,11 @@ MYSQL_HEADER:string := "<mysql/mysql.h>"
 						else ".")
 	in (compiler.libraries :add (lib_dir /+ "\\libmySQL.lib " /+ lib_dir /+ "\\zlib.lib")))
 else
-	(let mysql_config := (if (isenv?("MYSQL_CONFIG") & length(getenv("MYSQL_CONFIG")) > 0)
-								getenv("MYSQL_CONFIG")
-							else "mysql_config"),
+	(let mysql_cmd := (if (isenv?("MYSQL_CONFIG") & length(getenv("MYSQL_CONFIG")) > 0)
+							getenv("MYSQL_CONFIG") /+ " --include --libs"
+						else "(mysql_config --include --libs 2>/dev/null || mariadb_config --include --libs 2>/dev/null)"),
 		flagfile := "/tmp/claire_mysql_flags_" /+ string!(getpid())
-	in (shell(mysql_config /+ " --include --libs > " /+ flagfile /+ " 2>/dev/null"),
+	in (shell(mysql_cmd /+ " > " /+ flagfile /+ " 2>/dev/null"),
 		if (isfile?(flagfile))
 			(let f := fopen(flagfile, "r")
 			in (while (not(eof?(f)))
@@ -25,7 +25,7 @@ else
 							(if (length(tok) > 1)
 								(if (substring(tok, 1, 2) = "-I")
 										(let inc := substring(tok, 3, length(tok))
-										in (if (right(inc, 6) = "/mysql")
+										in (if (right(inc, 6) = "/mysql" & isfile?(inc /+ "/mysql.h"))
 												(let root := substring(inc, 1, length(inc) - 6)
 												in (MYSQL_HEADER := "<mysql/mysql.h>",
 													compiler.options[1] :/+ " -I" /+ root,
