@@ -486,13 +486,15 @@ bag_link(self:bag, print?:boolean) : void ->
 (signal(SIGTERM, sigterm_handler))
 
 [on_sigterm(self:wcl_handler) : void ->
-	use_as_output(self),
-	Http/ensure_http_headers_sent(self),
-	if known?(trace_file, self)
-		(//[-100] == SIGTERM received,
-		close_trace_file(self)),
-	Http/terminate_http_response(self),
-	exit(1)]
+	if (self.wcl_main_called? & known?(Http/output, self) & known?(Http/low_output, self))
+		(use_as_output(self),
+		Http/ensure_http_headers_sent(self),
+		if known?(trace_file, self)
+			(//[-100] == SIGTERM received,
+			close_trace_file(self)),
+		Http/terminate_http_response(self),
+		exit(1))
+	else exit(1)]
 
 soap_fatal_error :: property(open = 3)
 

@@ -20,10 +20,14 @@ timeouts et délègue chaque requête à un processus enfant.
 
 ## Comportement
 
-- `SIGHUP` arrête l'acceptation de nouvelles connexions, attend la fin des
-  requêtes en cours puis termine proprement le serveur. Le handler est
-  enregistré au démarrage.
+- `SIGHUP` et `SIGTERM` arrêtent l'acceptation de nouvelles connexions,
+  attendent la fin des requêtes en cours puis terminent proprement le serveur
+  (code de sortie 0). `SIGTERM` est le signal standard de `kill` et des
+  gestionnaires de services.
 - `SIGINT` tue les enfants et les connexions en attente avant de quitter.
+- Dans un enfant forké, `SIGTERM` reprend son comportement par défaut afin
+  qu'un timeout ou un arrêt du parent termine réellement le worker ; le
+  handler HTTP de `Wcl` n'est pas utilisé dans le processus parent Casper.
 - Le fichier PID est créé au démarrage (hors mode debug), écrasé s'il est
   obsolète, puis supprimé à l'arrêt.
 - Au démarrage, Casper trace le mode d'écoute : socket UNIX (`UNIX_SOCKET`) ou

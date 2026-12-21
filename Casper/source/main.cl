@@ -58,6 +58,11 @@ SIGHUP?:boolean := false
 	signal(SIGHUP, SIG_IGN),
 	SIGHUP? := true]
 
+SIGTERM?:boolean := false
+[sigterm_handler() : void ->
+	signal(SIGTERM, SIG_IGN),
+	SIGTERM? := true]
+
 
 /*********************************************************************/
 /** server initialization                                            */
@@ -284,7 +289,9 @@ NULL_CHAR :: make_string(1,'\0')
 					(//<sb> childs should ignore SIGINT/SIGHUP
 					if not(DEBUG_MODE?)
 						(signal(SIGINT, SIG_IGN),
-						signal(SIGHUP, SIG_IGN)),
+						signal(SIGHUP, SIG_IGN),
+						//<sb> the child must terminate on SIGTERM (timeout or parent kill)
+						signal(SIGTERM, SIG_DFL)),
 					//<sb> we first close any parent socket we don't use
 					if not(server_closed?) fclose(s),
 					for o in pending fclose(o),
@@ -333,6 +340,7 @@ NULL_CHAR :: make_string(1,'\0')
 			printf("**** CASPER: start server on port ~S\n", LISTEN_PORT),
 		signal(SIGINT, sigint_handler),
 		signal(SIGHUP, sighup_handler),
+		signal(SIGTERM, sigterm_handler),
 		
 		if not(DEBUG_MODE?) create_pid_file()
 		else if HAVE_PID_FILE?
@@ -340,13 +348,15 @@ NULL_CHAR :: make_string(1,'\0')
 		
 		//<sb> enter server loop
 		while (not(SIGINT?) & //<sb> SIGINT raised, abort
-				not(SIGHUP? & closed? & not(pending) & not(children))) //<sb> SIGHUP raised, wait for all termination
-			(if not(SIGHUP?)
+				not((SIGHUP? | SIGTERM?) & closed? & not(pending) & not(children))) //<sb> SIGHUP/SIGTERM raised, wait for all termination
+			(if not(SIGHUP? | SIGTERM?)
 				(when c := some_connection(s)
 				in pending :add c)
 			else if not(closed?)
-				(//<sb> SIGHUP raised, do not accept any more connection and close server socket
-				printf("**** SIGHUP raised\nWait for ~S pending and ~S children\n", length(pending), length(children)),
+				(//<sb> SIGHUP/SIGTERM raised, do not accept any more connection and close server socket
+				printf("**** ~A raised\nWait for ~S pending and ~S children\n",
+						(if SIGTERM? "SIGTERM" else "SIGHUP"),
+						length(pending), length(children)),
 				fclose(s),
 				closed? := true),
 			if children check_children(children),
@@ -368,8 +378,8 @@ NULL_CHAR :: make_string(1,'\0')
 			if not(closed?) fclose(s),
 			exit(3)),
 		
-		//<sb> handle proper termination
-		if SIGHUP?
+		//<sb> handle proper termination (SIGHUP or SIGTERM from a service manager)
+		if (SIGHUP? | SIGTERM?)
 			exit(0))]
 
 
