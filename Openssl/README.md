@@ -25,17 +25,24 @@ Voir `tests/aes.cl` pour un exemple complet de round-trip chiffrement/déchiffre
 
 ## Build et tests
 
-Depuis le dossier du module :
+Depuis la racine du dépôt (recommandé, le runner détecte la plateforme et
+recompile le module) :
+
+```sh
+./scripts/run-tests.sh Openssl
+```
+
+Ou depuis le dossier du module :
 
 ```sh
 claire -os 3 -cm
-./Darwin-arm-g++21.0.0/Openssl -f tests/aes.cl -q
-./Darwin-arm-g++21.0.0/Openssl -f tests/core.cl -q
+./Darwin-*/Openssl -f tests/aes.cl -q
+./Darwin-*/Openssl -f tests/core.cl -q
 ```
 
-`claire -os 3 -cm` construit la bibliothèque et l'exécutable de test dans le
-dossier de plateforme (`Darwin-*` ou `Linux-*`). Adapter le chemin de
-l'exécutable à la plateforme courante.
+Le dossier de plateforme créé par Claire dépend de la machine
+(`Darwin-arm-g++…`, `Linux-x86_64-…`, etc.) ; adapter le motif `Darwin-*` à la
+plateforme courante.
 
 Les tests couvrent :
 
@@ -47,7 +54,10 @@ Les tests couvrent :
 
 - Les sources sont dans `source/`.
 - Les fichiers C++ générés sont dans `csrc/`.
-- La documentation API générée est disponible dans `doc/Openssl.html`.
-- Les bibliothèques `-lssl -lcrypto` sont ajoutées par `init.cl` ; les chemins
-  standards (`/opt/local/lib`, Homebrew, `/usr/local/lib`, multiarch Linux)
-  sont détectés automatiquement.
+- La documentation HTML historique est archivée dans
+  `archive/legacy-docs/Openssl/Openssl.html` ; ce README et les commentaires
+  `@doc` des sources sont la référence actuelle.
+- Les bibliothèques `-lssl -lcrypto` sont ajoutées par `init.cl`. Les chemins
+  peuvent être surchargés avec `OPENSSL_INCLUDE_DIR` / `OPENSSL_LIB_DIR`
+  (ou `OPENSSL_PREFIX`) ; sinon `pkg-config` est interrogé, puis les chemins
+  système par défaut du compilateur.

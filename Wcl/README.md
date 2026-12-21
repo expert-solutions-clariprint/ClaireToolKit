@@ -59,4 +59,4 @@ module dans Apache.)
 ## Notes
 
 - Dépend de `Sys`, `Http` et `Reader`.
-- Documentation historique : `doc/Wcl.html` et `cgi/README.txt`.
+- Documentation historique : `archive/legacy-docs/Wcl/Wcl.html` et `cgi/README.txt`.

@@ -1,174 +1,196 @@
 # ClaireToolKit
 
-**ClaireToolKit** is a collection of reusable **CLAIRE / xlClaire** modules bundled in one public repository.  
-Each top-level folder is a standalone Claire module you can build and publish independently, or build all at once via the root build script.
+**ClaireToolKit** is a collection of reusable **CLAIRE / xlClaire** modules
+bundled in one public repository. Each top-level folder is a standalone Claire
+module you can build and publish independently, or build together via the root
+build script.
 
-> Note: The descriptions below are **purpose-oriented** summaries based on module names and common usage patterns in the Claire ecosystem. If a module exposes multiple subpackages or has a different scope than its name suggests, prefer the module’s own sources/tests as the reference.
+Module-specific documentation lives in each module's `README.md`; sources and
+inline `@doc` comments are the reference when a README and historical HTML doc
+differ.
 
 ---
 
 ## Repository layout
 
-- **One folder = one module**
-- Root helper:
-  - `build.sh` — build/publish the toolkit in one shot
-  - `README.md` — this file
-  - `LICENSE` — Apache-2.0
+- **One folder = one module** (`init.cl`, `source/`, optional `tests/`, `README.md`).
+- Root helpers:
+  - `build.sh` — build/publish the toolkit module list in one shot.
+  - `scripts/run-tests.sh` — standardised build + test runner (unit tests by
+    default, integration tests with `RUN_INTEGRATION=1`).
+  - `.github/workflows/ci.yml` — minimal CI workflow running the test runner on
+    a self-hosted runner labelled `claire`.
+  - `archive/legacy-docs/` — archived 2006 HTML module documentation.
+  - `AUDIT_QUALITE_MAINTENABILITE.md` — quality/maintainability audit report.
+  - `LICENSE` — Apache-2.0.
 
 ---
 
-## Build everything
+## Requirements
+
+- The Claire toolchain (`claire`) available in `PATH`.
+- Optional native dependencies depending on the modules built:
+  `libpq`/`pg_config` (Postgresql), `mysql_config` (Mysql), `libgd`/`pkg-config
+  gdlib` (Gd), OpenSSL (Openssl), `zlib` (Zlib), `libiconv` (Iconv, macOS),
+  `libresolv` (Dns).
+- External servers only for integration tests: Redis on port `16379` and
+  PostgreSQL on port `55433`.
+
+Module `init.cl` files discover native libraries via standard tools
+(`pg_config`, `mysql_config`, `pkg-config`) or environment variables
+(`PG_CONFIG`, `PG_INCLUDE_DIR`, `PG_LIB_DIR`, `MYSQL_CONFIG`,
+`MYSQL_INCLUDE_DIR`, `MYSQL_LIB_DIR`, `GD_INCLUDE_DIR`, `GD_LIB_DIR`,
+`OPENSSL_INCLUDE_DIR`, `OPENSSL_LIB_DIR`, `OPENSSL_PREFIX`,
+`ICONV_INCLUDE_DIR`, `ICONV_LIB_DIR`).
+
+---
+
+## Build
+
+Build/publish every module in `build.sh`:
 
 ```bash
 ./build.sh
 ```
 
----
-
-## Build / publish a single module
-
-Typical pattern:
+Build a single module (from its folder):
 
 ```bash
 cd <ModuleName>
+claire -os 3 -cm          # compile library + test executable
+# or, to publish:
 claire -os 3 -cls -publish
 ```
 
-(Exact flags can vary depending on your Claire toolchain and target platform.)
+Generated C++ files (`csrc/`), platform directories (`Darwin-*`, `Linux-*`),
+`.o`/`.so` libraries and most generated interface headers are local build
+artifacts and are ignored by `.gitignore`. The headers tracked under
+`<Module>/include/` are manually maintained support headers (for example
+`Db/include/queryport.h`, `Md5/include/cmd5.h`, `Iconv/include/utf8_core.h`,
+`LibLocale/include/locks.h`, `Gd/include/sink.h`, `Postgresql/include/pgdriver.h`,
+`Pgsql/include/pgsqldriver.h`); `Pier/include/Pier.h` is a historical generated
+interface kept in the `Pier` module. Do not edit generated `csrc/` files.
+
+---
+
+## Tests
+
+Run all unit tests (builds each module and detects its executable):
+
+```bash
+./scripts/run-tests.sh
+```
+
+Run selected modules or include integration tests:
+
+```bash
+./scripts/run-tests.sh Json Md5 Openssl
+RUN_INTEGRATION=1 ./scripts/run-tests.sh Postgresql Redis
+```
+
+Integration tests expect disposable servers:
+
+```bash
+# Redis (port 16379)
+redis-server --port 16379 --save "" --appendonly no --daemonize yes
+
+# PostgreSQL (port 55433, user postgres/trust, database testdb)
+initdb -D /tmp/claire_pg_test_data -A trust -U postgres --no-locale -E UTF8
+pg_ctl -D /tmp/claire_pg_test_data -o "-p 55433 -k /tmp -h 127.0.0.1" start
+createdb -h 127.0.0.1 -p 55433 -U postgres testdb
+```
+
+Useful runner variables: `CLAIRE`, `CLAIRE_LIBS` (defaults to the repository
+root), `BUILD_ARGS` (default `-s 7 7`), `SKIP_BUILD=1`, `TEST_TIMEOUT`.
+The CI workflow uses a self-hosted runner with `claire` installed; integration
+tests remain opt-in because they require external services.
+
+---
+
+## Encoding
+
+Most historical sources and the main application still use **ISO-8859-1**, and
+WclSite HTML pages (including the login page) explicitly declare
+`charset=iso-8859-1`. The migration of sources/data to UTF-8 is intentionally
+deferred (see P2 in `AUDIT_QUALITE_MAINTENABILITE.md`). Before migrating, all
+browser-visible output must be safely escaped/encoded (HTML entities or an
+explicit UTF-8 pipeline); do not convert individual modules to UTF-8 in
+isolation.
+
+---
+
+## Documentation
+
+- Prefer each module's `README.md` and source `@doc` comments.
+- Old generated HTML docs are archived under `archive/legacy-docs/<Module>/`
+  for historical reference only; they may describe removed or changed APIs.
 
 ---
 
 ## Modules catalog
 
-### Web / HTTP / Apache integration
+### Web / HTTP / servers
 
-- **Http**  
-  Low-level HTTP primitives (request/response, CGI-style handling, utilities for web services).
-
-- **Wcl**  
-  WebClaire runtime layer: server-side web tooling (sessions, web runtime helpers, debugging hooks, etc.).
-
-- **WclSite**  
-  Higher-level “site/application” conventions and helpers built on top of Wcl (project scaffolding patterns, common site glue).
-
-- **WebLocale**  
-  Web-oriented localization helpers (language resources, selection, formatting helpers suitable for web contexts).
-
-- **Xmlrpc**  
-  XML-RPC client/server utilities.
+- [`Http`](Http/README.md) — low-level HTTP filters, headers, forms, uploads and client helpers.
+- [`Wcl`](Wcl/README.md) — WebClaire runtime: CGI/WCL handling, sessions, tracing and debug error pages.
+- [`WclSite`](WclSite/README.md) — web application framework on Wcl/Dbo: users, permissions, menus, sessions, forms, i18n.
+- [`WebLocale`](WebLocale/README.md) — WclSite translation admin tool backed by LibLocale.
+- `Harbor` — HTTP API server with authentication modes (see `Harbor/README.md`).
+- `Casper` — pre-forked HTTP/CGI server wrapping Wcl handlers (see `Casper/README.md`).
+- `Soap` — SOAP/WSDL services and clients on Wcl/Xmlo/Openssl.
+- `Xmlrpc` — minimal XML-RPC client.
+- `Postal` — postal addresses, ISO 3166 data and WclSite/Dbo forms.
+- `Pier` — application module built on Harbor/Dbo/Mysql/Json.
 
 ### Databases
 
-- **Db**  
-  Generic DB utilities used as a foundation for connectors and higher-level DB abstractions.
+- [`Db`](Db/README.md) — abstract database/query layer, SQL types, transactions, dump/copy.
+- [`Dbo`](Dbo/README.md) — ORM over Db: class/property mapping, CRUD, relations, migrations.
+- [`Mysql`](Mysql/README.md) — MySQL/MariaDB driver for Db.
+- [`Postgresql`](Postgresql/README.md) — native PostgreSQL driver (libpq) for Db.
+- `Pgsql` — deprecated PostgreSQL driver; use `Postgresql` (see [`Pgsql/README.md`](Pgsql/README.md)).
+- [`Redis`](Redis/README.md) — Redis RESP client with locks and TTL helpers.
 
-- **Dbo**  
-  Higher-level database abstraction (object/relational helpers and patterns to reduce handwritten SQL in application code).
+### Data formats / XML / parsing
 
-- **Mysql**  
-  MySQL/MariaDB connector module.
-
-- **Pgsql**  
-  PostgreSQL connector module (variant).
-
-- **Postgresql**  
-  PostgreSQL connector module (variant/alternative).
-
-> You have both **Pgsql** and **Postgresql**. That typically means different generations or APIs. Keep the one that matches your runtime and the rest of your codebase.
-
-### Data formats / parsing / XML family
-
-- **Json**  
-  JSON parsing/serialization and helpers for structured data interchange.
-
-- **Sax**  
-  Streaming XML parsing (SAX-style).
-
-- **Dom**  
-  XML DOM API for document/tree manipulation.
-
-- **Dom3**  
-  DOM Level 3 extensions / compatibility layer.
-
-- **Xmlo**  
-  Additional XML helpers (convenience utilities around parsing/serialization/manipulation).
-
-- **Soap**  
-  SOAP utilities (typically built on XML parsing/serialization stacks).
-
-- **Jdf**  
-  JDF (Job Definition Format) related utilities (print/workflow oriented XML).
+- [`Json`](Json/README.md) — RFC 8259 JSON decoder/encoder.
+- [`Sax`](Sax/README.md) — event-driven XML parser in pure Claire.
+- [`Dom`](Dom/README.md) — compact XML DOM tree, escaping and simple XPath.
+- [`Dom3`](Dom3/README.md) — DOM Level 3 style API with XML read/write and XPath.
+- [`Xmlo`](Xmlo/README.md) — bidirectional object/XML mapping, namespaces, schema and CSV.
+- `Regex` — POSIX regular expression wrapper.
+- `Jdf` — JDF/JMF printing workflow helpers and JMF server.
 
 ### Documents / imaging / rendering
 
-- **Pdf**  
-  PDF utilities (generation/manipulation pipeline depending on implementation).
+- [`Pdf`](Pdf/README.md) — PDF 1.4 generation/reading and HTML/CSS layout.
+- [`Gd`](Gd/README.md) — libgd binding for images, fonts and PNG/JPEG.
+- [`Gantt`](Gantt/README.md) — Gantt chart rendering through Gd.
 
-- **Gd**  
-  Bridge to the GD library (image generation, drawing, raster manipulation).
+### System / encoding / utilities
 
-- **Gantt**  
-  Gantt planning utilities (data structures + possible export/render helpers depending on implementation).
-
-### System / utilities
-
-- **Sys**  
-  System-level helpers (filesystem, processes, environment, OS utilities).
-
-- **Dotenv**  
-  Read .env style file
-
-- **Dns**  
-  DNS querying/lookup utilities.
-
-- **Iconv**  
-  Charset conversion utilities via iconv (UTF-8, ISO-8859-*, etc.).
-
-- **Regex**  
-  Regular-expression utilities and wrappers.
-
-- **LibLocale**  
-  Localization utilities for non-web contexts (resources, formatting helpers).
+- [`Sys`](Sys/README.md) — syslog port and trace integration.
+- [`Dotenv`](Dotenv/README.md) — `.env` parser with validation and tests.
+- [`Dns`](Dns/README.md) — DNS resolver wrapper.
+- [`Iconv`](Iconv/README.md) — iconv conversions, UTF-8 validation and streaming filters.
+- [`LibLocale`](LibLocale/README.md) — localization engine (terms, contexts, XML/serialized/JSON locales).
+- [`Zlib`](Zlib/README.md) — deflate/gzip filter ports.
+- `Scache` — incomplete cache-client sketch (not production ready).
+- `VaultRedis` — empty Vault/Redis adapter skeleton (no source).
 
 ### Security / crypto
 
-- **Openssl**  
-  OpenSSL bridge (crypto primitives, certificates, TLS-related helpers depending on implementation).
+- [`Openssl`](Openssl/README.md) — OpenSSL bridge: AES-GCM, digests, RSA/DSA, X509, PKCS, TLS client.
+- [`Md5`](Md5/README.md) — MD5 hashing helpers (legacy compatibility use).
 
-- **Md5**  
-  MD5 hashing (legacy; suitable for compatibility checksums, not for modern security).
+### Messaging
 
-### Cache / KV-store
-
-- **Redis**  
-  Redis client module (KV, cache patterns, pub/sub depending on implementation).
-
-- **Scache**  
-  Shared cache helpers (in-memory and/or backend-driven cache primitives depending on implementation).
-
-### Compression
-
-- **Zlib**  
-  Compression/decompression utilities (zlib/gzip/deflate depending on implementation).
+- [`Mail`](Mail/README.md) — MIME message construction/parsing and SMTP sending.
 
 ### Optimization / constraint programming
 
-- **choco**  
-  Constraint programming / optimization bindings (Choco-style solver integration, depending on implementation).
-
-- **michoco**  
-  Smaller/auxiliary wrapper around choco (utility layer or reduced API).
-
-- **Casper**  
-  Constraint/optimization utilities (solver integration or higher-level CP patterns, depending on implementation).
-
-### Messaging / email
-
-- **Mail**  
-  Email utilities (MIME building, sending, templates/utilities depending on implementation).
-
-- **Postal**  
-  Messaging-related helpers (naming suggests mail/addressing/delivery utilities; exact scope depends on module implementation).
+- `choco` — Choco constraint programming solver module.
+- `michoco` — auxiliary wrapper around `choco`.
 
 ---
 

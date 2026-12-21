@@ -56,4 +56,5 @@ gzip, le multipart et l'assainissement des chemins d'upload.
 ## Notes
 
 - Dépend de `Zlib` et `Openssl`.
-- La documentation HTML historique se trouve dans `doc/Http.html`.
+- La documentation HTML historique est archivée dans
+  `archive/legacy-docs/Http/Http.html` ; ce README est la référence actuelle.
