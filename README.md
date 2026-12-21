@@ -105,6 +105,18 @@ root), `BUILD_ARGS` (default `-s 7 7`), `SKIP_BUILD=1`, `TEST_TIMEOUT`.
 The CI workflow uses a self-hosted runner with `claire` installed; integration
 tests remain opt-in because they require external services.
 
+### Docker validation
+
+A self-contained Linux validation environment (Claire + toolkit + PostgreSQL +
+Redis) is provided under `docker/`:
+
+```bash
+./scripts/docker-tests.sh
+```
+
+It builds the image, runs `./build.sh` and executes all unit and integration
+tests through `docker/docker-compose.yml`. See [`docker/README.md`](docker/README.md).
+
 ---
 
 ## Encoding

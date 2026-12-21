@@ -1,0 +1,9 @@
+.git
+.DS_Store
+**/.DS_Store
+**/Darwin-*
+**/Linux-*
+**/csrc
+**/*.o
+**/*.so
+**/*.dylib
