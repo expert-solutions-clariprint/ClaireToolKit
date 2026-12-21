@@ -33,7 +33,7 @@
 // @doc Images
 [png_image_size(self:string) : tuple(float,float) ->
 	let fp := fopen(self,"r"),
-		header := "\211PNG\r\n\032\\n",
+		header := "\211PNG\r\n\032\n",
 		data := fread(fp, 256),
 		width := 0.0,
 		height := 0.0
@@ -68,7 +68,7 @@ DOC_IMAGES[self:pdf_document, src:string] : (pdf_image U {unknown}) := unknown
 [load_png(self:pdf_document, fp:port) : pdf_png ->
 	//[-100] load_jpg(),
 	let png := pdf_png(doc = self),
-		header := "\211PNG\r\n\032\\n",
+		header := "\211PNG\r\n\032\n",
 		data := "", idata := "", pdata := "",
 		p := 9, len := 0,
 		haveHeader? := false,
@@ -229,22 +229,19 @@ function jpegProps(data) {          // data is an array of bytes
 			// mrkr := integer!(getc(fp)),
 			//[-100] ~S // mrkr,
 			
-			if (mrkr = \xd8) (//[-100] mrkr = \\xd8,
-								getc(fp))					// SOI
-			else if (mrkr = \xd9) (//[-100] mrkr = \\xd9,
-									getc(fp),break())	// EOI
-			else if (\xd0 <= mrkr & mrkr <= \xd7) (//[-100] mrkr % (\\xd0 .. \\xd7),
-									getc(fp))
-			else if (mrkr = \x01) (//[-100] mrkr = \\x01,
-									getc(fp))			// TEM
+			if (mrkr = \xd8) none					// SOI
+			else if (mrkr = \xd9) break()				// EOI
+			else if (\xd0 <= mrkr & mrkr <= \xd7) none	// RSTn
+			else if (mrkr = \x01) none				// TEM
 			else let len := (integer!(getc(fp)) << 8 + integer!(getc(fp)))
 				in (//[-100] len = ~S // len,
-					if (mrkr = \xc0) 
+					// SOF markers: C0..CF except C4 (DHT), C8 (JPG), CC (DAC)
+					if (mrkr % {192,193,194,195,197,198,199,201,202,203,205,206,207})
 						(res := tuple(
-								integer!(getc(fp)),	// precission (bits per channel)
-								integer!(getc(fp)) << 8 + integer!(getc(fp)),	// h
-								integer!(getc(fp)) << 8 + integer!(getc(fp)),	// w
-								integer!(getc(fp)) // number of color components
+								integer!(getc(fp)),	// precision (bits per channel)
+								integer!(getc(fp)) << 8 + integer!(getc(fp)),	// height
+								integer!(getc(fp)) << 8 + integer!(getc(fp)),	// width
+								integer!(getc(fp))	// number of components
 							),
 						//[-100] mrkr = \\xc0 => res:~S // res,
 						break())
@@ -259,19 +256,19 @@ function jpegProps(data) {          // data is an array of bytes
 	//[-100] load_jpg(),
 	let fb := (if (fp % blob) fp else blob!(fp)) in 
 	when jpgProps := jpegProps(fb)
-	in let (ncol,h,w,bpc) := jpgProps in 
+	in let (bpc,h,w,ncol) := jpgProps in 
 		let jpg:pdf_jpg := pdf_jpg(doc = self, imwidth = float!(w), imheight = float!(h), bitdepth = bpc, colortype = ncol, ncolor = 3)
 	in (
 		self.current_image_id :+ 1,
 		jpg.imid := self.current_image_id,
 	
-		if not(jpg.colortype % {0,2,3})
-			error("Transparancey alpha channel not supported, transparency only supported for palette images for jpg file ~S", fp),
+		if not(jpg.colortype % {1,3,4})
+			error("Unsupported JPEG component count ~S for jpg file ~S", jpg.colortype, fp),
 		let cs := pdf_image_colorspace(doc = self, space = "DeviceRGB")
 		in (case jpg.colortype
-				({3} (cs.space := "DeviceRGB", jpg.ncolor := 1),
-				{2} (cs.space := "DeviceRGB", jpg.ncolor := 3),
-				{0} (cs.space := "DeviceGray", jpg.ncolor := 1)),
+				({1} (cs.space := "DeviceGray", jpg.ncolor := 1),
+				{3} (cs.space := "DeviceRGB", jpg.ncolor := 3),
+				{4} (cs.space := "DeviceCMYK", jpg.ncolor := 4)),
 			jpg.jpgdata := fb,
 			jpg.colorspace := cs),
 		use_resource(jpg),
@@ -279,10 +276,17 @@ function jpegProps(data) {          // data is an array of bytes
 	else (	error("Unable to extract jpg properties from jpg file ~S",fp),
 			pdf_jpg())]
 
+[private/looks_like_jpeg?(fp:blob) : boolean ->
+	let ok? := (not(eof?(fp)) & integer!(getc(fp)) = 255 &
+				not(eof?(fp)) & integer!(getc(fp)) = 216) in
+	(set_index(fp, 0),
+	ok?)]
+
 [load_pngUjpg(self:pdf_document, fp:port) : (pdf_jpg U pdf_png)
--> try load_png(self,fp) 
-	catch any (//[-100] try load_png ... catch (~S) // exception!(),
-				load_jpg(self,fp))]
+-> let fb := (if (fp % blob) fp else blob!(fp)) in
+	(set_index(fb, 0),
+	if looks_like_jpeg?(fb) load_jpg(self, fb)
+	else load_png(self, fb))]
 
 [load_pngUjpg(self:pdf_document, f:string) : pdf_image ->
 	f := realpath(f),
