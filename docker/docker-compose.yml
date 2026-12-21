@@ -18,6 +18,7 @@ services:
     command: ["./scripts/run-tests.sh"]
 
   postgres:
+    platform: linux/amd64
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: postgres
@@ -30,6 +31,7 @@ services:
       retries: 30
 
   redis:
+    platform: linux/amd64
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     healthcheck:
