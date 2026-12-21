@@ -95,14 +95,9 @@ email <: ephemeral_object(
 
 
 [hostname() : string
--> let result:string  := "" in (
-		externC("
-		size_t len = 300;
-		char *name = (char*)malloc(300);
-		gethostname(name, len);
-		result = copy_string1(name, strlen(name));
-		"),
-		result)]
+-> let result:string := "" in
+	(externC("char *name = (char*)malloc(256); if (name && gethostname(name, 255) == 0) { name[255] = 0; result = copy_string1(name, strlen(name)); } else { result = copy_string1(\"localhost\", 9); } if (name) free(name);"),
+	 result)]
 
 //**********************************************************************
 // *   Part 2: API                                                     *
@@ -128,7 +123,7 @@ email <: ephemeral_object(
 email!() : email ->
 	let e := email()
 	in (e["Mime-Version"] := "1.0",
-		e["Date"] := strftime("%a, %d %b %Y %H:%m:%S %Z", now()),
+		e["Date"] := strftime("%a, %d %b %Y %H:%M:%S %Z", now()),
 		e["X-Mailer"] := "CLAIRE v" /+ release() /+ ", Mail module " /+ Mail.version,
 		e)
 
@@ -146,9 +141,10 @@ email!(from:string, to:string) : email ->
 
 // @doc Creating new messages
 email!(from:string, tos:subtype[string]) : email ->
-	let e := email!(from)
-	in (for to in tos
-			e["To"] := to,
+	let e := email!(from),
+		recips := set<string>()
+	in (for to in tos recips :add to,
+		e["To"] := build_contact_string(recips),
 		e)
 
 // @cat Creating new messages
@@ -247,13 +243,17 @@ email!(from:string, tos:subtype[string]) : email ->
 // to the attachment part and set as inline and specifying fname as the
 // file name that should be used for the image.
 [add_attachment(self:email, src:string, fname:string, content-type:string) : singlepart ->
+	if not(isfile?(src))
+		error("Mail: attachment file not found: ~A", src),
 	let f := fopen(src, "rb"),
-		ps := rfind(src, *fs*),
 		a := print_in_email(self, content-type, "base64")
-	in (a["Content-Disposition"] := "inline; filename=\"" /+ fname /+ "\"",
-		freadwrite(f, cout()),
-		end_of_part(self),
-		a)]
+	in (try
+			(a["Content-Disposition"] := "inline; filename=\"" /+ fname /+ "\"",
+			freadwrite(f, cout()),
+			end_of_part(self),
+			fclose(f),
+			a)
+		catch any (fclose(f), end_of_part(self), close(exception!())))]
 
 
 //<sb> API for reading various email adresses contained in the message
@@ -423,24 +423,36 @@ build_contact_string(self:set[string]) : string ->
 			printf("~A: ~A\r\n", self.mime_headers[i], self.mime_headers[i + 1])),
 	princ("\r\n")]
 
+[private/print_dot_stuffed(p:port) : void ->
+	let line_start := true in
+	(while not(eof?(p))
+			let c := getc(p) in
+			(if (line_start & (c = '.'))
+				princ("."),
+			 putc(c, cout()),
+			 line_start := (c = '\n')))]
+
 [print_content(self:singlepart, escapedot?:boolean) : void ->
 	set_index(self.data, 0),
 	case self["Content-Transfer-Encoding"]
 		({"quoted-printable"}
-			let p := self.data
-			in (if escapedot? princ(mime_encode(replace(fread(p),"\r\n","\n")))
-				else while not(eof?(p))
-					let l := freadline(p, "\r\n")
-					in (//<sb> when a line of the body contains a dot
-						// at the begining of the line, this dot should
-						// be doubled (undoubled by the SMTP server)
-						if (left(l, 1) = ".") princ("."),
-						princ(mime_encode(l)),
-						if not(eof?(p))
-							princ("\r\n"))),
+			let p := self.data in
+			(if escapedot?
+				let encoded := port!() in
+				(fwrite(mime_encode(replace(fread(p),"\r\n","\n")), encoded),
+				 set_index(encoded, 0),
+				 print_dot_stuffed(encoded),
+				 fclose(encoded))
+			else while not(eof?(p))
+				let l := freadline(p, "\r\n") in
+				(princ(mime_encode(l)),
+				 if not(eof?(p)) princ("\r\n"))),
 		{"base64"}
 			encode64(self.data, cout(), 80),
-		any freadwrite(self.data, cout()))]
+		any
+			(if escapedot?
+				print_dot_stuffed(self.data)
+			else freadwrite(self.data, cout())))]
 
 [print_part(self:singlepart, escapedot?:boolean) : void ->
 	print_headers(self),
@@ -493,97 +505,65 @@ build_contact_string(self:set[string]) : string ->
 	smtp_check_result(p)]
 
 // @doc Sending message through SMTP
-[smtp_send(self:email, smtp_server:string) : void -> smtp_send(self, smtp_server, self["From"])]
+[smtp_send(self:email, smtp_server:string) : void ->
+	smtp_send(self, smtp_server, self["From"])]
+
 // @doc Sending message through SMTP
-[smtp_send(self:email, smtp_server:string, smtp_from:string) : void -> smtp_send(self, smtp_server, self["From"], self["To"])]
+[smtp_send(self:email, smtp_server:string, smtp_from:string) : void ->
+	smtp_send(self, smtp_server, smtp_from, self["To"])]
+
+[private/smtp_send_session(self:email, smtp_server:string, smtp_port:integer,
+							smtp_from:string, smtp_to:string,
+							usr:string, pass:string, use_auth?:boolean) : void ->
+	let c := client!(smtp_server, smtp_port) in
+	(try
+		(smtp_check_result(c),
+		 if use_auth?
+			(smtp_command("EHLO " /+ hostname(), c),
+			 smtp_command_auth_plain(usr, pass, c))
+		 else if isenv?("SMTP_AUTH")
+			(let (u, p) := explode(getenv("SMTP_AUTH"), ":") in
+				(smtp_command("EHLO " /+ hostname(), c),
+				 smtp_command_auth_plain(u, p, c)))
+		 else smtp_command("HELO " /+ hostname(), c),
+		 smtp_command("MAIL FROM: <" /+ smtp_from /+ ">", c),
+		 when tos := smtp_to
+		 in for to in extract_contacts(tos)
+			 smtp_command("RCPT TO: <" /+ to /+ ">", c)
+		 else error("Undefined email recipients"),
+		 smtp_command("DATA", c),
+		 let op := use_as_output(c) in
+			(try (print_email(self, true), use_as_output(op))
+			 catch any (use_as_output(op), close(exception!()))),
+		 smtp_command(".", c),
+		 smtp_command("QUIT", c),
+		 fclose(c))
+	 catch any (fclose(c), close(exception!())))]
 
 // @doc Sending message through SMTP
 [smtp_send(self:email, smtp_server:string, smtp_from:string, smtp_to:string) : void ->
-	let c := client!(smtp_server,25)
-	in (smtp_check_result(c),
-		if (isenv?("SMTP_AUTH")) (
-			smtp_command("EHLO " /+ hostname(), c),
-			let (usr,pass) := explode(getenv("SMTP_AUTH"),":") in smtp_command_auth_plain(usr,pass,c))
-		else  smtp_command("HELO " /+ hostname(), c),
-		smtp_command("MAIL FROM: <" /+ smtp_from /+ ">", c),
-		when tos := smtp_to
-		in for to in extract_contacts(tos)
-			smtp_command("RCPT TO: <" /+ to /+ ">", c)
-		else error("Undefined email recipients"),
-		smtp_command("DATA", c),
-		let op := use_as_output(c)
-		in (print_email(self, true),
-			use_as_output(op)),
-		smtp_command(".\r\nQUIT\r\n", c),
-		fclose(c))]
+	smtp_send_session(self, smtp_server, 25, smtp_from, smtp_to, "", "", false)]
 
+[smtp_command_auth_plain(usr:string, pass:string, p:port) : string ->
+	let tmp := port!() in
+	(try
+		(fwrite("\0", tmp),
+		 fwrite(usr, tmp),
+		 fwrite("\0", tmp),
+		 fwrite(pass, tmp),
+		 set_index(tmp, 0),
+		 fwrite("AUTH PLAIN ", p),
+		 encode64(tmp, p, 76),
+		 fwrite("\r\n", p),
+		 fclose(tmp),
+		 smtp_check_result(p))
+	 catch any (fclose(tmp), close(exception!())))]
 
+[smtp_send(self:email, smtp_server:string, smtp_from:string, usr:string, pass:string) : void ->
+	smtp_send_session(self, smtp_server, 25, smtp_from, self["To"], usr, pass, true)]
 
-[smtp_command_auth_plain(usr:string,pass:string,p:port) : string ->
-	let tmp := port!()
-	in (
-		
-/*		smtp_command("AUTH PLAIN",p),
-		smtp_check_result(p), */
-		//[2] send auth ...,
-		fwrite(usr, tmp),
-		fwrite("\0", tmp),
-		fwrite(usr, tmp),
-		fwrite("\0", tmp),
-		fwrite(pass, tmp),
-
-		fwrite("AUTH PLAIN ", p),
-		encode64(tmp,p,76),
-		fwrite("\r\n", p),
-		smtp_check_result(p))]
-
-[smtp_send(self:email, smtp_server:string, smtp_from:string, usr:string,pass:string) : void ->
-	let c := client!(smtp_server,25)
-	in (smtp_check_result(c),
-		smtp_command("EHLO " /+ hostname(), c),
-		smtp_command_auth_plain(usr,pass,c),
-		smtp_command("MAIL FROM: <" /+ smtp_from /+ ">", c),
-		when tos := self["To"]
-		in for to in extract_contacts(tos)
-			smtp_command("RCPT TO: <" /+ to /+ ">", c)
-		else error("Undefined email recipients"),
-		smtp_command("DATA", c),
-		let op := use_as_output(c)
-		in (print_email(self, true),
-			use_as_output(op)),
-		smtp_command(".\r\nQUIT\r\n", c),
-		fclose(c))]
-
-		/*
-[smtp_command_starttls(c) : void
-->	//[2] smtp_command_starttls( ~S , ~S) // self,p,
-	fwrite("STARTTLS\r\n", c),
-	if (smtp_check_ok(c)) (
-		let dev := Openssl
-		
-		)
-*/
-
-
-[smtp_send(self:email, smtp_server:string, smtp_from:string, usr:string,pass:string,smtpport:integer) : void ->
-	let c := client!(smtp_server,smtpport)
-	in (smtp_check_result(c),
-		smtp_command("EHLO " /+ hostname(), c),
-		smtp_command_auth_plain(usr,pass,c),
-		smtp_command("MAIL FROM: <" /+ smtp_from /+ ">", c),
-		when tos := self["To"]
-		in for to in extract_contacts(tos)
-			smtp_command("RCPT TO: <" /+ to /+ ">", c)
-		else error("Undefined email recipients"),
-		smtp_command("DATA", c),
-		let op := use_as_output(c)
-		in (print_email(self, true),
-			use_as_output(op)),
-		smtp_command(".\r\nQUIT\r\n", c),
-		fclose(c))]
-
-
-
+[smtp_send(self:email, smtp_server:string, smtp_from:string, usr:string, pass:string, smtpport:integer) : void ->
+	smtp_send_session(self, smtp_server, smtpport, smtp_from, self["To"], usr, pass, true)]
 
 [verify(smtp_server:string, smtp_from:string) : string ->
 	let c := client!(smtp_server,25),
@@ -630,10 +610,16 @@ email!(p:port) : email -> email(mainpart = parse_part(p))
 		l)]
 
 extract_boundary(self:string) : string ->
-	(if not(match_wildcard?(self, "*boundary=\"*\"*"))
+	let marker := find(lower(self), "boundary=") in
+	(if (marker = 0)
 		error("Failed to extract boundary in MIME header ~S", self),
-	let b := find(self, "boundary=\"") + 10
-	in substring(self, b, find(self, "\"", b) - 1))
+	 let rest := trim(substring(self, marker + 9, length(self))),
+		 semi := find(rest, ";"),
+		 raw := (if (semi > 0) substring(rest, 1, semi - 1) else rest) in
+	 (raw := trim(raw),
+	  if (length(raw) >= 2 & (raw[1] = '"' | raw[1] = '\''))
+			raw := substring(raw, 2, length(raw) - 1),
+	  raw))
 
 //<sb> parse a single part of the input message. A part is made of
 // an header block and a body. A part may have sub-parts (recursive).
