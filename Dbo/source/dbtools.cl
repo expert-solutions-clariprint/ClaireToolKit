@@ -107,7 +107,7 @@ DB_CLASS_NAME[self:class] : (string U {unknown}) := unknown
 
 // return the object's id assuming a dbProperty with id? = true exists
 [lookForObjectWithId(self:class, id:integer) : (object U {unknown}) -> 
-	when obj := DB_ID_MAP[self, id]   // l'objet est mappÂŽ => OK
+	when obj := DB_ID_MAP[self, id]   // l'objet est mappŽ => OK
 	in (//[DBOJECTS] lookForObjectWithId(~S, ~S) => ~S (was mapped) // self, id, obj,
 		obj)
 	else (let idProp := getIdProperty(self)
@@ -119,7 +119,7 @@ DB_CLASS_NAME[self:class] : (string U {unknown}) := unknown
 
 // return the object's id assuming a dbProperty with id? = true exists
 [getObjectFromId(db:Db/Database, self:class, id:integer) : (object U {unknown}) -> 
-	when obj := lookForObjectWithId(self,id)   // l'objet est mappÂŽ => OK
+	when obj := lookForObjectWithId(self,id)   // l'objet est mappŽ => OK
 	in (//[DBOJECTS] getObjectFromId(~S, ~S) => ~S (was mapped) // self, id, obj,
 		obj)
 	else let idProp := getIdProperty(self),

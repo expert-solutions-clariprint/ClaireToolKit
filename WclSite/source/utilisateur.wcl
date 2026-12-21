@@ -37,7 +37,7 @@
 	<td><input type=text size=50 name="usrLogin" value="<?= $["UTILISATEUR"].WclSite/usrLogin ?>">
 <tr><td align=right><?== translate("mot de passe") ?> :
 	<td><input type=password size=50 name="usrPassword" value="" autocomplete="new-password">
-<tr><td align=right><?== translate("bloquÃ©") ?> :
+<tr><td align=right><?== translate("bloqué") ?> :
 	<td><input type=checkbox name="usrLocked" value="1" <? (if $["UTILISATEUR"].WclSite/usrLocked echo("checked")) ?>>
 <tr><td align=right><?== translate("raison bloquage") ?> :
 	<td><input type=text size=50 name="usrLockedInfo" value="<?= $["UTILISATEUR"].WclSite/usrLockedInfo ?>">

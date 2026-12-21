@@ -294,24 +294,24 @@ AND <?= Dbo/dbName(sess_id) ?> !=  <? (Dbo/dbPrintValue(USER_DATABASE,but_sessio
 		in (if known?(usrLocale,self) LibLocale/set_locale(self.usrLocale),
 			msg["From"] := "no-reply@clariprint.com",
 			msg["TO"] := self.usrMail,
-			Mail/set_subject(msg, translate("Blocage de compte d'accÃ¨s")),
+			Mail/set_subject(msg, translate("Blocage de compte d'accès")),
 			Mail/print_in_alternative(msg),			
 			Mail/print_in_email(msg,"text/html"),
 			( ?><html>
 				<body>
-				<p><?= translate("Votre compte d'accÃ¨s Ã  Ã©tÃ© bloquÃ© par le systÃ¨me.") ?></p>
-				<p><?= translate("Pour dÃ©bloquer votre compte veuillez cliquer sur le lien ci-dessous") ?> :</p>
-				<a href="http://<?= getenv("SERVER_NAME") ?>/wclsite/unlock_account.wcl?magic_key=<?= self.usrLockedKey ?>"><?== translate("DÃ©blocage de compte") ?></a>
-				<p><?= translate("Si vous rencontriez des difficultÃ© veuillez vous rÃ©fÃ©rer Ã  votre coordinateur Clariprint") ?>
+				<p><?= translate("Votre compte d'accès à été bloqué par le système.") ?></p>
+				<p><?= translate("Pour débloquer votre compte veuillez cliquer sur le lien ci-dessous") ?> :</p>
+				<a href="http://<?= getenv("SERVER_NAME") ?>/wclsite/unlock_account.wcl?magic_key=<?= self.usrLockedKey ?>"><?== translate("Déblocage de compte") ?></a>
+				<p><?= translate("Si vous rencontriez des difficulté veuillez vous référer à votre coordinateur Clariprint") ?>
 				</body>
 				</html><? ),
 			Mail/end_of_part(msg),
 			Mail/print_in_email(msg,"text/ascii"),
 			( ?>
-<?= translate("Votre compte d'accÃ¨s Ã  Ã©tÃ© bloquÃ© par le systÃ¨me.") ?>
-<?= translate("Pour dÃ©bloquer votre compte veuillez cliquer sur le lien ci-dessous") ?> :</p>
+<?= translate("Votre compte d'accès à été bloqué par le système.") ?>
+<?= translate("Pour débloquer votre compte veuillez cliquer sur le lien ci-dessous") ?> :</p>
 <http://<?= getenv("SERVER_NAME") ?>/wclsite/unlock_account.wcl?magic_key=<?= self.usrLockedKey ?>>
-<?= translate("Si vous rencontriez des difficultÃ© veuillez vous rÃ©fÃ©rer Ã  votre coordinateur Clariprint") ?><? ),
+<?= translate("Si vous rencontriez des difficulté veuillez vous référer à votre coordinateur Clariprint") ?><? ),
 			Mail/end_of_part(msg),
 			Mail/end_of_part(msg),
 			try Mail/smtp_send(msg,"mailhost.clariprint.com",self.usrMail)
@@ -321,7 +321,7 @@ AND <?= Dbo/dbName(sess_id) ?> !=  <? (Dbo/dbPrintValue(USER_DATABASE,but_sessio
 [show_session_error_logout() 
 ->	//[-100] show_session_error_logout(),
 	draw_top(topapp()),
-	?>	<p class="session_error">Attention, votre session a expirÃ© ou une erreur est survenue, merci de revenir Ã  <a href="/">l'Ã©cran de connexion.</a></p>
+	?>	<p class="session_error">Attention, votre session a expiré ou une erreur est survenue, merci de revenir à <a href="/">l'écran de connexion.</a></p>
 		<p class="session_error">Sorry, your session has expired or an error as occured, please back to <a href="/">login screen.</a></p><? ]
 
 

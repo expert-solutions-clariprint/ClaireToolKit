@@ -54,12 +54,12 @@
 [echo(self:WebMenu) : void -> princ(url(self))]
 
 
-// revoie le fichier associÃ© au menu qui est associÃ© Ã  la classe
+// revoie le fichier associé au menu qui est associé à la classe
 [getFileClass(c:class) : string 
 -> when m := some(mm in WebMenu | known?(menuClass,mm) & c <= mm.menuClass) in m.menuFile 
 	else ""]
 
-// renvoie l emenu associÃ© Ã  une classe
+// renvoie l emenu associé à une classe
 [getMenuClass(c:class) : (WebMenu U {unknown})
 -> some(mm in WebMenu | known?(menuClass,mm) & c <= mm.menuClass)]
 
@@ -212,7 +212,7 @@ WCL_DRAW_MENU_USER_INFO:boolean := true
 	CURRENT_MENU := self,
 	none ]
 
-// compatibilitÃ©
+// compatibilité
 private/MENU_INIT_DONE?:boolean := false
 
 
@@ -337,6 +337,7 @@ private/LOGIN_URL:string := "default"
 	?><!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html class="WebLogin">
 <head>
+	<meta http-equiv="content-type" content="text/html; <?= translate("charset=iso-8859-1") ?>" />
 	<title><?= self.siteFullName ?></title>
 	<? ,
 	for  h in html_headers() printf("~A\n",h), 

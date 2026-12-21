@@ -10,12 +10,12 @@
 // *********************************************************************
 // *  Table of contents                                                *
 // *   Part 0: todo callback pour maj auto                             *
-// *   Part 1: CrÃ©ation de WebUserGroup                                *
+// *   Part 1: Création de WebUserGroup                                *
 // *   Part 20: Ajout de WebUserGroupLink                              *
 // *   Part 21: Ajout de WebUser::usrLocale                            *
 // *   Part 22: Ajout de WebUserGroup::groupAbstract?                  *
 // *   Part 23: Ajout de WebOrganization::oGroup                       *
-// *   Part 24: CrÃ©ation des groupes abstraits reprÃ©sentant les sociÃ©tÃ©*
+// *   Part 24: Création des groupes abstraits représentant les société*
 // *   Part 25: MAJ du champ groupAbstract? pour les groupes existants *
 // *********************************************************************
 
@@ -29,7 +29,7 @@
 (abstract(get_dbupdate_keys))
 */
 // *********************************************************************
-// *   Part 1: CrÃ©ation de WebUserGroup                                *
+// *   Part 1: Création de WebUserGroup                                *
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{1}) : void
@@ -50,7 +50,7 @@ CREATE TABLE t_WclSite_WebUserGroup (
 <? )),	Db/endOfQuery(db))]
 
 // *********************************************************************
-// *   Part 2: CrÃ©ation de WebOrganization                             *
+// *   Part 2: Création de WebOrganization                             *
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{2}) : void
@@ -98,7 +98,7 @@ CREATE TABLE t_WclSite_WebOrganization (
 <? )),	Db/endOfQuery(db))]
 
 // *********************************************************************
-// *   Part 3: CrÃ©ation de WebUser                                     *
+// *   Part 3: Création de WebUser                                     *
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{3}) : void
@@ -176,7 +176,7 @@ CREATE TABLE t_WclSite_WebUser (
 
 
 // *********************************************************************
-// *   Part 4: CrÃ©ation de MenuGroupPermission                         *
+// *   Part 4: Création de MenuGroupPermission                         *
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{4}) : void
@@ -209,7 +209,7 @@ CREATE TABLE t_WclSite_MenuGroupPermission (
 <? )),	Db/endOfQuery(db))]
 
 // *********************************************************************
-// *   Part 5: CrÃ©ation de WebCurrency                                 *
+// *   Part 5: Création de WebCurrency                                 *
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{5}) : void
@@ -237,7 +237,7 @@ CREATE TABLE t_WclSite_WebCurrency (
 <? )),	Db/endOfQuery(db))]
 
 // *********************************************************************
-// *   Part 6: CrÃ©ation de WebOption                                   *
+// *   Part 6: Création de WebOption                                   *
 // *********************************************************************
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{6}) : void
 ->	if not(Dbo/check_table_exists(db,WebOption))
@@ -387,7 +387,7 @@ ALTER TABLE <?= Dbo/dbName(WebUser) ?> ADD  <?= Dbo/dbName(usrSecurePassword) ?>
 	 	(if (known?(usrPassword,i) & i.usrPassword != "") Dbo/dbUpdatePassword(db,i,i.usrPassword))]
 
 // *********************************************************************
-// *   Part 16: CrÃ©ation de user_session                               *
+// *   Part 16: Création de user_session                               *
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{16}) : void
@@ -563,7 +563,7 @@ ALTER TABLE <?= Dbo/dbName(WebOrganization) ?> ADD <?= Dbo/dbName(oGroup) ?> int
 <? )), Db/endOfQuery(db))]
 
 // *********************************************************************
-// *   Part 24: CrÃ©ation des groupes abstraits reprÃ©sentant les sociÃ©tÃ©*
+// *   Part 24: Création des groupes abstraits représentant les société*
 // *********************************************************************
 
 [db_update_model(db:Db/Database,cat:{"WCLSITE"},vers:{24}) : void

@@ -296,7 +296,7 @@ set_character_set_name(self:MySqlDatabase, cs:string) : void ->
 [dbCreateDatabase(host:string,dbname:string,adminlogin:string,adminpwd:string) : boolean
 -> Mysql/dbCreateDatabase(host,dbname,adminlogin,adminpwd,"")]
 
-//<xp> cr√©ation de base de donn√©es
+//<xp> crÈation de base de donnÈes
 [dbCreateDatabase(host:string,dbname:string,adminlogin:string,adminpwd:string,encoding:string) : boolean
 ->	try (let db := mySql!("mysql",host,adminlogin,adminpwd)
 		in (printInQuery(db),
@@ -310,7 +310,7 @@ set_character_set_name(self:MySqlDatabase, cs:string) : void ->
 		false)]
 
 
-//<xp> cr√©ation de base de donn√©es
+//<xp> crÈation de base de donnÈes
 [dbCreateDatabase(host:string,dbname:string) : boolean
 -> dbCreateDatabase(host,dbname,"root","")]
 

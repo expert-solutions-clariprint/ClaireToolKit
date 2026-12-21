@@ -133,7 +133,7 @@ xlFont <: import()
 [imageChar(im:xlImage, f:xlFont, x:integer, y:integer, c:char, color:integer) : void
 -> externC("gdImageChar(im,f,x,y,c->ascii,color)")]
 
-// Draw a char at +90Â°
+// Draw a char at +90°
 [imageCharUp(im:xlImage, f:xlFont, x:integer, y:integer, c:char, color:integer) : void
 -> externC("gdImageCharUp(im,f,x,y,c->ascii,color)")]
 
@@ -149,11 +149,11 @@ xlFont <: import()
 	imageString(im,f, x, y, s, color)]
 
 
-// Draw a string at +90Â°
+// Draw a string at +90°
 [imageStringUP(im:xlImage,f:xlFont, x:integer, y:integer, s:string, color:integer) : void
 -> externC(" gdImageStringUp(im,f,x,y,(unsigned char *) s,color)")]
 
-// draw a center string at +90Â°
+// draw a center string at +90°
 [imageStringUPCenter(im:xlImage,f:xlFont, x:integer, y:integer, s:string, color:integer) : void
 -> 	y :+ (width(s,f) / 2),
 	x :- (height(f) / 2),
