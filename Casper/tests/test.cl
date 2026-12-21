@@ -53,5 +53,24 @@ NUL:string := string!(char!(0))
 		 check_eq("pid file contains current pid", content, string!(getpid())))),
  shell("rm -f /tmp/claire_casper_test.pid"))
 
+// --- pid file removal is idempotent ---------------------------------
+// stop scripts may delete the pid file before the server completes its
+// SIGTERM/SIGHUP shutdown sequence.
+(Casper/PID_FILE := "/tmp/claire_casper_test_remove.pid",
+ Casper/HAVE_PID_FILE? := true,
+ shell("rm -f /tmp/claire_casper_test_remove.pid"),
+ Casper/create_pid_file(),
+ check("pid file exists before remove", isfile?("/tmp/claire_casper_test_remove.pid")),
+ Casper/remove_pid_file(),
+ check("remove_pid_file removes file", not(isfile?("/tmp/claire_casper_test_remove.pid"))),
+ Casper/remove_pid_file(),
+ check("remove_pid_file called twice does not raise", true),
+ Casper/create_pid_file(),
+ shell("rm -f /tmp/claire_casper_test_remove.pid"),
+ Casper/remove_pid_file(),
+ check("remove_pid_file tolerates already removed file", true),
+ shell("rm -f /tmp/claire_casper_test_remove.pid"),
+ Casper/HAVE_PID_FILE? := false)
+
 (printf("\n~A passed, ~A failed\n", PASSED, FAILED))
 (if (FAILED > 0) (exit(1)) else (exit(0)))

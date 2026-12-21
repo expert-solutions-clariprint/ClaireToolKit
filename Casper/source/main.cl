@@ -158,6 +158,14 @@ option_respond(self:{"-pid-file"}, l:list) : void ->
 		in (printf(pidfile, "~S", getpid()),
 			fclose(pidfile)))]
 
+//<sb> remove the pid file idempotently: a stop script or service manager may
+// already have removed it while waiting for SIGTERM/SIGHUP completion.
+[remove_pid_file() : void ->
+	if HAVE_PID_FILE?
+		try
+			(if isfile?(PID_FILE) unlink(PID_FILE))
+		catch any none]
+
 
 /*********************************************************************/
 /** logging                                                          */
@@ -362,9 +370,9 @@ NULL_CHAR :: make_string(1,'\0')
 			if children check_children(children),
 			if pending process_pending(s, closed?, pending, children)),
 		
-		//<sb> remove our pid file
+		//<sb> remove our pid file (idempotent: stop scripts may have removed it)
 		if (not(DEBUG_MODE?) & HAVE_PID_FILE?)
-			unlink(PID_FILE),
+			remove_pid_file(),
 		
 		//<sb> handle ^C termination
 		if SIGINT?

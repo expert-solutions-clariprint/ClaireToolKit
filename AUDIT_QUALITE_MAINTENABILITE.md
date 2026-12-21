@@ -31,7 +31,7 @@
 | **Http** | Couche HTTP/CGI bas niveau | 1 250 | Oui (37 checks) | README + HTML | **2,5/5 → 4/5** | P0/P1 ✅ |
 | **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 ✅ |
 | **Iconv** | Conversion de jeux de caractères | 460 | Oui (15 checks) | Non | **2/5 → 4/5** | P1 ✅ |
-| **Casper** | Serveur HTTP pré-forké | 450 | Oui (9 checks) | README | **2/5 → 4/5** | P0/P1 ✅ |
+| **Casper** | Serveur HTTP pré-forké | 450 | Oui (13 checks) | README | **2/5 → 4/5** | P0/P1 ✅ |
 | **Gd** | Binding libgd | 539 | Oui (9 checks) | Non | **2/5 → 3,5/5** | P1 ✅ |
 | **Wcl** | Runtime WebClaire/CGI | 2 350 | Oui (16 checks) | README + HTML | **2/5 → 3,5/5** | P0/P1 ✅ |
 | **WebLocale** | Admin traductions WclSite | 166 | Compilation | Non | **2/5 → 3/5** | P1 ✅ |
@@ -69,7 +69,7 @@
 - **Harbor (21/12/2026)** : garde d'autorisation explicite (403 si `check?` refuse), `setAuthMode` validé, `bearer` tolérant à l'absence d'en-tête ; défaut `"none"` = refus.
 - **Dbo (21/12/2026)** : `dbAllProperties(object)` inclut les propriétés mot de passe, condition de migration rendue explicite ; encodage source laissé en ISO-8859-1 (migration UTF-8 reportée).
 - **Pgsql (21/12/2026)** : module déprécié au profit de `Postgresql` (README migration, commentaires, flag Linux `-lpq`).
-- **Casper / Wcl (21/12/2026)** : `SIGTERM` (signal de `kill`) est maintenant capturé par Casper pour un arrêt propre (port fermé, enfants attendus, fichier PID supprimé, code 0) ; les enfants Casper réinitialisent `SIGTERM` à `SIG_DFL` ; `Wcl/on_sigterm` ne tente plus d'émettre un en-tête HTTP sur un handler non initialisé (plus de `Undefined access to Http/output` dans le processus parent).
+- **Casper / Wcl (21/12/2026)** : `SIGTERM` (signal de `kill`) est maintenant capturé par Casper pour un arrêt propre (port fermé, enfants attendus, fichier PID supprimé, code 0) ; les enfants Casper réinitialisent `SIGTERM` à `SIG_DFL` ; la suppression du fichier PID à l'arrêt est désormais idempotente (`remove_pid_file`, tolère un fichier déjà supprimé par un script d'arrêt) ; `Wcl/on_sigterm` ne tente plus d'émettre un en-tête HTTP sur un handler non initialisé (plus de `Undefined access to Http/output` dans le processus parent). Vérifié par test unitaire et scénario réel `rm pidfile` + `SIGTERM` (sortie 0, 13 checks Casper).
 - **WclSite (21/12/2026)** : résolution sûre des menus d'environnement sans `eval` arbitraire, `session_clean_files` avec validation de session et échappement shell, `gzip` échappé, mot de passe admin initial aléatoire/`WCLSITE_ADMIN_PASSWORD` (plus de `root/root`), template utilisateur sans mot de passe en clair et champ legacy vidé.
 - **Encodage des sources (21/12/2026)** : migration UTF-8 reportée tant que l'application principale, les données et les pages WclSite/Wcl restent en ISO-8859-1 ; les conversions UTF-8 accidentelles de la branche (`WclSite` × 5, `Dbo`, `Gd`, `Mysql`) ont été restaurées en ISO-8859-1 et l'écran de connexion WclSite déclare désormais explicitement `charset=iso-8859-1`.
 - **Sys (21/12/2026)** : priorité `syslog(self->level, ...)`, constantes de facility/niveau dédupliquées et corrigées, buffer alloué/vérifié/libéré, `close_port` réinitialise `isopen?`, correction de `syslogport!` (ordre des arguments de `check_options`), `init.cl` nettoyé (`v1.1.0`), 11 tests ajoutés. Score estimé : **3,5/5**.

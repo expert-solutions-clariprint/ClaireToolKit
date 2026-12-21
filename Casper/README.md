@@ -29,7 +29,8 @@ timeouts et délègue chaque requête à un processus enfant.
   qu'un timeout ou un arrêt du parent termine réellement le worker ; le
   handler HTTP de `Wcl` n'est pas utilisé dans le processus parent Casper.
 - Le fichier PID est créé au démarrage (hors mode debug), écrasé s'il est
-  obsolète, puis supprimé à l'arrêt.
+  obsolète, puis supprimé à l'arrêt de façon idempotente (si un script d'arrêt
+  l'a déjà supprimé, Casper ne lève pas d'erreur).
 - Au démarrage, Casper trace le mode d'écoute : socket UNIX (`UNIX_SOCKET`) ou
   port TCP (`LISTEN_PORT`).
 - L'environnement envoyé par le client Casper est filtré avant `setenv` :
