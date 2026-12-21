@@ -122,7 +122,10 @@ converter <: filter(
 		iconvt:iconv_t,
 		n_converted:integer = 0,
 		wpending:char*,
-		wpending_length:integer = 0)
+		wpending_length:integer = 0,
+		rpending:char*,
+		rpending_length:integer = 0,
+		rpending_pos:integer = 0)
 
 converter!(from:ENCODINGS,to:ENCODINGS,opt:{"","//TRANSLIT","//IGNORE"}) : converter
 -> converter(input_encoding = from,output_encoding = to,option = opt )
@@ -146,7 +149,12 @@ converter!(from:ENCODINGS,to:ENCODINGS) : converter -> converter!(from,to,"")
 	if known?(wpending,self)
 		(externC("if (self->wpending) { free(self->wpending); self->wpending = NULL; }"),
 		erase(wpending,self)),
-	self.wpending_length := 0]
+	self.wpending_length := 0,
+	if known?(rpending,self)
+		(externC("if (self->rpending) { free(self->rpending); self->rpending = NULL; }"),
+		erase(rpending,self)),
+	self.rpending_length := 0,
+	self.rpending_pos := 0]
 
 [free!(self:converter) : void ->
 	converter_cleanup(self)]
@@ -214,37 +222,60 @@ converter!(from:ENCODINGS,to:ENCODINGS) : converter -> converter!(from,to,"")
 [read_port(self:converter, buf:char*, len:integer) : integer ->
 	if (len <= 0)
 		0
+	else if (self.rpending_pos < self.rpending_length)
+		let avail := self.rpending_length - self.rpending_pos,
+			n := min(len, avail)
+		in (externC("memcpy(buf, self->rpending + self->rpending_pos, n)"),
+			self.rpending_pos :+ n,
+			n)
 	else
 		let plen := self.wpending_length,
-			inbase := externC("(char*)malloc(plen + len)", char*),
-			outptr := buf,
-			nout := len,
-			converted := 0,
-			error_code := 0
+			insize := 4096,
+			inbase := externC("(char*)malloc(plen + insize)", char*)
 		in (if externC("(inbase == NULL ? CTRUE : CFALSE)", boolean)
 				error("Iconv: cannot allocate input buffer"),
 			if (plen > 0)
 				(externC("memcpy(inbase, self->wpending, plen)"),
-				externC("free(self->wpending); self->wpending = NULL;"),
-				erase(wpending,self),
-				self.wpending_length := 0),
-			let nread := read_port(self.target, externC("inbase + plen", char*), len),
+				 externC("free(self->wpending); self->wpending = NULL;"),
+				 erase(wpending,self),
+				 self.wpending_length := 0),
+			let nread := read_port(self.target, externC("inbase + plen", char*), insize),
 				nleft := plen + nread,
-				inptr := inbase
-			in (while ((nleft > 0) & (error_code = 0))
-					(let n := externC("(int)iconv(self->iconvt, &inptr, (size_t*)&nleft, &outptr, (size_t*)&nout)", integer)
-					in (if (n = -1)
-							(let code := externC("errno", integer) in
-								(if (code = externC("E2BIG", integer) | code = externC("EINVAL", integer))
-									(let x := externC("(char*)malloc(nleft)", char*) in
-										(if (nleft > 0)
-											externC("memcpy(x, inptr, nleft)"),
-										self.wpending := x,
-										self.wpending_length := nleft),
-									nleft := 0)
-								else error_code := code))
-						else converted :+ n)),
+				inptr := inbase,
+				outcap := (nleft * 16) + 64,
+				outbase := externC("(char*)malloc(outcap)", char*),
+				outptr := outbase,
+				nout := outcap,
+				error_code := 0
+			in (if externC("(outbase == NULL ? CTRUE : CFALSE)", boolean)
+					(externC("free(inbase)"),
+					 error("Iconv: cannot allocate output buffer")),
+				if (nleft > 0)
+					while ((nleft > 0) & (error_code = 0))
+						let n := externC("(int)iconv(self->iconvt, &inptr, (size_t*)&nleft, &outptr, (size_t*)&nout)", integer)
+						in (if (n = -1)
+								(let code := externC("errno", integer) in
+									(if (code = externC("E2BIG", integer) | code = externC("EINVAL", integer))
+										(let x := externC("(char*)malloc(nleft)", char*) in
+											(if (nleft > 0)
+												externC("memcpy(x, inptr, nleft)"),
+											 self.wpending := x,
+											 self.wpending_length := nleft),
+										 nleft := 0)
+									else error_code := code))),
 				externC("free(inbase)"),
 				if (error_code != 0)
-					iconv_error(code = error_code),
-				converted))]
+					(externC("if (outbase) free(outbase)"),
+					 iconv_error(code = error_code)),
+				let produced := outcap - nout,
+					n := min(len, produced)
+				in (if (n > 0)
+						(if (produced > n)
+							(self.rpending := outbase,
+							 self.rpending_length := produced,
+							 self.rpending_pos := n,
+							 externC("memcpy(buf, outbase, n)"))
+						else (externC("memcpy(buf, outbase, n)"),
+							 externC("if (outbase) free(outbase)")),
+						 n)
+					else (externC("if (outbase) free(outbase)"), 0))))]

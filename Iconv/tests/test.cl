@@ -62,5 +62,11 @@ in (fclose(conv),
 	fclose(conv),
 	check("double close safe", true)))
 
+// Reading conversion (input filter) - previous implementation returned 0 bytes
+(let src := port!(string!(char!(99)) /+ string!(char!(97)) /+ string!(char!(102)) /+ string!(char!(233))),
+	conv := filter!(Iconv/converter!("ISO-8859-1", "UTF-8"), src),
+	out := fread(conv, 16)
+in check_eq("read conversion", out, "caf" /+ string!(char!(195)) /+ string!(char!(169))))
+
 (printf("\n~A passed, ~A failed\n", PASSED, FAILED))
 (if (FAILED > 0) (exit(1)) else (exit(0)))
