@@ -18,6 +18,9 @@ map_node <: ephemeral_object(nkey:string, nval:any, next:map_node)
 
 XMLIZED :: name_to_object_hash_table(content = make_list(2047,any,0))
 
+// modules whose classes/properties have been registered for XML output
+XML_MODULES:set<module> := set<module>()
+
 
 [nth=(self:name_to_object_hash_table, key:string, val:any) : void ->
 	let h := 0, len := length(key), g := self.content
@@ -97,7 +100,6 @@ CLASS_U_PROPERTY_U_MODULE :: (class U property U module)
 
 
 
-[printIndent(self:integer) : void -> none]
 
 //	while (self > 0)
 //		(princ(" "), self :- 1)]
@@ -106,26 +108,31 @@ CLASS_U_PROPERTY_U_MODULE :: (class U property U module)
 
 
 [xmlizeClass(c:class) : void ->
+	XML_MODULES :add c.name.module!,
 	if not(XML_DESCENDENTS?[c])
 		XMLIZED[xmlName(c.name.module!) /+ ":" /+ xmlName(c)] := c,
 	for i in (c.slots but (isa @ object) but (name @ thing))
 		(if (i.domain[1] = c)
-			(XMLIZED[xmlName(i.selector.name.module!) /+ ":" /+ xmlName(i.selector)] := i.selector,
+			(XML_MODULES :add i.selector.name.module!,
+			XMLIZED[xmlName(i.selector.name.module!) /+ ":" /+ xmlName(i.selector)] := i.selector,
 			XML_PROPERTIES?[i.selector] := true))]
 
 [xmlize(l:listargs) : void -> 
 	for p in l
 		(case p
 			(class xmlizeClass(p),
-			property (XMLIZED[xmlName(p.name.module!) /+ ":" /+ xmlName(p)] := p,
+			property (XML_MODULES :add p.name.module!,
+						XMLIZED[xmlName(p.name.module!) /+ ":" /+ xmlName(p)] := p,
 						XML_PROPERTIES?[p] := true),
 			any error("wrong argument ~S for xmlize", p)))]
 
 [xmlizeBut(c:class, l:listargs) : void -> 
+	XML_MODULES :add c.name.module!,
 	XMLIZED[xmlName(c.name.module!) /+ ":" /+ xmlName(c)] := c,
 	for i in (c.slots but (isa @ object) but (name @ thing))
 		(if (not(i.selector % l)) // & i.domain[1] = c)
-			(XMLIZED[xmlName(i.selector.name.module!) /+ ":" /+ xmlName(i.selector)] := i.selector,
+			(XML_MODULES :add i.selector.name.module!,
+			XMLIZED[xmlName(i.selector.name.module!) /+ ":" /+ xmlName(i.selector)] := i.selector,
 			XML_PROPERTIES?[i.selector] := true))]
 
 
@@ -160,16 +167,7 @@ tagToClass :: property(open = 3)
 [tagToClass(tag:string) : class ->
 	error("tagToClass(~S) undefined", tag),
 	any]
-/*
-[ns2module(self:string,nsmap:table) : (module U {unknown})
-->	when x := get_value(self) in (x as module)
-	else when x := nsmap[self] in
-			(case x (
-				module x,
-				string (when z := get_value(last(explode("/",self))) in (if (z % module) (nsmap[self] := z, z) else unknown) else unknown),
-				any unknown))
-			else unknown]
-*/
+
 
 
 [conform_namespace(self:string, parser:Sax/sax_parser) : string
@@ -192,19 +190,7 @@ tagToClass :: property(open = 3)
 								else ns)) as string
 				in (c_ns /+ ":" /+ tag))]
 
-/*
-[xmlNameToObject(self:string,parser:Sax/sax_parser) : (class U property) -> 
-	let z := conform_namespace(self,parser),
-		x := XMLIZED[z]
-	in (if unknown?(x)
-			let l := explode(self, ":")
-			in (if (self = "claire:list") x := list
-				else if (self = "claire:string") x := string
-				else if (length(l) = 2) x := tagToClass(l[1], l[2])
-				else if (length(l) = 1) x := tagToClass(self)
-				else error("~S cannot be converted to (class U property)", self)),
-		x as (class U property))]
-*/
+
 //<sb> allow a custom convertion of a value (e.g. Soap)
 
 tagToValue :: property(open = 3)
@@ -223,19 +209,11 @@ UNKNOWN :: thing() //<sb> something unique!
 // New context model
 //***********************************************************************************
 
-node <: ephemeral_object
-
 context <: ephemeral_object(
-	inner_charset:string = "",
-	src_charset:string = "",
-	new_list_mode:boolean = true,
 	ns2mod:table,
 	mod2ns:table,
 	stack:list[any] = list<any>(),
 	xmlized?:name_to_object_hash_table,
-	anonymous:list[node],
-	properties?:table,
-	descendants:table,
 	xmlns?:table,
 	xmlnso?:table
 	)
@@ -247,15 +225,15 @@ context <: ephemeral_object(
 [getmodule(self:any) : module -> claire]
 
 
-[current_namespace(self:context) : module -> when x := last(self.stack) in getmodule(x) else claire]
+[current_namespace(self:context) : module ->
+	if (length(self.stack) > 0)
+		(when x := last(self.stack) in getmodule(x) else claire)
+	else claire]
 
 
-	
 [close(self:context) : context 
 ->	self.mod2ns := make_table(module,string,unknown),
 	self.ns2mod := make_table(string,module,unknown),
-	self.properties? := make_table(property,boolean,unknown),
-	self.descendants := make_table(class,boolean,false),
 	self.xmlns? := make_table(module,boolean,false),
 	self.xmlnso? := make_table(any,boolean,false),
 	self.xmlized? := name_to_object_hash_table(content = make_list(2047,any,0)),
@@ -268,76 +246,29 @@ context <: ephemeral_object(
 			ctx.ns2mod[x] := self,
 			x as string)]
 
-node <: ephemeral_object(
-	parent:any,
-	tagName:string,
-	ns:string,
-	attributes:table,
-	childs:list[node])
-
-// [nsurl!(ctx:context,self:module) : string -> nsurl!(ctx,self.part_of) / string!(self.name)]
 [nsurl!(ctx:context,self:module) : string -> string!(self.name)]
-// [nsurl!(ctx:context,self:{claire}) : string -> "http://www.claire-language.com"]
 [nsurl2module(ctx:context,url:string) : module -> let aname := last(explode(url,"/")) in get_value(aname) as module]
 
+[xmlizeClass(ctx:context,c:class) : void -> xmlizeClass(c)]
 
-[xmlizeClass(ctx:context,c:class) : void ->
-	if not(XML_DESCENDENTS?[c])
-		XMLIZED[xmlName(c.name.module!) /+ ":" /+ xmlName(c)] := c,
-	for i in (c.slots but (isa @ object) but (name @ thing))
-		(if (i.domain[1] = c)
-			(XMLIZED[xmlName(i.selector.name.module!) /+ ":" /+ xmlName(i.selector)] := i.selector,
-			XML_PROPERTIES?[i.selector] := true))]
-
-
-/*
-[xmlize(l:listargs) : void -> 
-	for p in l
-		(case p
-			(class xmlizeClass(p),
-			property (XMLIZED[xmlName(p.name.module!) /+ ":" /+ xmlName(p)] := p,
-						XML_PROPERTIES?[p] := true),
-			any error("wrong argument ~S for xmlize", p)))]
-
-[xmlizeBut(c:class, l:listargs) : void -> 
-	XMLIZED[xmlName(c.name.module!) /+ ":" /+ xmlName(c)] := c,
-	for i in (c.slots but (isa @ object) but (name @ thing))
-		(if (not(i.selector % l)) // & i.domain[1] = c)
-			(XMLIZED[xmlName(i.selector.name.module!) /+ ":" /+ xmlName(i.selector)] := i.selector,
-			XML_PROPERTIES?[i.selector] := true))]
-
-
-[xmlizeDescendents(self:class) : void ->
-	XML_DESCENDENTS?[self] := true]
-*/
-
-[xmlized?(ctx:context,p:property,c:class) : boolean
--> when x := XML_PROPERTIES?[p] in x else false]
+[xmlized?(ctx:context,p:property,c:class) : boolean -> xmlized?(p,c)]
 
 [xmlized?(p:property,c:class) : boolean -> when x := XML_PROPERTIES?[p] in x else false]
 
-[xmlizedTree?(ctx:context,self:class) : boolean ->
-	if (self = object) false
-	else if XML_DESCENDENTS?[self] true
-	else if (known?(superclass, self) & xmlizedTree?(ctx,self.superclass))
-		(XML_DESCENDENTS?[self] := true,
-		xmlizeClass(ctx,self),
-		true)
-	else false]
+[xmlizedTree?(ctx:context,self:class) : boolean -> xmlizedTree?(self)]
 
 
 [ns2module!(self:string) : (module U {unknown}) -> when x := get_value(self) in (if (x % module) x as module else unknown) else unknown]
 
 
-BUFFER_xmlNameToObject[strkey:string] : (class U property U {unknown}) := unknown
-
-
 [xmlNameToObject(ctx:context,tag:string,sax:Sax/sax_parser) : (class U property) -> 
-let key := tag // Core/Oid(ctx) /+ tag /+ Core/Oid(sax)
-in (when buf := BUFFER_xmlNameToObject[key]
-	in buf
-	else let buf := xmlNameToObject_unbuffered(ctx,tag,sax)
-		in (BUFFER_xmlNameToObject[key] := buf,buf))]
+	if unknown?(ctx.xmlized?)
+		ctx.xmlized? := name_to_object_hash_table(content = make_list(2047,any,0)),
+	let key := string!(name(current_namespace(ctx))) /+ ":" /+ tag
+	in (when buf := ctx.xmlized?[key]
+		in buf
+		else let buf := xmlNameToObject_unbuffered(ctx,tag,sax)
+			in (ctx.xmlized?[key] := buf,buf))]
 
 
 

@@ -10,33 +10,13 @@ SetAnch <: BagAnch()
 TupleAnch <: Anch()
 CsvList <: Anch()
 
-STACK:list[any] := list<any>()
-
 [peek(ctx:context, i:integer) : any => if (length(ctx.stack) - i < 1) false else ctx.stack[length(ctx.stack) - i]]
 
 [pop(ctx:context) : any => let x := peek(ctx,0) in (shrink(ctx.stack, length(ctx.stack) - 1), x)]
 [pop(ctx:context,i:integer) : any => let x := peek(ctx,i) in (shrink(ctx.stack, length(ctx.stack) - i), x)]
 
-[currentRange(ctx:context) : any ->
-	try let prop := peek(ctx,0),
-			obj := peek(ctx,1),
-			rng := range(@(prop, owner((if (obj % (Entry1 U Entry2)) content(obj) else obj))))
-		in (//[V_XMLOBJECTS_BUGS] currentRange -> ~S // rng,
-			rng) catch any false]
-
-
-[currentObject(ctx:context) : any ->
-	let o := peek(ctx,1)
-	in case o ((Entry1 U Entry2) content(o), any o)]
-
-// STACK: [... obj prop]
-[basicValue?(ctx:context,self:property) : boolean =>
-	peek(ctx,0) = self & currentRange(ctx) % {string, integer,char,float,boolean}]
-
-[basicType?(self:type) : boolean =>
+[basicType?(self:type) : boolean ->
 	self % {string, integer, char, float, boolean}]
-
-// STACK [... obj prop subobj]
 
 [castString(self:string, X:type,parser:Sax/sax_parser) : any ->
 	self := trim(self),
@@ -53,19 +33,13 @@ leaveTag :: property(open = 3)
 
 
 
-/*
 
-
-nouvelle gesito
-
-*/
 
 
 
 
 
 [enterTag(parser:Sax/sax_parser, ctx:context,tag:string, attrs:table) : void ->
-	//[V_XMLOBJECTS] enterTag <~A> ctx.stack[~A] , key=~S, keys=~S// tag, ctx.stack, attrs["key"], attrs["keys"],
 	let ak := attrs["key"] as string
 	in (if (length(ak) > 0)
 			let t := get(peek(ctx,0), peek(ctx,1))
@@ -89,13 +63,11 @@ nouvelle gesito
 									next := true,
 									anch := peek(ctx,0)
 								in (
-									//[-1] Read CSV ~S ~S // csv_class, csv_slots,
 									while (next)
 										let obj := new(csv_class)
-										in (//[-1] new : ~S // obj,
+										in (
 											for sl in csv_slots
 												let t := freadline(p,{";","\n"}) , i := t[1] in (
-													//[-1] Slot : ~S value : ~S // sl,t,
 													if (t[1] = "==") (
 														next := false,
 														break())
@@ -132,7 +104,7 @@ nouvelle gesito
 							property (
 									ctx.stack :add x,
 										let r := range(@(x, owner(peek(ctx,1)))),
-											b := true /* (try not(mClaire/t1(r) % {string,integer,float,boolean,char,port}) catch any true) */
+											b := true 
 										in (if b case r
 												(subtype[tuple]
 													(ctx.stack :add TupleAnch()),
@@ -153,13 +125,33 @@ nouvelle gesito
 		any t)]
 
 
-[leaveTag(parser:Sax/sax_parser, ctx:context,tag:string, cdata:string) : void ->
-	//[V_XMLOBJECTS] leaveTag </~A> ctx.stack[~A] // tag, ctx.stack,
-	try let p := xmlNameToObject(ctx,tag,parser)
+[private/entryValue(e:(Entry1 U Entry2), cdata:string, parser:Sax/sax_parser) : any ->
+	let t := (if (e.range % Union) castInto(e.range) else e.range) in
+	(if (t = tuple) tuple!(e.content)
+	 else if (t % subtype[list]) cast!(e.content, mClaire/t1(t))
+	 else if (t % subtype[set]) cast!(set!(e.content), mClaire/t1(t))
+	 else if basicType?(t) castString(cdata, t, parser)
+	 else e.content[1])]
+
+[leaveTag(parser:Sax/sax_parser, ctx:context, tag:string, cdata:string) : void ->
+	let top := peek(ctx,0) in
+	case top
+		(Entry1 (
+			let e := peek(ctx,0) as Entry1,
+				val := entryValue(e, cdata, parser)
+			in (nth=(get(peek(ctx,1), peek(ctx,2)), e.key, val),
+				pop(ctx))),
+		 Entry2 (
+			let e := peek(ctx,0) as Entry2,
+				val := entryValue(e, cdata, parser)
+			in (nth=(get(peek(ctx,1), peek(ctx,2)), e.key1, e.key2, val),
+				pop(ctx))),
+		 any (
+	let p := xmlNameToObject(ctx,tag,parser)
 		in case p
 			({CsvList} (none),
 			property
-				(//[V_XMLOBJECTS_BUGS]    property ~S // p,
+				(
 				case peek(ctx,0)
 					(ListAnch (
 						if (trim(cdata) != "") 
@@ -183,7 +175,7 @@ nouvelle gesito
 							(write(p, peek(ctx,2), peek(ctx,0)),
 							pop(ctx,2))))),
 			class 
-				(//[V_XMLOBJECTS_BUGS]    class ~S // p,
+				(
 				let testval := tagToValue(tag, cdata)
 				in (if (testval != UNKNOWN)
 						ctx.stack[length(ctx.stack)] := testval
@@ -202,23 +194,7 @@ nouvelle gesito
 					Entry2 (peek(ctx,1).content :add peek(ctx,0), pop(ctx)),
 					BagAnch (peek(ctx,1).content :add peek(ctx,0), pop(ctx)),
 					TupleAnch (peek(ctx,1).content :add peek(ctx,0), pop(ctx))))))
-	catch any 
-		(//[V_XMLOBJECTS_BUGS]    not(class|property) ~S [~S] // peek(ctx,0), exception!(),
-		let e := peek(ctx,0),
-			t := (try castInto(e.range) catch any e.range),
-			val := (if (t = tuple) tuple!(e.content)
-					else if (t % subtype[list]) cast!(e.content, mClaire/t1(t))
-					else if (t % subtype[set]) cast!(set!(e.content), mClaire/t1(t))
-					else if basicType?(t) castString(cdata, t, parser)
-					else e.content[1])
-		in case e
-			(Entry1 (nth=(get(peek(ctx,1),peek(ctx,2)), e.key, val), pop(ctx)),
-			Entry2 (nth=(get(peek(ctx,1),peek(ctx,2)), e.key1, e.key2, val), pop(ctx)),
-			any //[V_XMLOBJECTS]    error! // 
-				)),
-	//[V_XMLOBJECTS_BUGS] <<< leaveTag </~A> ctx.stack[~A] // tag, ctx.stack
-	]
-
+		))]
 
 [unXml!(self:string) : any ->
 	let bb := blob!(self),
@@ -232,10 +208,21 @@ nouvelle gesito
 		if (length(ctx.stack) > 0) ctx.stack[1] else unknown)]
 
 [unXml!(self:port,charset:string) : any ->
-	let ctx := context()
-	in (
-		Sax/sax(filter!(Iconv/converter!("UTF-8",charset),self), enterTag, leaveTag,ctx),
-		if (length(ctx.stack) > 0) ctx.stack[1] else unknown)]
+	let ctx := context(),
+		conv := filter!(Iconv/converter!(charset,"UTF-8"), self),
+		converted := blob!(),
+		chunk := fread(conv, 4096)
+	in (while (length(chunk) > 0)
+			(fwrite(chunk, converted),
+			 chunk := fread(conv, 4096)),
+		fclose(conv),
+		let decoded := port!(string!(converted)) in
+			(try
+				(Sax/sax(decoded, enterTag, leaveTag, ctx),
+				 fclose(decoded),
+				 fclose(converted),
+				 if (length(ctx.stack) > 0) ctx.stack[1] else unknown)
+			catch any (fclose(decoded), fclose(converted), close(exception!()))))]
 
 [unXml!(self:port,sax:Sax/sax_parser) : any ->
 	let ctx := context(),
@@ -256,23 +243,3 @@ nouvelle gesito
 let fi := fopen(filename,"r"),
 	res := unXml!(fi)
 in	(fclose(fi), res)]
-
-
-[read_csv(self:string,current:integer) : tuple(string,integer,boolean)
-->	let first := current,
-		quoted? := false,
-		eol? := false
-	in (while (current <= length(self)) (
-			if (self[current] = '\\') current :+ 2,
- 			if (self[current] % {',','\n'}) (
-				break()
-			),
-			current :+ 1	
-			),
-		tuple(substring(self,first,current - 1),current + 1,current >= length(self)))]
-
-
-csv_list <: ephemeral_object(
-	objects_class:class,
-	properties:list[property])
-

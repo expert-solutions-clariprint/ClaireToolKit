@@ -10,7 +10,7 @@ Xmlo :: module(
 	uses = list(Sax,Iconv),
 	made_of = list("xmlize","readxml","printxml","schema"),
 	source = "source",
-	version = "v0.0.0") // put your version here
+	version = "v1.1.0") // put your version here
 
 
 (load(Xmlo))
