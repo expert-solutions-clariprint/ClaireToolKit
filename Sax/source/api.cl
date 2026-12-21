@@ -98,6 +98,14 @@ QTE :: {"\"", "'"}
 
 //<sb> parse a single attribute and add it to the given
 // attribute table
+[decode_xml_entities(s:string) : string ->
+	replace(replace(replace(replace(replace(s,
+		"&lt;", "<"),
+		"&gt;", ">"),
+		"&quot;", "\""),
+		"&apos;", "'"),
+		"&amp;", "&")]
+
 [parse_one_attr(parser:sax_parser, p:port, t:table) : string ->
 	let (attr, eq) := xml_read_upto(p, SEP1)
 	in (attr := trim(attr),
@@ -109,7 +117,7 @@ QTE :: {"\"", "'"}
 			let (dummy, qte) := xml_read_upto(p, SEP2)
 		in (//[DEBUG] parse_one_attr attr:~S dummy:~S, qte:~S // attr, dummy, qte,
 			if (qte % QTE) // quoted attribute  (align='left' / align="left")
-				(let v := xml_read_upto(p, qte) in 
+				(let v := decode_xml_entities(xml_read_upto(p, qte)) in 
 				 	(t[attr] := v,
 					if (left(attr,5) = "xmlns") (
 						if (attr[6] = ':') (
@@ -120,23 +128,12 @@ QTE :: {"\"", "'"}
 							parser.currentns := v)
 					)),
 				xml_read_upto(p, AFTER_TAG)[2])
-			else (t[attr] := dummy, qte)))] // plain attribute (align=left)
+			else (t[attr] := decode_xml_entities(dummy), qte)))] // plain attribute (align=left)
 
-//<sb> here are global lists used for callback arguments
-// avoid the construction of a new list each time a callback
-// is applied
-larg4 :: list<any>(0,0,0,0)
-build_larg4(x:any, y:any, z:any,a:any) : list =>
-	let l := larg4 in (l[1] := x, l[2] := y, l[3] := z, l[4] := a, l)
-larg3 :: list<any>(0,0,0)
-build_larg3(x:any, y:any, z:any) : list =>
-	let l := larg3 in (l[1] := x, l[2] := y, l[3] := z, l)
-larg2 :: list<any>(0,0)
-build_larg2(x:any, y:any) : list =>
-	let l := larg2 in (l[1] := x, l[2] := y, l)
-larg1 :: list<any>(0)
-build_larg1(x:any) : list =>
-	let l := larg1 in (l[1] := x, l)
+//<sb> callback argument builders (fresh lists are safe for nested/reentrant parses)
+build_larg4(x:any, y:any, z:any,a:any) : list -> list<any>(x, y, z, a)
+build_larg3(x:any, y:any, z:any) : list -> list<any>(x, y, z)
+build_larg2(x:any, y:any) : list -> list<any>(x, y)
 
 
 HANDLER_SET?:boolean := false
@@ -167,7 +164,6 @@ set_doctype_handler(p:property) : property -> (let oldp := DOCTYPE_HANDLER in (D
 
 
 [set_handler(self:sax_parser,xml_begin_element:property, xml_end_element:property) : void ->
-	HANDLER_SET? := true,
 	self.xml_begin_element_handler := xml_begin_element,
 	self.xml_end_element_handler := xml_end_element]
 
@@ -263,10 +259,12 @@ sax_parser <: ephemeral_object(
 							tagname := trim(tag)
 						in (if (deep < mindeep)
 								error("Malformed XML near end tag </~A>", tagname),
-							if hasdata? apply(parser.xml_end_element_handler, build_larg4(parser,last(datastack), tagname, cdata))
-							else apply(parser.xml_end_element_handler, build_larg3(parser, tagname, cdata)),
+							if hasdata? apply(parser.xml_end_element_handler, build_larg4(parser,last(datastack), tagname, decode_xml_entities(cdata)))
+							else apply(parser.xml_end_element_handler, build_larg3(parser, tagname, decode_xml_entities(cdata))),
 							if HANDLER_SET?
-								(HANDLER_SET? := false),
+								(parser.xml_begin_element_handler := BEGIN_HANDLER,
+								parser.xml_end_element_handler := END_HANDLER,
+								HANDLER_SET? := false),
 							deep :- 1,
 							if (deep = mindeep) (ok? :=  false,
 											//[DEBUG] break on deep=0,
@@ -277,16 +275,22 @@ sax_parser <: ephemeral_object(
 							let tmp := fread(p, 2)
 							in (if (tmp = "--")
 									(go? := false,
-									//[0] read comment,
-									//c :/+ tmp,
 									when comment_handler := get(xml_comment_handler,parser)
 									in (if hasdata?  apply(comment_handler, build_larg3(parser, last(datastack), freadline(p, "-->")))
 										else apply(comment_handler, build_larg2(parser, freadline(p, "-->"))))
 									else freadline(p, "-->"))
+								else if (tmp = "[C")
+									(go? := false,
+									fread(p, 5),
+									let content := freadline(p, "]]>")
+									in (when cdata_handler := get(xml_cdata_handler,parser)
+										in (if hasdata? cdata := apply(cdata_handler, build_larg3(parser, last(datastack), content))
+											else cdata := apply(cdata_handler, build_larg2(parser, content)))))
 								else c :/+ tmp),
 						when cdata_handler := get(xml_cdata_handler,parser)
-						in (if hasdata? cdata := apply(cdata_handler,build_larg3(parser, last(datastack),cdata ))
-							else cdata := apply(cdata_handler,build_larg2(parser, cdata))),
+						in (if (go? & length(cdata) > 0)
+								cdata := decode_xml_entities((if hasdata? apply(cdata_handler,build_larg3(parser, last(datastack),cdata ))
+									else apply(cdata_handler,build_larg2(parser, cdata))))),
 						if go?
 							let (tag, sep) := xml_read_upto(p, AFTER_TAG)
 							in let tagname := c /+ tag
@@ -308,17 +312,17 @@ sax_parser <: ephemeral_object(
 									if (size(t.mClaire/graph) > 1)
 										put(mClaire/graph, t, make_list(29,unknown)),
 									if HANDLER_SET?
-										( HANDLER_SET? := false /*,
-										parser.xml_begin_element_handler := BEGIN_HANDLER,
-										parser.xml_end_element_handler := END_HANDLER */ ),
+										(parser.xml_begin_element_handler := BEGIN_HANDLER,
+										parser.xml_end_element_handler := END_HANDLER,
+										HANDLER_SET? := false),
 									deep :+ 1,
 									if (sep = "/>")
 										(if hasdata? apply(parser.xml_end_element_handler, build_larg4(parser, last(datastack), tagname, ""))
 										else apply(parser.xml_end_element_handler, build_larg3(parser, tagname, "")),
 										if HANDLER_SET?
-											(HANDLER_SET? := false /*,
-										parser.xml_begin_element_handler := BEGIN_HANDLER,
-										parser.xml_end_element_handler := END_HANDLER */ ),
+											(parser.xml_begin_element_handler := BEGIN_HANDLER,
+											parser.xml_end_element_handler := END_HANDLER,
+											HANDLER_SET? := false),
 										deep :- 1,
 										if (deep = mindeep) (
 											//[DEBUG] exit Sax, reach end of xml,
@@ -327,9 +331,11 @@ sax_parser <: ephemeral_object(
 				catch any
 					(XML_HANDLER := xml_handler,
 					DOCTYPE_HANDLER := doctype_handler,
+					HANDLER_SET? := false,
 					close(exception!())),
 				XML_HANDLER := xml_handler,
 				DOCTYPE_HANDLER := doctype_handler,
+				HANDLER_SET? := false,
 				data)]
 
 DEBUG_WILDCARD:string := "*"

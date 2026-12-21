@@ -58,10 +58,17 @@ XMLAttr <: ephemeral_object(attrname:string,           // attribute name
 
 // @chapter 4
 // prints an attribute (attrName="attrValue")
+[private/xml_escape(s:string) : string ->
+	replace(replace(replace(replace(replace(s,
+		"&", "&amp;"),
+		"<", "&lt;"),
+		">", "&gt;"),
+		"\"", "&quot;"),
+		"'", "&apos;")]
+
 [print(a:XMLAttr) : void
 -> if (known?(text,a) & known?(attrname,a))
-	printf(" ~A=\"~A\"",a.attrname,a.text)]
-;-> princ(" " /+ a.attrname /+ "=\"" /+ a.text /+ "\"")]
+	printf(" ~A=\"~A\"",a.attrname,xml_escape(a.text))]
 
 
 // @chapter 4
@@ -73,7 +80,7 @@ XMLAttr <: ephemeral_object(attrname:string,           // attribute name
 		if ((unknown?(text,n) | n.text = "") & length(n.children) = 0) princ("/>")
 		else (
 			princ(">"),
-			if known?(text,n) princ(n.text),
+			if known?(text,n) princ(xml_escape(n.text)),
 			if (length(n.children) > 0) (for sn in n.children print(sn), princ(indent(n))),
 			if known?(tagname,n) princ("</" /+ n.tagname /+ ">")))]
 
@@ -86,8 +93,10 @@ XMLAttr <: ephemeral_object(attrname:string,           // attribute name
 // @chapter 4
 // save an xml doc in a file
 [save(d:XMLDoc,filename:string) : void
--> let p:port := fopen(filename,"w")
-   in (use_as_output(p), print(d), fclose(p))]
+-> let p:port := fopen(filename,"w"),
+	oldp := use_as_output(p)
+   in (try (print(d), use_as_output(oldp), fclose(p))
+       catch any (use_as_output(oldp), fclose(p), close(exception!())))]
 
 // @chapter 4
 // pretty prints an XML tree in a string
@@ -112,11 +121,8 @@ XMLAttr <: ephemeral_object(attrname:string,           // attribute name
 ;   in (current := d, parseXMLFile(d.filename), current := XMLNode(), d)]
 ;
 
-[domStartHandler(_x:any,tag:string,attrTable:table) : any
--> if (_x % XMLDoc)
-	//[3] >> domStartHandler(~S,~A,...) // _x,tag
-	else //[3] >> domStartHandler(~S[~A],~A,...) // _x,(when x := get(tagname,_x) in x else "?"),tag,
-	let n := XMLNode(tagname = tag),
+[domStartHandler(parser:Sax/sax_parser,_x:any,tag:string,attrTable:table) : any
+->	let n := XMLNode(tagname = tag),
 		_graph := attrTable.mClaire/graph
     in (_x.children :add n,
     	for i in (1 .. (length(_graph) / 2))
@@ -126,11 +132,10 @@ XMLAttr <: ephemeral_object(attrname:string,           // attribute name
     			n.attr :add XMLAttr(attrname = key, text = trim(_value))),
     	n)]
 
-[domEndHandler(_x:any,tag:string,cdata:string) : any
--> if (_x % XMLDoc) //[3] << domEndHandler(~S,~A,~A) // _x,tag,cdata
-	else //[3] << domEndHandler(~S[~A],~A,~A) // _x,_x.tagname,tag,cdata,
-	if (_x % XMLDoc) _x
-	else (_x.text := trim(cdata),_x.father)]
+[domEndHandler(parser:Sax/sax_parser,_x:any,tag:string,cdata:string) : any
+->	if (_x % XMLDoc) _x
+	else (_x.text := trim(cdata),
+		_x.father)]
 
 // @chapter 2
 // construct an XML tree given a raw of string
@@ -145,9 +150,14 @@ XMLAttr <: ephemeral_object(attrname:string,           // attribute name
    in (Sax/sax(p,domStartHandler,domEndHandler,d), d)]
 
 [makeXMLDocFromFile(pathFile:string) : XMLDoc
--> let d := XMLDoc(),
+-> if not(isfile?(pathFile))
+		error("Dom: file not found: ~A", pathFile),
+	let d := XMLDoc(filename = pathFile),
 		p := fopen(pathFile,"r")
-   in (Sax/sax(p,domStartHandler,domEndHandler,d), d)]
+	in (try (Sax/sax(p,domStartHandler,domEndHandler,d),
+			fclose(p),
+			d)
+		catch any (fclose(p), close(exception!())))]
 
 
 // @chapter 2
