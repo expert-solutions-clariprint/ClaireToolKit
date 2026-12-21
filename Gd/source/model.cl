@@ -12,15 +12,27 @@ xlFont <: import()
 [imageCreate(x:integer, y:integer) : xlImage
 -> function!(gdImageCreate)]
 
-// Called to load images from JPEG format files
-[imageCreateFromPng(f:string) : xlImage
-->	externC("FILE * fd = fopen(f,\"r\")"),
-	externC("gdImageCreateFromPng(fd)",xlImage)]
-
 // Called to load images from PNG format files
+[imageCreateFromPng(f:string) : xlImage
+->	externC("FILE * fd = fopen(f,\"rb\")"),
+	if (externC("(fd == NULL ? CTRUE : CFALSE)", boolean))
+		error("Gd: cannot open PNG file ~A", f),
+	let im := externC("gdImageCreateFromPng(fd)", xlImage)
+	in (externC("fclose(fd)"),
+		if (externC("(im == NULL ? CTRUE : CFALSE)", boolean))
+			error("Gd: invalid PNG file ~A", f),
+		im)]
+
+// Called to load images from JPEG format files
 [imageCreateFromJpeg(f:string) : xlImage
-->	externC("FILE * fd = fopen(f,\"r\")"),
-	externC("gdImageCreateFromJpeg(fd)",xlImage)]
+->	externC("FILE * fd = fopen(f,\"rb\")"),
+	if (externC("(fd == NULL ? CTRUE : CFALSE)", boolean))
+		error("Gd: cannot open JPEG file ~A", f),
+	let im := externC("gdImageCreateFromJpeg(fd)", xlImage)
+	in (externC("fclose(fd)"),
+		if (externC("(im == NULL ? CTRUE : CFALSE)", boolean))
+			error("Gd: invalid JPEG file ~A", f),
+		im)]
 
 ;[imageCreateFromWBMP(f:string) : xlImage
 ;->	externC("FILE * fd = fopen(f,\"r\")"),
@@ -65,9 +77,11 @@ xlFont <: import()
 		bred := imageRed(im,backcolor),
 		bblue := imageBlue(im,backcolor),
 		bgreen := imageGreen(im,backcolor),
-		darkcontrast := imageColorResolve(im,(red ) / 3, (blue ) / 3, (bgreen ) / 3),
-//		darkcontrast2 := imageColorResolve(im,(2 * red ) / 3, (2 * blue ) / 3, (2 * bgreen ) / 3),
-		lightcontrast := imageColorResolve(im,(red + bred) / 2, (blue + bblue) / 2, (bgreen + green) / 2)
+		darkcontrast := imageColorResolve(im, red / 3, green / 3, blue / 3),
+		lightcontrast := imageColorResolve(im,
+			(red + bred) / 2,
+			(green + bgreen) / 2,
+			(blue + bblue) / 2)
 	in (imageFilledRectangle(im,x1 + 1, y1 + 1, x2 - 1 , y2 - 1,color),
 		imageLine(im,x1,y1,x2,y1,lightcontrast),
 		imageLine(im,x1,y1,x1,y2,lightcontrast),
@@ -119,7 +133,7 @@ xlFont <: import()
 [imageChar(im:xlImage, f:xlFont, x:integer, y:integer, c:char, color:integer) : void
 -> externC("gdImageChar(im,f,x,y,c->ascii,color)")]
 
-// Draw a char at +90°
+// Draw a char at +90Â°
 [imageCharUp(im:xlImage, f:xlFont, x:integer, y:integer, c:char, color:integer) : void
 -> externC("gdImageCharUp(im,f,x,y,c->ascii,color)")]
 
@@ -135,11 +149,11 @@ xlFont <: import()
 	imageString(im,f, x, y, s, color)]
 
 
-// Draw a string at +90°
+// Draw a string at +90Â°
 [imageStringUP(im:xlImage,f:xlFont, x:integer, y:integer, s:string, color:integer) : void
 -> externC(" gdImageStringUp(im,f,x,y,(unsigned char *) s,color)")]
 
-// draw a center string at +90°
+// draw a center string at +90Â°
 [imageStringUPCenter(im:xlImage,f:xlFont, x:integer, y:integer, s:string, color:integer) : void
 -> 	y :+ (width(s,f) / 2),
 	x :- (height(f) / 2),
@@ -399,22 +413,18 @@ gdImageStringResult <: ephemeral_object(
 [imageStringFT(im:xlImage,color:integer,
 				fontname:string,ptsize:float,angle:float,
 				x:integer,y:integer,str:string) : integer[]
-->	let res := "",
-		brect := make_array(8,integer,0)
-	in ( // externC("int brect[8];"),
-		externC("char* r;"),
-		externC("r = gdImageStringFT(im,(int*)(brect + 1),color,fontname,ptsize,angle,x,y,str);"),
+->	let brect := make_array(8,integer,0)
+	in (externC("char* r;"),
+		externC("r = gdImageStringFT(im,(int*)brect,color,fontname,ptsize,angle,x,y,str);"),
 		if externC("(r ? CTRUE : CFALSE)",boolean)
 			error("~A",copy(externC("r",string))),
-		brect)]		 
+		brect)]
 
 [imageStringFT(fontname:string,ptsize:float,angle:float,
 				x:integer,y:integer,str:string) : integer[]
-->	let res := "",
-		brect := make_array(8,integer,0)
-	in ( // externC("int brect[8];"),
-		externC("char* r;"),
-		externC("r = gdImageStringFT(NULL,(int*)(brect + 1),0,fontname,ptsize,angle,x,y,str);"),
+->	let brect := make_array(8,integer,0)
+	in (externC("char* r;"),
+		externC("r = gdImageStringFT(NULL,(int*)brect,0,fontname,ptsize,angle,x,y,str);"),
 		if externC("(r ? CTRUE : CFALSE)",boolean)
 			error("~A",copy(externC("r",string))),
 		brect)]

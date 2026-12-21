@@ -37,8 +37,8 @@ gGraph <: ephemeral_object(
 
 			private/bottom_rules:integer = 0,
 			
-			rules:list[gRule],
-			tasks:list[gTask])
+			rules:list[gRule] = list(),
+			tasks:list[gTask] = list())
 
 [close(self:gGraph) : gGraph
 -> 	if unknown?(row_title_font,self) self.row_title_font := Gd/xlFontSmall(),
@@ -49,13 +49,14 @@ gTask <: ephemeral_object(
 				title:string,
 				time_start:float = 0.0,		// timestamp
 				time_duration:float = 0.0,	// hour
-				needs:list[gTask],
+				needs:list[gTask] = list(),
 				completion:float = 1.0,
 				color:tuple(integer,integer,integer) = tuple(255,255,255),
 
 				private/drawed?:boolean = false,
 				
 				private/positioned?:boolean = false,
+				private/positioning?:boolean = false,
 				private/draw_start:integer,
 				private/draw_row:integer,
 
@@ -71,11 +72,11 @@ gTask <: ephemeral_object(
 
 gRule <: ephemeral_object(
 			title:string,
-			height:integer,
+			height:integer = 0,
 			font:Gd/xlFont,
-			scale:float,
-			offset:float,
-			step:integer,
+			scale:float = 1.0,
+			offset:float = 0.0,
+			step:integer = 1,
 			color:tuple(integer,integer,integer) = tuple(0,0,0),
 			linestyle:integer = 0,  // 0: noline,  1: solid, 2: Dashed 
 			linewidth:integer = 1)

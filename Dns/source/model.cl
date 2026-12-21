@@ -41,11 +41,11 @@ T_MAILA		:: 254		/* transfer mail agent records */
 T_ANY		:: 255		/* wildcard match */
 
 
-resolve(domain:string, ty:integer) : set[string] ->
+resolve(domain:string, ty:(1 .. 255)) : set[string] ->
 	let res := set<string>()
 	in (externC("
 			static int init = 0;
-			u_char ubuf[512]; /* defined in arpa/nameser.h */
+			u_char ubuf[65535]; /* large enough for TCP fallback */
 		    int responseLen;             /* buffer length */
 			ns_msg handle;  /* handle for response message */
 			int rrnum;  /* resource record number */
@@ -53,43 +53,43 @@ resolve(domain:string, ty:integer) : set[string] ->
 
 			if (init == 0) {
 				if (res_init() == -1)
-					Cerrorno(74, _string_(\"res_init\"), 0);
+					Cerror(74, _string_(\"DNS res_init\"), 0);
 				init = 1;
 			}
 		    
-			responseLen = res_search(domain, C_IN, ty, ubuf, NS_PACKETSZ);
+			memset(ubuf, 0, sizeof(ubuf));
+			responseLen = res_search(domain, C_IN, ty, ubuf, sizeof(ubuf));
 			
-			if (responseLen != -1) {
-
-				ns_initparse(ubuf, responseLen, &handle);
-
+			if (responseLen == -1) {
+				if (h_errno != HOST_NOT_FOUND && h_errno != NO_DATA)
+					Cerror(74, _string_(\"DNS resolution failed\"), 0);
+			} else if (ns_initparse(ubuf, responseLen, &handle) < 0) {
+				Cerror(74, _string_(\"DNS response parse failed\"), 0);
+			} else {
 				for(rrnum = 0; rrnum < ns_msg_count(handle, ns_s_an); rrnum++) {
-
-			        if (ns_parserr(&handle, ns_s_an, rrnum, &rr)) break;
-		
+					if (ns_parserr(&handle, ns_s_an, rrnum, &rr) != 0)
+						break;
 					char buf[2048];
-
 					size_t rdlen = ns_rr_rdlen(rr);
 					const u_char *rdata = ns_rr_rdata(rr);
-					 if(ns_rr_type(rr) == ns_t_a) {
-						if (rdlen == NS_INADDRSZ) {
-							inet_ntop(AF_INET, rdata, buf, 2048);
+					int rtype = ns_rr_type(rr);
+					if(rtype == ns_t_a) {
+						if (rdlen == NS_INADDRSZ && inet_ntop(AF_INET, rdata, buf, sizeof(buf)))
 							res->addFast(_string_(GC_STRING(copy_string(buf))));
-						}
-					} else if(ns_rr_type(rr) == ns_t_aaaa) {
-						if (rdlen == NS_IN6ADDRSZ) {
-							inet_ntop(AF_INET6, rdata, buf, 2048);
+					} else if(rtype == ns_t_aaaa) {
+						if (rdlen == NS_IN6ADDRSZ && inet_ntop(AF_INET6, rdata, buf, sizeof(buf)))
 							res->addFast(_string_(GC_STRING(copy_string(buf))));
-						}
-					} else if(ns_rr_type(rr) == ns_t_loc) {
-						loc_ntoa(rdata, buf);
-						res->addFast(_string_(GC_STRING(copy_string(buf))));
-					} else if(ns_rr_type(rr) == ns_t_mx) {
-						ns_name_uncompress(ns_msg_base(handle), ns_msg_end(handle), rdata + 2, buf, sizeof(buf));
-						res->addFast(_string_(GC_STRING(copy_string(buf))));
-					} else {
-						ns_name_uncompress(ns_msg_base(handle), ns_msg_end(handle), rdata, buf, sizeof(buf));
-						res->addFast(_string_(GC_STRING(copy_string(buf))));
+					} else if(rtype == ns_t_loc) {
+						if (loc_ntoa(rdata, buf))
+							res->addFast(_string_(GC_STRING(copy_string(buf))));
+					} else if(rtype == ns_t_mx) {
+						if (rdlen > 2 && ns_name_uncompress(ns_msg_base(handle), ns_msg_end(handle), rdata + 2, buf, sizeof(buf)) > 0)
+							res->addFast(_string_(GC_STRING(copy_string(buf))));
+					} else if(rtype == ns_t_ns || rtype == ns_t_cname || rtype == ns_t_ptr ||
+							  rtype == ns_t_mb || rtype == ns_t_md || rtype == ns_t_mf ||
+							  rtype == ns_t_mg || rtype == ns_t_mr) {
+						if (ns_name_uncompress(ns_msg_base(handle), ns_msg_end(handle), rdata, buf, sizeof(buf)) > 0)
+							res->addFast(_string_(GC_STRING(copy_string(buf))));
 					}
 				}
 			}"),

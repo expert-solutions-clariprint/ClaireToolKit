@@ -45,9 +45,12 @@ WebLocalStartupItem <: WclSite/WebStartupItem()
 
 WEB_LOCALE_STARTUP_ITEM :: WebLocalStartupItem( WclSite/itemInfo = "WebLocale Startup Item", WclSite/level = 1)
 
+[private/html_escape(s:string) : string ->
+	replace(replace(replace(replace(replace(s, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")]
+
 [WclSite/web_shutdown(self:WebLocalStartupItem)
 ->	//[-100] web_shutdown @ WEB_LOCALE_STARTUP_ITEM,
-	if (WclSite/userCanModify?(WclSite/MENU_ADMINISTRATION_LANGUE) & REGISTER_UNTRANSLATED) (
+	if (WclSite/userCanModify?(WclSite/MENU_ADMINISTRATION_LANGUES) & REGISTER_UNTRANSLATED) (
 		let terms := list{i.LibLocale/reference | i in get_translated_terms()}
 		in register("WEB_LOCALE_APP_ITEMS", terms))]
 
@@ -62,8 +65,7 @@ REGISTER_UNTRANSLATED:boolean := true
 	if $["WEB_LOCALE_APP_ITEMS"] 
 		let li := $["WEB_LOCALE_APP_ITEMS"] as list[string],
 			ctx := LibLocale/locale_context!(),
-			lang_iso := upper((if $["TRANSLATE_ISO"] $["TRANSLATE_ISO"] else LibLocale/get_current_locale().LibLocale/iso)),
-			val := ""
+			lang_iso := upper((if $["TRANSLATE_ISO"] $["TRANSLATE_ISO"] else LibLocale/get_current_locale().LibLocale/iso))
 		in (LibLocale/load_xml(ctx),
 			ctx.current_locale := get_language(lang_iso,ctx),
 			ctx.current_applicable := get_applicable(),
@@ -82,12 +84,12 @@ REGISTER_UNTRANSLATED:boolean := true
 <form method=post action="web_locale_tool.wcl">
 <input type=hidden name="TRANSLATE_ISO" value="<?= lang_iso ?>">
 <table><? ,
-	let ii := 0 in for i in sort(sortref @ string, li) ( ii :+ 1, ?>
+	for i in sort(sortref @ string, li) ( ?>
 		<tr>
-			<td><?= i ?>
+			<td><?= html_escape(i) ?>
 				<input type=hidden name="refs[]" value="<?= url_encode( i ) ?>">
-			<td><? , if (length(i) > 60 | find(i,"\"") > 0 | find(i,"\n") > 0) ( ?><textarea cols=60 rows=3 name="localized[<?= url_encode(i) ?>]"><?= ((LibLocale/translate(ctx,i))) ?></textarea><? )
-					else ( ?><input type=text size=60 name="localized[<?= url_encode(i) ?>]" value="<?= ((LibLocale/translate(ctx,i))) ?>"><? ) , ?>
+			<td><? , if (length(i) > 60 | find(i,"\"") > 0 | find(i,"\n") > 0) ( ?><textarea cols=60 rows=3 name="localized[<?= url_encode(i) ?>]"><?= html_escape(LibLocale/translate(ctx,i)) ?></textarea><? )
+					else ( ?><input type=text size=60 name="localized[<?= url_encode(i) ?>]" value="<?= html_escape(LibLocale/translate(ctx,i)) ?>"><? ) , ?>
 		</tr><? ) , ?>
 		<tr>
 			<td><input type=reset value="reset">

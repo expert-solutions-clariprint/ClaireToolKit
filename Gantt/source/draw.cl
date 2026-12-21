@@ -1,46 +1,54 @@
 
 [private/setPositions(t:gTask,row:integer) : integer
-->	//[0] setPositions ~S // t.title,		
-	let res := row
-	in (if not(t.needs) (
-			t.draw_start := integer!(t.time_start),
-			t.draw_row := row,
-			res := row + 1,
-			t.positioned? := true)
-		else if forall( x in t.needs | x.positioned?)
-			let min_start := 0.0 
-			in (for x in t.needs min_start := max(x.time_start + x.time_duration,min_start),
-				t.time_start := min_start,
-				t.draw_row := row,
-				t.positioned? := true),
-		if (t.positioned?)
-			for x in t.sub_tasks
-				let r := row
-				in (row := setPositions(x,row) + 1,
-					res := row),
-		res)]
+->	if (t.positioned?)
+		row
+	else if (t.positioning?)
+		error("Gantt: circular dependency involving task ~S", t.title)
+	else
+		(t.positioning? := true,
+		if t.needs
+			(for x in t.needs
+				(if not(x.positioned?)
+					error("Gantt: unpositioned dependency for task ~S", t.title))),
+		let min_start := 0.0
+		in (for x in t.needs
+				(if (x.time_start + x.time_duration > min_start)
+					min_start := x.time_start + x.time_duration),
+			if (t.time_start < min_start)
+				t.time_start := min_start),
+		t.draw_row := row,
+		t.positioned? := true,
+		t.positioning? := false,
+		let next := row + 1
+		in (for x in t.sub_tasks
+				(if not(x.positioned?)
+					next := setPositions(x, next)),
+			next))]
 
 
 [private/setPositions(g:gGraph) : integer
-->	//[0] setPositions(gGraph) ,
-	let row := 0
-	in (for t in list{i in g.tasks | not(i.needs)}
-			row := setPositions(t,row), // + 1,
-		row
-		)]
+->	let row := 0
+	in (for t in g.tasks
+			(if not(t.needs)
+				row := setPositions(t, row)),
+		for t in g.tasks
+			(if not(t.positioned?)
+				row := setPositions(t, row)),
+		if (row = 0) error("Gantt: no task to position"),
+		row)]
 
 
 [draw(g:gGraph) : Gd/xlImage
-->	//[0] draw() ,
+->	close(g),
+	for r in g.rules close(r),
 	g.img := Gd/imageCreate(g.width,g.height),
 	Gd/imageColorAllocate(g.img, g.back_color[1],g.back_color[2],g.back_color[3]),
-//	g.time_line := checkCriticalPath(g),
-	let nrows :=  setPositions(g)
-	in (
-		setColTitle(g),
+	let nrows := setPositions(g)
+	in (setColTitle(g),
 		setScale(g),
+		g.bottom_rules := 0,
 		drawRules(g),
-		g.row_height := (g.height - g.bottom_rules) / nrows,
+		g.row_height := max(1, (g.height - g.bottom_rules) / nrows),
 		for t in g.tasks (if t.positioned? draw(t)),
 		g.img)]
 	
@@ -50,7 +58,8 @@
 	for i in g.rules draw(g,i)]
 
 [draw(g:gGraph,r:gRule) : void
-->	//[0] draw(gRraph, gRule),
+->	if (r.scale <= 0.0) r.scale := 1.0,
+	if (r.step <= 0) r.step := 1,
 	let h := Gd/height(r.font),
 		im :=  g.img,
 		coul := Gd/imageColorResolve(im,r.color[1],r.color[2],r.color[3])
@@ -82,20 +91,23 @@
 		none)]
 
 [setScale(g:gGraph) : void
-->	//[0] setScale(),
-	let min_start := 1e99,
+->	let min_start := 1e99,
 		max_end := -1e99
-	in (for t in g.tasks (
-		let _end := t.time_start + t.time_duration
-		in (//[0] title=~S  start=~S duration=~S end=~S // t.title, t.time_start, t.time_duration, _end,
-			if (t.time_start < min_start) min_start := t.time_start,
-			if (_end > max_end) max_end := _end)),
-		//[0] Scale min_start=~S  max_end=~S  scale=~S //   min_start, max_end, g.time_scale,
-		g.time_scale := float!(g.width - g.row_title_width) /  (max_end - min_start),
-		g.time_end := max_end,
-		g.time_start := min_start,
-		if (g.time_end <= g.time_start) (g.time_end :=  g.time_start + 1.0 ,g.time_scale := 1.0) 
-		)]
+	in (if not(g.tasks)
+			(g.time_start := 0.0,
+			g.time_end := 1.0,
+			g.time_scale := float!(max(1, g.width - g.row_title_width)))
+		else
+			(for t in g.tasks
+				(let _end := t.time_start + t.time_duration
+				in (if (t.time_start < min_start) min_start := t.time_start,
+					if (_end > max_end) max_end := _end)),
+			g.time_start := min_start,
+			g.time_end := max_end,
+			if (g.time_end <= g.time_start)
+				g.time_end := g.time_start + 1.0,
+			g.time_scale := float!(max(1, g.width - g.row_title_width)) /
+								(g.time_end - g.time_start)))]
 
 //		:float = 0.0,		// timestamp
 //				time_duration:float = 0.0,	// hour
@@ -125,24 +137,20 @@
 -> ((row * g.row_height) + g.bottom_rules)]
 
 [draw(t:gTask,pos:integer) : integer
-->	let left := 0,
+->	let start_x := getXFromTime(t.graph, t.time_start),
+		end_x := getEnd(t),
 		c := Gd/imageColorResolve(t.graph.img,255,100,100)
-	in (//[0] draw task,
-		if (known?(needs,t) & t.needs)
-			for n in t.needs  (if (getEnd(n) > left) left := getEnd(n)),
-		Gd/imageFilledRectangle(t.graph.img,
-								getXFromDuration(t.graph,float!(left)),
+	in (Gd/imageFilledRectangle(t.graph.img,
+								start_x,
 								getYRow(t.graph,pos),
-								left + getEnd(t),
+								end_x,
 								getYRow(t.graph,pos) + t.graph.row_height,
 								c),
-//		Gd/imageString(t.graph.img,
-		t.drawed? := true,			
+		t.drawed? := true,
 		for subt in list{i in t.sub_tasks | not(drawed?(i))}
 			pos := draw(subt,pos) + 1,
 		pos)]
-		
-TEST:any := 0
+
 [draw(t:gTask) : integer
 ->	let c := Gd/imageColorResolve(t.graph.img,255,100,100),
 		backcolor := Gd/imageColorResolve(t.graph.img,255,255,255),
