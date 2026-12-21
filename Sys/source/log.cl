@@ -78,7 +78,7 @@ syslogport <: device(
 		"-dynload <options>",
 		"options : usual syslog options, if unreconize, use as log name. ex : -syslog daemon alert pid nowait mydaemon")]
 
-[syslogport!(opts:string) : port -> line_buffer!(check_options(opts,syslogport()))]
+[syslogport!(opts:string) : port -> line_buffer!(check_options(syslogport(), opts))]
 
 [check_options(self:syslogport,opts:string) : syslogport -> check_options(self,explode(opts," "))]
 [check_options(self:syslogport,opts:list[string]) : syslogport -> for opt in opts check_option(opt,self),self]

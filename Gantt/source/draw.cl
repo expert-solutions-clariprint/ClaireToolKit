@@ -54,7 +54,7 @@
 	
 
 [drawRules(g:gGraph) : void
-->	//[0] drawRules(),
+->
 	for i in g.rules draw(g,i)]
 
 [draw(g:gGraph,r:gRule) : void
@@ -66,20 +66,17 @@
 	in (
 		if (r.height < h) r.height := h else h := r.height,
 		if ((g.row_title_width > 0) & known?(title,r)) (
-			//[0] ici,
 			Gd/imageString(im, r.font, 0, g.bottom_rules, r.title,coul)),
-		//[0] g.row_title_width=~S // g.row_title_width, 
 		g.bottom_rules :+  h,
 		g.bottom_rules :+  1,
 		Gd/imageLine(im,0, g.bottom_rules,g.width,g.bottom_rules,coul),
 		let boffset := integer!(r.offset / r.scale),
 			borne_inf := integer!(g.time_start / r.scale) - boffset,
 			borne_sup := integer!(g.time_end / r.scale) - boffset
-		in (//[0] g.time_start=~S  g.time_end=~S r.scale=~S// g.time_start ,g.time_end,r.scale,
-			//[0] borne_inf=~S borne_sup=~S // borne_inf,borne_sup, 
+		in (
 			for i in (borne_inf .. borne_sup)
 				let pos := getXFromTime(g,float!(i) * r.scale + r.offset)
-				in (//[0]    i=~S   pos==~S // i,pos,
+				in (
 					Gd/imageLine(im, pos,g.bottom_rules - 2,pos,g.bottom_rules,coul),
 					if (mod(i,r.step) = 0 ) (
 						Gd/imageString(im,r.font, pos, g.bottom_rules - h, string!(i),coul),
@@ -114,13 +111,10 @@
 
 
 [private/setColTitle(g:gGraph) : void
-->	//[0] setColTitle(),
+->
 	if (g.row_title_mode = 0) (
-		//[0] setColTitle ici (),
 		if (g.row_title_width = 0) (
-			//[0] setColTitle la(),
 			for t in g.tasks (
-				//[0] setColTitle ~S : ~S // t.title,Gd/width(t.title,g.row_title_font),
 				if (known?(title,t) & (Gd/width(t.title,g.row_title_font) > g.row_title_width))
 					g.row_title_width := Gd/width(t.title,g.row_title_font))))
 	else g.row_title_width := 0]
@@ -159,9 +153,8 @@
 											t.graph.row_separator_color[1],
 											t.graph.row_separator_color[2],
 											t.graph.row_separator_color[3])
-	in (//[0] draw task,
+	in (
 		t.draw_start := getXFromTime(t.graph,t.time_start),
-		//[0] start:~S, drawtart=~S, sclale=~S, colwidth=~S //  t.time_start, t.draw_start, t.graph.time_scale, t.graph.row_title_width,
 		Gd/imageFilledSmoothRectangle(t.graph.img,
 								getXFromTime(t.graph, t.time_start),
 								getYRow(t.graph,t.draw_row),
@@ -198,7 +191,6 @@
 								x.draw_start + integer!(x.time_duration),
 								getYRow(x.graph,x.draw_row) + t.graph.row_height / 2, 
 								black),
-		//[0] draw out,
 		0)]
 
 [private/checkCriticalPath(g:gGraph) : float
@@ -208,7 +200,7 @@
 		val)]
 
 [private/getCriticalPath(t:gTask) : float
--> 	//[0]  getCriticalPath(~S) // t.title,
+->
 	let maxi := 0.0
 	in (for i in t.sub_tasks
 			let p := getCriticalPath(i)

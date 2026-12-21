@@ -44,18 +44,17 @@ T_ANY		:: 255		/* wildcard match */
 resolve(domain:string, ty:(1 .. 255)) : set[string] ->
 	let res := set<string>()
 	in (externC("
-			static int init = 0;
+			static pthread_once_t init_once = PTHREAD_ONCE_INIT;
+			static int init_failed = 0;
 			u_char ubuf[65535]; /* large enough for TCP fallback */
 		    int responseLen;             /* buffer length */
 			ns_msg handle;  /* handle for response message */
 			int rrnum;  /* resource record number */
 		    ns_rr rr;   /* expanded resource record */
 
-			if (init == 0) {
-				if (res_init() == -1)
-					Cerror(74, _string_(\"DNS res_init\"), 0);
-				init = 1;
-			}
+			pthread_once(&init_once, [](){ if (res_init() == -1) init_failed = 1; });
+			if (init_failed)
+				Cerror(74, _string_(\"DNS res_init\"), 0);
 		    
 			memset(ubuf, 0, sizeof(ubuf));
 			responseLen = res_search(domain, C_IN, ty, ubuf, sizeof(ubuf));
