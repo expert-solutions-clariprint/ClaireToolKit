@@ -107,8 +107,7 @@ Query <: ephemeral_object(
 				private/rs:list[(string U port U {unknown})], // the query's result set
 				private/previousQuery:Query) // the previous query if exists
 
-// the database class
-// this is a final class
+// the database class (drivers inherit from this class)
 Database <: ephemeral_object(
 				driverType:integer = 0,
 				private/shouldPrepare?:boolean = false, // ODBC will have this field to true
@@ -121,7 +120,6 @@ Database <: ephemeral_object(
 				autoStartTransaction?:boolean = false)
 
 (inverse(queries) := database)
-(final(Database))
 
 // the column class
 Column <: ephemeral_object(name:string,

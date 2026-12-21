@@ -8,109 +8,56 @@
  		trgt := new(driver)
  	in (for c in cs
  			(if first? first? := false else princ(",\n\t"),
- 			printf("~A ~A~I~I", c.name, sqlType(c, trgt.driverType), 
- 					(if not(c.nullable?) princ(" NOT NULL")),
- 				none)))] ;	(if c.primary? printf(" CONSTRAINT prim_~A_~A PRIMARY KEY", c.tableName, c.name)))))]
+ 			printf("~A ~A", c.name, sqlType(c, trgt.driverType)),
+ 			if not(c.nullable?) princ(" NOT NULL"),
+ 			if c.primary? printf(" CONSTRAINT prim_~A_~A PRIMARY KEY", c.tableName, c.name)))]
 
 [private/printFields(cs:list[Column]) : void
  -> let first? := true
  	in (for c in cs
  			(if first? first? := false else princ(", "),
  			princ(c.name)))]
-/*
-[private/printValues(self:Database,cs:list[Column]) : void
+
+[private/printSqlEscapedChars(trgt:Database, s:string) : void ->
+	let rep1 := SQL_TYPES[SQL_QUOTEREPLACEMENT, trgt.driverType] as string,
+		rep2 := SQL_TYPES[SQL_ANTISLASHREPLACEMENT, trgt.driverType] as string
+	in (for i in (1 .. length(s))
+			let ch := s[i] in
+			(if (ch = '\'') princ(rep1)
+			 else if (ch = '\\') princ(rep2)
+			 else princ(ch)))]
+
+[private/printSqlEscapedValue(trgt:Database, xx:any) : void ->
+	if (xx % port)
+		(while not(eof?(xx))
+			printSqlEscapedChars(trgt, fread(xx, 1024)))
+	else
+		printSqlEscapedChars(trgt, xx as string)]
+
+[private/printValues(self:Database, trgt:Database, cs:list[Column]) : void
  -> let first? := true
- 	in (for c in cs
- 			(if first? first? := false else princ(", "),
- 			when x := field(self, c.name)
- 			in (if quote?(c) printf("'~A'", replace(x,"'","\'"))
- 				else printf("~A", x))
-	 		else princ("NULL")))]*/
-
-[printEscaped(trgt:Database, xx:any) : void ->
-	let p := printInQuery(trgt)
-	in (trgt.currentQuery.pending? := false,
-		trgt.currentQuery.cursorOpened? := false,
-		trgt.currentQuery.executed? := true,
-		trgt.currentQuery.prepared? := false,
-		dbBeginEscape(trgt, trgt.currentQuery),
-		case xx
-			(port
-				freadwrite(xx,cout()),
-			any princ(xx)),
-		dbEndEscape(trgt, trgt.currentQuery),
-		use_as_output(p),
-		dbPrintQuery(trgt.currentQuery.dbPort),
-		//princ(getSql(trgt.currentQuery)),
-		popQuery(trgt),
-		use_as_output(p))]
-
-[private/printValues(self:Database,driver:class, cs:list[Column]) : void
- -> let first? := true,
- 		trgt := initFirstQuery(new(driver))
  	in (for c in cs
  			(if first? first? := false else princ(", "),
  			when xx := field(self, c.name)
  			in (if quote?(c)
-		 			(if (trgt.driverType = MYSQL)
-						printf("'~I'", printEscaped(trgt, xx))
-					else let rep1 := SQL_TYPES[SQL_QUOTEREPLACEMENT, trgt.driverType] as string,
-							rep2 := SQL_TYPES[SQL_ANTISLASHREPLACEMENT, trgt.driverType] as string,
-							xxx := xx as string
-						in (princ("'"),
-							externC("char *tmp = xxx; while(*xxx) {"),	
-							externC("if(*xxx == '\\'') {princ_string(rep1)"),
-							externC("} else if(*xxx == '\\\\') {princ_string(rep2)"),
-							externC("} else ClEnv->cout->put(*xxx)"),
-							externC("xxx++; }"),
-							princ("'")))
-				else if (c.sqlDataType % SQL_DATE_TYPE)
-					let d := make_date(xx)
-					in (princ(strftime(SQL_TYPES[c.sqlDataType + 1, trgt.driverType], d)))
-				else if (xx % port) // blob
-					(if (trgt.driverType = MYSQL | trgt.driverType = PGSQL)
-						printf("'~I'", printEscaped(trgt, xx))
-					else princ("?"))
-				else printf("~A", xx))
-	 		else princ("NULL")),
-	 	while trgt.queries
-	 		free(last(trgt.queries)))]
-
- [private/printValues(self:Database, trgt:Database, cs:list[Column]) : void
- -> let first? := true
- 	in (for c in cs
- 			(if first? first? := false else princ(", "),
- 			when xx := field(self, c.name)
- 			in (//[2] field(~S,~S) -> ~S // self, c.name, xx,
- 				if quote?(c)
-		 			(if (trgt.driverType = MYSQL)
-						printf("'~I'",
-							(dbBeginEscape(trgt, trgt.currentQuery),
-							princ(xx),
-							dbEndEscape(trgt, trgt.currentQuery)))
-					else let rep1 := SQL_TYPES[SQL_QUOTEREPLACEMENT, trgt.driverType] as string,
-							rep2 := SQL_TYPES[SQL_ANTISLASHREPLACEMENT, trgt.driverType] as string,
-							xxx := xx as string
-						in (princ("'"),
-							externC("char *tmp = xxx; while(*xxx) {"),	
-							externC("if(*xxx == '\\'') {princ_string(rep1)"),
-							externC("} else if(*xxx == '\\\\') {princ_string(rep2)"),
-							externC("} else ClEnv->cout->put(*xxx)"),
-							externC("xxx++; }"),
-							princ("'")))
+		 			(princ("'"),
+		 			 printSqlEscapedValue(trgt, xx),
+		 			 princ("'"))
 				else if (c.sqlDataType % SQL_DATE_TYPE)
 					let d := make_date(xx)
 					in princ(strftime(SQL_TYPES[c.sqlDataType + 1, trgt.driverType], d))
 				else if (xx % port) // blob
 					(if (trgt.driverType = MYSQL | trgt.driverType = PGSQL)
-						printf("'~I'",
-								(dbBeginEscape(trgt, trgt.currentQuery),
-								while not(eof?(xx))
-									fwrite(fread(xx,1024), cout()),
-								dbEndEscape(trgt, trgt.currentQuery)))
+						(princ("'"),
+						 printSqlEscapedValue(trgt, xx),
+						 princ("'"))
 					else princ("?"))
 				else printf("~A", xx))
 	 		else princ("NULL")))]
+
+[private/printValues(self:Database, driver:class, cs:list[Column]) : void
+ -> let trgt := (new(driver) as Database)
+ 	in printValues(self, trgt, cs)]
 
 
 // @chapter 5

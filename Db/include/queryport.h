@@ -14,7 +14,7 @@ extern char *getSqlData(Db_Query *self);
 extern double CLMAXFLOAT;
 extern double CLMINFLOAT;
 
-class QueryPort : public ClairePort 
+class QueryPort : public PortObject 
 {
 
 public:
@@ -35,7 +35,7 @@ public:
 		if(mSqlQuery) free(mSqlQuery);
 		};
 	virtual void put(char s) {
-		QueryPort::puts(&s, 1);
+		QueryPort::puts((void*)&s, 1);
 	}
     virtual void puts(char* s);
     virtual int puts(void* data, int ssize);
@@ -44,7 +44,7 @@ public:
 		delete this; }
     
     virtual void debugSee()
-     { printf("QueryPort(%x)", mSqlQuery);
+     { printf("QueryPort(%p)", (void*)mSqlQuery);
      };
 
     void resetQueryBuffer();

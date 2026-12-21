@@ -8,7 +8,7 @@ Db :: module(
 	version = "v1.0.0",
 	uses = list(Core),
 	made_of = list("model", "error", "sqldef", "callback", "query",
-	                 "database", "dump"),
+	                 "database", "dump", "queryport.cpp"),
 	source = "source")
 
 

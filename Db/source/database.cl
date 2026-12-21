@@ -341,7 +341,7 @@ popQuery :: property()
 	if self.onTransaction?
 		(self.onTransaction? := false,
 		dbRollbackTransaction(self))
-	else //[1] warning : call dbCommitTransaction(~S) without starting transaction // self
+	else //[1] warning : call dbRollbackTransaction(~S) without starting transaction // self
 ]
 		
 
@@ -385,7 +385,7 @@ popQuery :: property()
 // connect!(self) connect to a database with a config string
 // [kind]:[host]:[database]:[login]:[pass]
 [connect!(config:string) : Database
-->	let x := (let y := explode(config,":") in (while (length(y) < 5) y :add "", y))
+->	let x := config!(config)
 	in (connect!(x[1],x[2],x[3],x[4],x[5]))]
 
 (open(connect!) := 3)
@@ -398,8 +398,10 @@ popQuery :: property()
 (open(createDatabase) := 3)
 
 [config!(self:string) : list[string]
-->	let c := list<string>("","","","","",""),
+->	let c := list<string>("","","","",""),
 		r := explode(self,":")
-	in (for i in (1 .. length(r)) c[i] := r[i],
+	in (for i in (1 .. min(length(r), 5)) c[i] := r[i],
+		if (length(r) > 5)
+			for i in (6 .. length(r)) c[5] :/+ ":" /+ r[i],
 		c)]
 		

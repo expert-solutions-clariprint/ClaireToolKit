@@ -39,6 +39,22 @@ row :: property()
 	dbPrintQuery(self.dbPort),
 	end_of_string()]
 	
+[private/finishExecute(self:Query, t:any) : integer
+ -> try
+		(dbExecute(self.database, self),
+		mtformat(Db, "== Query successfully executed in ~A :\nSQL[~S]\n", DB_QUERY,
+						list((print_in_string(), uptime(t), end_of_string()),
+							echoQuery(self))))
+	catch any
+		(mtformat(Db, "== Exception raised during query execution : \nSQL[~S]\n", DB_QUERY,
+						list(echoQuery(self))),
+		close(exception!())),
+	self.executed? := true,
+	if (self.rowCount != -1)
+		(self.pending? := false,
+		closeCursor(self)),
+	self.rowCount]
+
 // @chapter 2
 // execute the given query usualy after
 // if an old port exists, we restore the output to that port
@@ -46,30 +62,14 @@ row :: property()
 // 		-1 means that a result set is available (SELECT...)
 // 		a positive integer that represents the affected rows (INSERT, UPDATE...)
 [private/execute(self:Query) : integer
- -> //[2] execute(Query = ~S) // self,
- 	for t in self.portParams fclose(t[2]),
- 	//if known?(currentParam, self) fclose(self.currentParam),
+ -> for t in self.portParams fclose(t[2]),
  	if known?(oldPort, self)
 		use_as_output(self.oldPort),
  	if not(self.cursorOpened?)
- 		dbError!(self.database, "The query can't be excuted since its cursor is closed"),
+ 		dbError!(self.database, "The query can't be executed since its cursor is closed"),
  	self.pending? := true,
- 	let t := timer!()
-	in (try
-			(dbExecute(self.database, self),
-			mtformat(Db, "== Query successfully executed in ~A :\nSQL[~S]\n", DB_QUERY,
-							list((print_in_string(),uptime(t),end_of_string()),
-								echoQuery(self))))
-		catch any
-			(mtformat(Db, "== Exception raised during query execution : \nSQL[~S]\n", DB_QUERY,
-							list(echoQuery(self))),
-			close(exception!()))),
-	self.executed? := true,
- 	if (self.rowCount != -1)
- 		(self.pending? := false,
- 		closeCursor(self)),
- 	self.rowCount]
- 	
+ 	finishExecute(self, timer!())]
+
 // @chapter 2
 // execute the given query with the given SQL statement
 // returned value:
@@ -77,25 +77,15 @@ row :: property()
 // 		a positive integer that represents the affected rows (INSERT, UPDATE...)
 [execute(self:Query, sql:string) : integer
  -> let oldp:port := use_as_output(self.dbPort)
-	in (openCursor(self),
-		princ(sql),
-		use_as_output(oldp),
-		self.pending? := true,
-	 	let t := timer!()
-		in (try
-				(dbExecute(self.database, self),
-				mtformat(Db, "== Query successfully executed in ~A :\nSQL[~S]\n", DB_QUERY,
-								list((print_in_string(),uptime(t),end_of_string()),
-									echoQuery(self))))
-			catch any
-				(mtformat(Db, "== Exception raised during query execution : \nSQL[~S]\n", DB_QUERY,
-								list(echoQuery(self))),
-				close(exception!()))),
-		self.executed? := true,
-		if (self.rowCount != -1) 
-			(self.pending? := false,
-			closeCursor(self)),
-		self.rowCount)]
+	in (try
+			(openCursor(self),
+			princ(sql),
+			use_as_output(oldp),
+			self.pending? := true,
+			finishExecute(self, timer!()))
+		catch any
+			(use_as_output(oldp),
+			close(exception!())))]
 
 [prepare(self:Query, sql:string) : void ->
 	let oldp:port := use_as_output(self.dbPort)
@@ -111,7 +101,7 @@ row :: property()
  	if known?(oldPort, self)
 		use_as_output(self.oldPort),
  	if not(self.cursorOpened?)
- 		dbError!(self.database, "The query can't be excuted since its cursor is closed"),
+ 		dbError!(self.database, "The query can't be executed since its cursor is closed"),
  	self.pending? := true,
  	self.prepared? := true,
 	dbPrepare(self.database, self)]
