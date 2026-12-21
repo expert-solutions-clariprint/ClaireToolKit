@@ -1,13 +1,22 @@
 // init file for module Mysql
-// created Thu May 22 10:01:04 2003 by claire v3.3.19
+//
+// Include/library flags are discovered with mysql_config (override the
+// command with MYSQL_CONFIG). If mysql_config is unavailable, set
+// MYSQL_INCLUDE_DIR and/or MYSQL_LIB_DIR.
 
 MYSQL_HEADER:string := "<mysql/mysql.h>"
 
 (if (compiler.env = "ntv")
-	(compiler.libraries :add "c:\\mysql\\lib\\opt\\libmySQL.lib  c:\\mysql\\lib\\opt\\zlib.lib")
+	(let lib_dir := (if (isenv?("MYSQL_LIB_DIR") & length(getenv("MYSQL_LIB_DIR")) > 0)
+							getenv("MYSQL_LIB_DIR")
+						else ".")
+	in (compiler.libraries :add (lib_dir /+ "\\libmySQL.lib " /+ lib_dir /+ "\\zlib.lib")))
 else
-	(let flagfile := "/tmp/claire_mysql_flags_" /+ string!(getpid())
-	in (shell("mysql_config --include --libs > " /+ flagfile /+ " 2>/dev/null"),
+	(let mysql_config := (if (isenv?("MYSQL_CONFIG") & length(getenv("MYSQL_CONFIG")) > 0)
+								getenv("MYSQL_CONFIG")
+							else "mysql_config"),
+		flagfile := "/tmp/claire_mysql_flags_" /+ string!(getpid())
+	in (shell(mysql_config /+ " --include --libs > " /+ flagfile /+ " 2>/dev/null"),
 		if (isfile?(flagfile))
 			(let f := fopen(flagfile, "r")
 			in (while (not(eof?(f)))
@@ -43,10 +52,15 @@ else
 				fclose(f)),
 			shell("rm -f " /+ flagfile))
 		else
-			(compiler.options[1] :/+ " -I/usr/include/mysql",
-			compiler.options[2] :/+ " -I/usr/include/mysql",
-			compiler.options[3] :/+ " -I/usr/include/mysql",
-			compiler.libraries :add "-lmysqlclient -lz -lpthread -ldl"))))
+			(let inc_dir := getenv("MYSQL_INCLUDE_DIR"),
+				lib_dir := getenv("MYSQL_LIB_DIR")
+			in (if (isenv?("MYSQL_INCLUDE_DIR") & length(inc_dir) > 0)
+					(compiler.options[1] :/+ " -I" /+ inc_dir,
+					 compiler.options[2] :/+ " -I" /+ inc_dir,
+					 compiler.options[3] :/+ " -I" /+ inc_dir),
+				if (isenv?("MYSQL_LIB_DIR") & length(lib_dir) > 0)
+					(compiler.libraries :add ("-L" /+ lib_dir)),
+				compiler.libraries :add "-lmysqlclient -lz -lpthread -ldl")))))
 
 (use_module("Db/v1.0.0"))
 

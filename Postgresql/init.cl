@@ -1,5 +1,7 @@
 // init file for module Postgresql
-// created Thu Mar 31 15:19:29 2005 by claire v3.3.35
+//
+// libpq paths are discovered with pg_config (override the command with
+// PG_CONFIG). PG_INCLUDE_DIR / PG_LIB_DIR take precedence when set.
 
 (use_module("Db"))
 
@@ -18,28 +20,32 @@ Postgresql :: module(
 (if (compiler.env = "ntv")
 	compiler.libraries :add "libpq.lib"
 else
-	(let flagfile := "/tmp/claire_pg_flags_" /+ string!(getpid())
-	in (shell("pg_config --includedir --libdir > " /+ flagfile /+ " 2>/dev/null"),
-		if (isfile?(flagfile))
-			(let f := fopen(flagfile, "r"),
-				inc := trim(freadline(f)),
-				libdir := trim(freadline(f))
-			in (fclose(f),
-				if (length(inc) > 0 & length(libdir) > 0)
-					(compiler.options[1] :/+ " -I" /+ inc,
-					compiler.options[2] :/+ " -I" /+ inc,
-					compiler.options[3] :/+ " -I" /+ inc,
-					compiler.libraries :add ("-L" /+ libdir),
-					compiler.libraries :add ("-Wl,-rpath," /+ libdir),
-					compiler.libraries :add "-lpq")
-				else
-					(compiler.options[1] :/+ " -I/usr/include/postgresql",
-					compiler.options[2] :/+ " -I/usr/include/postgresql",
-					compiler.options[3] :/+ " -I/usr/include/postgresql",
-					compiler.libraries :add "-lpq")))
-		else
-			(compiler.options[1] :/+ " -I/usr/include/postgresql",
-			compiler.options[2] :/+ " -I/usr/include/postgresql",
-			compiler.options[3] :/+ " -I/usr/include/postgresql",
-			compiler.libraries :add "-lpq"),
-		if (isfile?(flagfile)) shell("rm -f " /+ flagfile))))
+	(let pg_config := (if (isenv?("PG_CONFIG") & length(getenv("PG_CONFIG")) > 0)
+							getenv("PG_CONFIG")
+						else "pg_config"),
+		flagfile := "/tmp/claire_pg_flags_" /+ string!(getpid()),
+		inc_env := getenv("PG_INCLUDE_DIR"),
+		lib_env := getenv("PG_LIB_DIR")
+	in (shell(pg_config /+ " --includedir --libdir > " /+ flagfile /+ " 2>/dev/null"),
+		let inc := (if (isfile?(flagfile))
+						(let f := fopen(flagfile, "r"),
+							s := (if eof?(f) "" else trim(freadline(f)))
+						in (fclose(f), s))
+					else ""),
+			libdir := (if (isfile?(flagfile))
+						(let f := fopen(flagfile, "r"),
+							skip := (if eof?(f) "" else freadline(f)),
+							s := (if eof?(f) "" else trim(freadline(f)))
+						in (fclose(f), s))
+					else ""),
+			inc_dir := (if (isenv?("PG_INCLUDE_DIR") & length(inc_env) > 0) inc_env else inc),
+			pg_lib := (if (isenv?("PG_LIB_DIR") & length(lib_env) > 0) lib_env else libdir)
+		in (if (length(inc_dir) > 0)
+				(compiler.options[1] :/+ " -I" /+ inc_dir,
+				 compiler.options[2] :/+ " -I" /+ inc_dir,
+				 compiler.options[3] :/+ " -I" /+ inc_dir),
+			if (length(pg_lib) > 0)
+				(compiler.libraries :add ("-L" /+ pg_lib),
+				 compiler.libraries :add ("-Wl,-rpath," /+ pg_lib)),
+			compiler.libraries :add "-lpq",
+			if (isfile?(flagfile)) shell("rm -f " /+ flagfile)))))

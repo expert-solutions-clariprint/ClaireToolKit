@@ -43,7 +43,7 @@ WclSite :: module(
 					"dbupdate.cl",
 					"install_update.cl"),
 	source = "source",
-	version = "v2.0.0") // put your version here
+	version = "v2.0.0")
 
 // (add_wcl(WclSite,"source","*.wcl","administration"))
 

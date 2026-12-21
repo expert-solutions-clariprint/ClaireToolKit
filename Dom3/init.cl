@@ -10,7 +10,7 @@ Dom3 :: module(
 	uses = list(Sax,Iconv),
 	made_of = list("xmlcore.cl", "read.cl", "print.cl","datatypes.cl","xpath.cl"),
 	source = "source",
-	version = "v0.0.1") // put your version here
+	version = "v1.0.0")
 
 
 (load(Dom3))

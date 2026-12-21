@@ -21,7 +21,7 @@ Zlib :: module(
 	uses = list(Core),
 	made_of = list("model.cl", "<zlib.h>"),
 	source = "source",
-	version = "v1.0.0") // put your version here
+	version = "v1.0.0")
 
 
 (load(Zlib))

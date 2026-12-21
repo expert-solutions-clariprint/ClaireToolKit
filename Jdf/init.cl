@@ -11,7 +11,7 @@ Jdf :: module(
 	uses = list(Dom3,Wcl),
 	made_of = list("model.cl", "jmf.cl","jdf.cl"),
 	source = "source",
-	version = "v0.0.1") // put your version here
+	version = "v1.0.0")
 
 
 (load(Jdf))

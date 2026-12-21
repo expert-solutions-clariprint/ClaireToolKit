@@ -13,7 +13,7 @@ Soap :: module(
 	made_of = list("model", "response_parse", "soap_call","soap_scall.cl",
 					"generate_wsdl", "soap_service"),
 	source = "source",
-	version = "v1.0.0") // put your version here
+	version = "v1.0.0")
 
 
 (load(Soap))

@@ -6,7 +6,7 @@ Sax :: module(
 	uses = list(Core),
 	made_of = list("api.cl"),
 	source = "source",
-	version = "v1.0.0") // put your version here
+	version = "v1.0.0")
 
 
 (load(Sax))
