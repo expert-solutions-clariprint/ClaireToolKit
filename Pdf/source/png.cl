@@ -22,6 +22,87 @@
 		else n)]
 
 
+[private/png_abs(x:integer) : integer -> if (x < 0) -(x) else x]
+
+[private/png_paeth(a:integer, b:integer, c:integer) : integer ->
+	let p := a + b - c,
+		pa := png_abs(p - a),
+		pb := png_abs(p - b),
+		pc := png_abs(p - c)
+	in (if (pa <= pb & pa <= pc) a
+		else if (pb <= pc) b
+		else c)]
+
+[private/png_inflate(data:string) : string ->
+	let src := port!(),
+		out := port!()
+	in (fwrite(data, src),
+		set_index(src, 0),
+		let inf := Zlib/deflater!(src) in
+			(freadwrite(inf, out),
+			 fclose(inf),
+			 fclose(src),
+			 string!(out)))]
+
+[private/png_deflate(data:string) : string ->
+	let out := port!() in
+	(let def := Zlib/deflater!(out) in
+		(fwrite(data, def),
+		 fclose(def)),
+	 string!(out))]
+
+// Split an inflated PNG scanline stream of color type 4 (gray+alpha) or
+// 6 (RGBA), unfiltering PNG rows, into color scanlines and alpha scanlines
+// (each row is prefixed with filter type 0 for PDF Predictor 15).
+[private/png_split_alpha(raw:string, width:integer, height:integer, colortype:integer) : tuple(string,string) ->
+	let bpp := (if (colortype = 6) 4 else 2),
+		rowbytes := width * bpp,
+		color_rowbytes := (if (colortype = 6) width * 3 else width),
+		expected := (rowbytes + 1) * height,
+		color := make_string((color_rowbytes + 1) * height, char!(0)),
+		alpha := make_string((width + 1) * height, char!(0)),
+		prev := make_string(rowbytes, char!(0)),
+		cur := make_string(rowbytes, char!(0)),
+		tmp := make_string(rowbytes, char!(0)),
+		rawpos := 1,
+		cpos := 1,
+		apos := 1
+	in (if (length(raw) < expected)
+			error("PNG: truncated image data (~S < ~S bytes)", length(raw), expected),
+		for y in (1 .. height)
+			let ft := ord(raw[rawpos]) in
+			(rawpos :+ 1,
+			 for x in (1 .. rowbytes)
+				(let val := ord(raw[rawpos + x - 1]),
+					a := (if (x > bpp) ord(cur[x - bpp]) else 0),
+					b := ord(prev[x]),
+					c := (if (x > bpp) ord(prev[x - bpp]) else 0)
+				in (if (ft = 1) val :+ a
+					else if (ft = 2) val :+ b
+					else if (ft = 3) val :+ ((a + b) / 2)
+					else if (ft = 4) val :+ png_paeth(a, b, c)
+					else if (ft != 0) error("PNG: unsupported filter type ~S", ft),
+					cur[x] := char!(val mod 256))),
+			 rawpos :+ rowbytes,
+			 color[cpos] := char!(0), cpos :+ 1,
+			 alpha[apos] := char!(0), apos :+ 1,
+			 if (colortype = 6)
+				(for px in (1 .. width)
+					let p := (px - 1) * 4 + 1 in
+					(color[cpos] := cur[p], cpos :+ 1,
+					 color[cpos] := cur[p + 1], cpos :+ 1,
+					 color[cpos] := cur[p + 2], cpos :+ 1,
+					 alpha[apos] := cur[p + 3], apos :+ 1))
+			 else
+				(for px in (1 .. width)
+					let p := (px - 1) * 2 + 1 in
+					(color[cpos] := cur[p], cpos :+ 1,
+					 alpha[apos] := cur[p + 1], apos :+ 1)),
+			 tmp := prev,
+			 prev := cur,
+			 cur := tmp),
+		tuple(color, alpha))]
+
 [getbytes(data:string, pos:integer, num:integer) : integer ->
 	let ret := 0, i := 0
 	in (while (i < num)
@@ -141,14 +222,27 @@ DOC_IMAGES[self:pdf_document, src:string] : (pdf_image U {unknown}) := unknown
 			error("There appears to be no support for interlaced images in pdf for PNG file ~S", fp),
 		if (png.bitdepth > 8)
 			error("Only bit depth of 8 or less is supported for PNG file ~S", fp),
-		if not(png.colortype % {0,2,3})
-			error("Transparancey alpha channel not supported, transparency only supported for palette images for PNG file ~S", fp),
+		if not(png.colortype % {0,2,3,4,6})
+			error("Unsupported PNG color type ~S for PNG file ~S", png.colortype, fp),
+		if ((png.colortype = 4 | png.colortype = 6) & png.bitdepth != 8)
+			error("Only 8-bit alpha PNG images are supported for PNG file ~S", fp),
 		let cs := pdf_image_colorspace(doc = self, spdata = pdata)
 		in (case png.colortype
 				({3} (cs.space := "DeviceRGB", png.ncolor := 1),
 				{2} (cs.space := "DeviceRGB", png.ncolor := 3),
-				{0} (cs.space := "DeviceGray", png.ncolor := 1)),
-			png.pngdata := idata,
+				{0} (cs.space := "DeviceGray", png.ncolor := 1),
+				{6} (cs.space := "DeviceRGB", png.ncolor := 3),
+				{4} (cs.space := "DeviceGray", png.ncolor := 1)),
+			if (png.colortype = 4 | png.colortype = 6)
+				let raw := png_inflate(idata),
+					split := png_split_alpha(raw, integer!(png.imwidth), integer!(png.imheight), png.colortype)
+				in (png.pngdata := png_deflate(split[1]),
+					png.smask := pdf_image_alpha(doc = self,
+												alphadata = png_deflate(split[2]),
+												imwidth = png.imwidth,
+												imheight = png.imheight,
+												bitdepth = 8))
+			else png.pngdata := idata,
 			png.colorspace := cs),
 		use_resource(png),
 		png)]

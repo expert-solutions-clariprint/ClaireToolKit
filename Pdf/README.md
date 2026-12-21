@@ -16,6 +16,9 @@ support PNG/JPEG/polices et signatures (dépendance `Openssl` optionnelle).
 - `Pdf/print_in_html(doc)` + API bas niveau (pages, texte, chemins, images,
   annexes, en-têtes/pieds de page) dans `source/api.cl`.
 - Lecteur PDF et vérification de signature dans `source/reader.cl`.
+- Images : PNG (niveaux de gris, RGB, palette) et JPEG. Les PNG avec canal
+  alpha (`RGBA` et `gray+alpha`, 8 bits) sont exportés avec un masque PDF
+  `/SMask`.
 
 ## Exemple
 

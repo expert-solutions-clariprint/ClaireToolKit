@@ -367,12 +367,19 @@ pdf_image <: pdf_resource(
 	imwidth:float,
 	imheight:float)
 
+	pdf_image_alpha <: pdf_object(
+		alphadata:string,
+		imwidth:float,
+		imheight:float,
+		bitdepth:integer)
+
 	pdf_png <: pdf_image(
 		pngdata:string,
 		bitdepth:integer,
 		colortype:integer,
 		ncolor:integer,
 		colorspace:pdf_image_colorspace,
+		smask:pdf_image_alpha,
 		// methods
 		m_compression:integer,
 		m_filter:integer,

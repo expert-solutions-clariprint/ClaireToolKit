@@ -573,9 +573,21 @@ self_float(f:float) : void ->
 					printf("/Mask [~S ~S]", self.t_data, self.t_data))
 			else printf("/ColorSpace/~A", self.colorspace.space)),
 		printf("/BitsPerComponent ~A", self.bitdepth),
+		if known?(smask, self)
+			printf("/SMask ~S 0 R", self.smask.id),
 		printf("/Length ~S>>", length(self.pngdata)),
 		printf("\nstream\n~A\nendstream\nendobj", self.pngdata)
 	)]
+
+[self_pdf(self:pdf_image_alpha) : void ->
+	printf("\n~S 0 obj\n<</Type/XObject/Subtype/Image", self.id),
+	printf("/Filter/FlateDecode"),
+	printf("/Width ~S/Height ~S", integer!(self.imwidth), integer!(self.imheight)),
+	printf("/ColorSpace/DeviceGray/BitsPerComponent ~A", self.bitdepth),
+	printf("/DecodeParms <</Predictor 15/Colors 1/Columns ~S/BitsPerComponent ~A>>",
+			integer!(self.imwidth), self.bitdepth),
+	printf("/Length ~S>>", length(self.alphadata)),
+	printf("\nstream\n~A\nendstream\nendobj", self.alphadata)]
 
 [self_pdf(self:pdf_image_show) : void ->
 	printf(" q ~S 0 0 ~S ~S ~S cm /Im~S Do Q ",
