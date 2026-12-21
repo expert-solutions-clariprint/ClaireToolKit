@@ -34,7 +34,7 @@ token_is_valid? :: property()
 (open(token_is_valid?) := 3)
 
 AUTHORISATION_MODES :: list("none","bearer","list","allow-all")
-AUTH_MODE:string := "none"  // "none", "check", "bearer" 
+AUTH_MODE:string := "none"  // default deny: configure explicitly ("allow-all", "bearer" or "list")
 
 ALLOWED_TOKENS:list[string] :=  list<string>()   // used if AUTH_MODE is "list"
 
@@ -47,12 +47,17 @@ ALLOWED_TOKENS:list[string] :=  list<string>()   // used if AUTH_MODE is "list"
 
 (open(check?) := 3)
 
-[setAuthMode(mode:string) : void -> AUTH_MODE := mode]
+[setAuthMode(mode:string) : void ->
+	let m := lower(trim(mode))
+	in (if not(m % AUTHORISATION_MODES)
+			error("Harbor: unknown authorization mode ~S (expected one of ~A)", mode, AUTHORISATION_MODES),
+		AUTH_MODE := m)]
 
 [bearer(req:Http/http_handler) : string
-->  let auth_header := Http/get_http_header_in(req, "Authorization"),
-        parts := explode(auth_header, " ")
-    in (if (length(parts) = 2 & parts[1] = "Bearer") parts[2] else "")]
+->  let auth_header := Http/get_http_header_in(req, "Authorization")
+    in (if not(known?(auth_header)) ""
+        else let parts := explode(auth_header, " ")
+             in (if (length(parts) = 2 & parts[1] = "Bearer") parts[2] else ""))]
 
 
 

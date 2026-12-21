@@ -24,9 +24,9 @@
 | **Sax** | Parseur XML SAX | 371 | Non | HTML (2006) | **2,5/5** | P2 |
 | **Dom** | DOM XML minimal | 274 | Non | Non | **2,5/5** | P2 |
 | **Md5** | Hachage MD5 | 115 | Oui (10 checks) | README | **2,5/5 → 4/5** | P2 |
-| **Zlib** | Compression zlib/gzip | 333 | Non | HTML (2006) | **2,5/5** | P1 |
+| **Zlib** | Compression zlib/gzip | 333 | Oui (3 checks) | HTML (2006) | **2,5/5 → 3,5/5** | P1 |
 | **Redis** | Client Redis RESP | 523 | Manuel | README vide | **2,5/5** | P1 |
-| **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5** | P1 |
+| **Harbor** | Micro-framework API REST | 250 | Manuel | README | **2,5/5 → 3,5/5** | P1 |
 | **Pdf** | Génération/lecture PDF 1.4 | 11 923 | Scénarios sans asserts | HTML (2006) | **2,5/5** | P1 |
 | **Http** | Couche HTTP/CGI bas niveau | 1 250 | Oui (37 checks) | README + HTML | **2,5/5 → 4/5** | P1 |
 | **Json** | Encodeur/décodeur JSON | 376 | Oui (75 checks) | README | **2/5 → 4/5** | P1 |
@@ -36,16 +36,16 @@
 | **Wcl** | Runtime WebClaire/CGI | 2 350 | Oui (16 checks) | README + HTML | **2/5 → 3,5/5** | P1 |
 | **WebLocale** | Admin traductions WclSite | 166 | Non | Non | **2/5** | P1 |
 | **Sys** | Port syslog | 195 | Non | Non | **2/5** | P1 |
-| **Dbo** | ORM au-dessus de Db | 1 789 | Non | Non | **2/5** | **P0** |
+| **Dbo** | ORM au-dessus de Db | 1 789 | Non | Non | **2/5 → 3/5** | P1 |
 | **Xmlo** | Mapping objet ↔ XML | 1 156 | Non | Non | **1,5/5** | P1 |
 | **Gantt** | Diagrammes de Gantt PNG | 383 | Non | Non | **1,5/5** | P2 |
 | **LibLocale** | Moteur de localisation | 1 075 | Non | Non | **1,5/5** | P1 |
 | **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 |
 | **Mysql** | Driver MySQL/MariaDB | 360 | Oui (21 checks) | README + HTML | **1,5/5 → 4/5** | P1 |
-| **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5** | **P0** |
+| **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5 (déprécié)** | P2 |
 | **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P1 |
 | **Mail** | Email MIME/SMTP/POP | 1 719 | Cassés | HTML (2006) | **1,5/5** | P1 |
-| **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5** | **P0** |
+| **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5 → 2,5/5** | P1 |
 | **Dns** | Résolution DNS | 165 | Non | Non | **1/5** | P1 |
 | **FastCgi** | — | 0 | — | — | **N/A** | P1 |
 | **Py** | — | 0 | — | — | **N/A** | P1 |
@@ -64,6 +64,11 @@
 - **Mysql (20/12/2026)** : suppression du driver C++ mort, `dbTables` via `SHOW TABLES` (compatible MySQL 8), correction `SHOW TABLE STATUS LIKE`, libération/remise à `NULL` des `MYSQL_RES`, `dbFetch` protégé, fermeture propre du handle, mapping de types étendu, `init.cl` sans fichier `Darwin_mysql_inc` et avec flags `mysql_config` compilés/linkés correctement, conversion UTF-8, README et 21 tests de mapping ajoutés. Score estimé après correction : **4/5**.
 - **Wcl (21/12/2026)** : cookie de session corrigé (`Set-Cookie` avec Path/Expires/HttpOnly/SameSite), IDs de session depuis `/dev/urandom`, `-wcl` renvoie 0 en succès, `session_auto_save` séparé de `session_started?`, `session_destroy`/`session_clean_but` fonctionnels sans `trace_file`, callbacks WCL factorisés, secrets masqués dans le dump d'environnement, `init.cl` nettoyé (`v1.1.0`), `mod_wcl.c` borné pour le socket UNIX et formats de chunks/pointeurs sécurisés, README et 16 tests ajoutés. Score estimé après correction : **3,5/5**.
 
+- **Zlib (21/12/2026)** : `inflateEnd(self->zin)` dans `close_port` (au lieu de `deflateEnd`), tests `tests/test.cl` (3 checks gzip) ajoutés.
+- **Harbor (21/12/2026)** : garde d'autorisation explicite (403 si `check?` refuse), `setAuthMode` validé, `bearer` tolérant à l'absence d'en-tête ; défaut `"none"` = refus.
+- **Dbo (21/12/2026)** : `dbAllProperties(object)` inclut les propriétés mot de passe, condition de migration rendue explicite ; source `dbtools.cl` convertie en UTF-8.
+- **Pgsql (21/12/2026)** : module déprécié au profit de `Postgresql` (README migration, commentaires, flag Linux `-lpq`).
+- **WclSite (21/12/2026)** : résolution sûre des menus d'environnement sans `eval` arbitraire, `session_clean_files` avec validation de session et échappement shell, `gzip` échappé, mot de passe admin initial aléatoire/`WCLSITE_ADMIN_PASSWORD` (plus de `root/root`), template utilisateur sans mot de passe en clair et champ legacy vidé.
 Le détail initial ci-dessous est conservé pour traçabilité.
 
 ---
@@ -129,15 +134,15 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 ## 3. Plan d'action priorisé
 
 ### P0 — à corriger immédiatement
-1. **`WclSite`** : supprimer les `eval` sur données d'environnement, sécuriser les appels `shell()` (échappement/validation), supprimer le compte `root/root` par défaut, ne plus stocker/afficher les mots de passe en clair.
-2. **`Openssl`** : corriger les buffers AES (`unsigned char buff[...]` dimensionné), valider `EVP_DecryptFinal_ex` et le tag GCM, initialiser `bufflen` dans `openssl_error!`, contrôler les retours `i2d` et les tailles.
-3. **`Http`** : assainir `original_name` (supprimer `/`, `..`, caractères de contrôle) et confiner les uploads dans `WCL_UPLOAD_FOLDER`.
-4. **`Wcl`** : émettre `Set-Cookie:` et corriger la génération d'ID de session ; corriger le code de sortie de `-wcl`.
-5. **`Dbo`** : inverser la condition de migration (`dbtools.cl:354-365`) pour exécuter réellement les updates ; corriger `dbAllProperties` qui exclut les mots de passe.
-6. **`Mysql`** : remplacer `SHOW TABLE STATUS LIKIE` par `LIKE`, remplacer `mysql_list_tables` (retiré de MySQL 8), corriger la gestion de `mRes`/libérations.
-7. **`Pgsql`** : mettre à jour les symboles vers l'API `Db` actuelle, unifier le type de port, supprimer le `return` inconditionnel de `pgSqlConnect`, ou **déprécier le module au profit de `Postgresql`**.
-8. **`Zlib`** : appeler `inflateEnd` (et non `deflateEnd`) pour les flux d'entrée (`model.cl:144`).
-9. **`Harbor`** : clarifier la garde d'autorisation `check?`/`apply` (`server.cl:76`) et définir le comportement par défaut.
+1. ✅ **`WclSite`** : suppression des `eval` sur les menus d'environnement (résolution sûre limitée à un identifiant de symbole pointant vers un `WebMenu`), validation de `session_id` + échappement `shell_quote` pour les commandes `find`/`gzip`, suppression du mot de passe `root/root` par défaut (mot de passe initial aléatoire ou `WCLSITE_ADMIN_PASSWORD`), template utilisateur sans stockage/affichage du mot de passe en clair, champ `usrPassword` vidé.
+2. ✅ **`Openssl`** : buffers AES, tag GCM, `openssl_error!`, contrôles DER — traité (`af6697c`).
+3. ✅ **`Http`** : assainissement des uploads et confinement dans `WCL_UPLOAD_FOLDER` — traité (`41e9969`).
+4. ✅ **`Wcl`** : `Set-Cookie`, IDs de session `/dev/urandom`, code de sortie `-wcl` — traité (`3f1a40b`).
+5. ✅ **`Dbo`** : condition de migration rendue explicite (`if current = top ... else`), `dbAllProperties(object)` inclut désormais les propriétés mot de passe.
+6. ✅ **`Mysql`** : `LIKE`, `SHOW TABLES` MySQL 8, gestion `mRes` — traité (`df712b0`).
+7. ✅ **`Pgsql`** : **déprécié** au profit de `Postgresql` (README de migration, commentaire `init.cl`/`model.cl`, lien Linux `-lpq` corrigé).
+8. ✅ **`Zlib`** : `inflateEnd(self->zin)` corrigé, 3 tests gzip passent (`tests/test.cl`).
+9. ✅ **`Harbor`** : garde d'autorisation rendue explicite (403 si refus, plus de `&` ambigu), `setAuthMode` validé contre `AUTHORISATION_MODES`, `bearer` protégé contre l'absence d'en-tête ; défaut `"none"` = refus.
 
 ### P1 — dette majeure à court terme
 - **`Iconv`** : libérer `outbuf`/`inbuf`/`in_buff`, appeler `iconv_close`, corriger la lecture de la dernière tranche et `utf8?`.

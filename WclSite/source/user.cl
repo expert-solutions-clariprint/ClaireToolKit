@@ -40,7 +40,7 @@ WebUserUnknownDatabase <: WebUserError()
 //	1. PERMISSIONS
 //---------------------------------------------------------------------------
 
-// prédifinition des property pour Dbo
+// prÃ©difinition des property pour Dbo
 permGroup 	:: Dbo/dbProperty()
 permMenu 	:: Dbo/dbProperty()
 permRead 	:: Dbo/dbProperty()
@@ -52,9 +52,9 @@ permSite 	:: Dbo/dbProperty()
 // Droits groupes/menu/site
 MenuGroupPermission <: ephemeral_object(
 		dbId:integer,
-		permGroup:WebUserGroup,		// groupe concerné
-		permMenu:string,			// menu concerné
-		permSite:string,			// site concerné
+		permGroup:WebUserGroup,		// groupe concernÃ©
+		permMenu:string,			// menu concernÃ©
+		permSite:string,			// site concernÃ©
 		permRead:boolean = false,			// lecture ? 
 		permModify:boolean = false,			// modification ?
 		permDelete:boolean = false,			// suppression ?
@@ -127,7 +127,7 @@ WebOrganization <: ephemeral_object(
 [getInfo(self:WebOrganization) : string -> self.oName /+ "(" /+ self.oIsdn /+ ")" ]
 
 [button_organization_identity(org_id:integer) : void
--> ( ?><input type=button onclick="javascript:window.open('<?= url(POPUPMENU_ORGANIZATION) ?>?id=<?= org_id ?>','identite','width=350px, height=350px, menubar=no, toolbar=no, status=no,resizable=yes, scrollbars=yes');" value="<?== translate("identité complète") ?>"><? )]
+-> ( ?><input type=button onclick="javascript:window.open('<?= url(POPUPMENU_ORGANIZATION) ?>?id=<?= org_id ?>','identite','width=350px, height=350px, menubar=no, toolbar=no, status=no,resizable=yes, scrollbars=yes');" value="<?== translate("identitÃ© complÃ¨te") ?>"><? )]
 
 [billing_emails(self:WebOrganization) : list[tuple(string,table)]
 ->	let res := list<tuple(string,table)>()
@@ -193,7 +193,7 @@ usrMultipleLogin	:: Dbo/dbProperty()
 usrTimeZone	:: Dbo/dbProperty()
 usrSignature :: Dbo/dbProperty()
 
-// WebUser == Utilisateur identifié
+// WebUser == Utilisateur identifiÃ©
 WebUser <: object(
 			dbId:integer,
 						
@@ -209,7 +209,7 @@ WebUser <: object(
 			usrLocale:string, //<sb>  +
 			
 			usrLogin:string = "",		// user login
-			usrPassword:string = "",	// 
+			usrPassword:string = "",	// DEPRECATED legacy column, never store clear-text passwords here
 			usrSecurePassword:string,
 
 			usrLastLogin:float,
@@ -326,15 +326,15 @@ PERMISSIONS_KEY:string := "PERMISSIONS_KEY"
 [private/erase_permissions() : void
 ->	$[PERMISSIONS_KEY] := false]
 
-// definie une permission pour une application et un menu donné
+// definie une permission pour une application et un menu donnÃ©
 [private/set_menu_permission(app:string,menu:string,perm:MenuGroupPermission) : void
 ->	get_permissions()[app,menu] := perm]
 
-// definie une permission pour l'application courante et un menu donné
+// definie une permission pour l'application courante et un menu donnÃ©
 [private/set_menu_permission(menu:string,perm:MenuGroupPermission) : void
 ->	set_menu_permission(webapp().siteId,menu,perm)]
 
-// definie la permission pour l'application donnée
+// definie la permission pour l'application donnÃ©e
 [private/set_app_permission(app:string,perm:MenuGroupPermission) : void
 ->	get_permissions()[app,app] := perm]
 
@@ -353,14 +353,14 @@ PERMISSIONS_KEY:string := "PERMISSIONS_KEY"
 
 
 /*
-// renvoie la permission associée à l'application et au menu
+// renvoie la permission associÃ©e Ã  l'application et au menu
 [private/get_menu_permission(app:string,menu:string) : MenuGroupPermission
 ->	let perms:table := get_permissions() 
 	in (if not(perms[app,menu]) (
 			perms[app,menu] := MenuGroupPermission()),
 		perms[app,menu])]
 
-// renvoie la permission associée à l'application courante et au menu
+// renvoie la permission associÃ©e Ã  l'application courante et au menu
 [private/get_menu_permission(menu:string) : MenuGroupPermission
 -> get_menu_permission(webapp(menu).siteId,menu)]
 
@@ -447,7 +447,7 @@ PERMISSIONS_KEY:string := "PERMISSIONS_KEY"
 
 
 
-// Accès à une application
+// AccÃ¨s Ã  une application
 [userCanAccess?(app:WebMenu) : boolean
 ->	userCanRead?(app)]
 
@@ -461,13 +461,13 @@ PERMISSIONS_KEY:string := "PERMISSIONS_KEY"
 [userCanRead?() : boolean 
 ->	userCanRead?(getCurrentMenu())]
 
-// Verification des droits de création de l'utilisateur courant
+// Verification des droits de crÃ©ation de l'utilisateur courant
 [userCanCreate?(menu:WebMenu) : boolean 
 ->	when u := get_user()
 	in (if u.usrSuperUser? true
 		else user_can_do?(menu,permCreate)) else false]
 
-// Verification des droits de création de l'utilisateur courant sur le menu courant
+// Verification des droits de crÃ©ation de l'utilisateur courant sur le menu courant
 [userCanCreate?() : boolean 
 ->	userCanCreate?(getCurrentMenu())]
 
@@ -524,7 +524,7 @@ PERMISSIONS_KEY:string := "PERMISSIONS_KEY"
 //---------------------------------------------------------------------------
 
 
-//Nombre maximal d'echec de connexion accepté avant blocage
+//Nombre maximal d'echec de connexion acceptÃ© avant blocage
 MAX_WEB_USER_CONNECTION_ATTEMP:integer := 3
 
 
@@ -537,7 +537,7 @@ MAX_WEB_USER_CONNECTION_ATTEMP:integer := 3
 [groupPermissions(group:WebUserGroup, menu:WebMenu) : tuple 
 ->	groupPermissions(group,CURRENT_WEB_SITE, menu)]
 
-// verification de l'utilisateur et création de l'instance
+// verification de l'utilisateur et crÃ©ation de l'instance
 
 [set_default_guest_user()
 ->	$[CURRENT_USER_KEY] := WebUser(usrSuperUser? = false)]
@@ -602,11 +602,11 @@ MAIL_ADMINISTRATOR:string := "admin@wclsite"
 			?><?= translate("identifiant de connexion (login) : ") ?><?== self.usrLogin ?>
 		<?= translate("mot de passe de connexion (password) : ") ?><?== passwd ?>
 
-<?= translate("Veillez à garder ces informations dans un endroit sûr.") ?>
+<?= translate("Veillez Ã  garder ces informations dans un endroit sÃ»r.") ?>
 
 <?= translate("Cordialement.") ?>
 
-<?= translate("Attention : ce message est générée automatiquement, ne pas répondre.") ?><? ,
+<?= translate("Attention : ce message est gÃ©nÃ©rÃ©e automatiquement, ne pas rÃ©pondre.") ?><? ,
 				Mail/end_of_part(msg),
 
 				Mail/print_in_email(msg,"text/html; charset=ISO-8859-1"), ?>
@@ -628,7 +628,7 @@ MAIL_ADMINISTRATOR:string := "admin@wclsite"
 			<li>LOGIN : <?== self.usrLogin ?></li>
 			<li>PASSWORD : <?== passwd ?>
 		</ul>
-		<p><?= translate("Veillez à garder ces informations dans un endroit sûr.") ?></p>
+		<p><?= translate("Veillez Ã  garder ces informations dans un endroit sÃ»r.") ?></p>
 		<p><?= translate("Cordialement.") ?>
 	</body>
 </html><? ,

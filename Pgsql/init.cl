@@ -1,10 +1,11 @@
-
-// init file for module Mysql
+// init file for module Pgsql
 // created Thu May 22 10:01:04 2003 by claire v3.3.19
+//
+// DEPRECATED: use the Postgresql module instead (see README.md).
 
 (if find(compiler.env,"Darwin")
 	compiler.libraries :add "-L/usr/local/pgsql/lib -lpq -lssl -lcrypto"
-else compiler.libraries :add "-L/usr/lib/pgsql/ -lpg ")
+else compiler.libraries :add "-L/usr/lib/pgsql/ -lpq")
 
 (use_module("Db/v1.0.0"))
 

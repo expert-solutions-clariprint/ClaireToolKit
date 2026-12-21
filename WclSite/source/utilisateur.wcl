@@ -12,12 +12,15 @@
 	if $["usrFullName"] 	$["UTILISATEUR"].WclSite/usrFullName 	:= $["usrFullName"],
 	if $["usrLogin"] 		$["UTILISATEUR"].WclSite/usrLogin 		:= $["usrLogin"],
 	if $["usrMail"] 		$["UTILISATEUR"].WclSite/usrMail 		:= $["usrMail"],
-	if $["usrPassword"] 	$["UTILISATEUR"].WclSite/usrPassword 	:= $["usrPassword"],
+	if ($["usrPassword"] & trim($["usrPassword"]) != "")
+		(WclSite/set_user_password($["UTILISATEUR"], $["usrPassword"]),
+		 $["UTILISATEUR"].WclSite/usrPassword := ""),
 					 		$["UTILISATEUR"].WclSite/usrLocked 		:= ($["usrLocked"] = "1"),
 	if $["usrLockedInfo"] 	$["UTILISATEUR"].WclSite/usrLockedInfo	:= $["usrLockedInfo"],
 							$["UTILISATEUR"].WclSite/usrSuperUser?	:= ($["usrSuperUser?"] = "1"),
 	if $["usrGroup"] 		$["UTILISATEUR"].WclSite/usrGroup		:= Dbo/dbLoad(USER_DATABASE,WclSite/WebUserGroup ,$["usrGroup"]),
 	if $["usrLanguage"] 	$["UTILISATEUR"].WclSite/usrLanguage	:= Dbo/dbLoad(USER_DATABASE,WclSite/WebLangue ,$["usrLanguage"]),
+	$["UTILISATEUR"].WclSite/usrPassword := "",
 	Dbo/dbUpdate(USER_DATABASE,$["UTILISATEUR"])))
 
 (WclSite/showMenu(WclSite/MENU_ADMINISTRATION_UTILISATEUR))
@@ -33,8 +36,8 @@
 <tr><td align=right><?== translate("code") ?> :
 	<td><input type=text size=50 name="usrLogin" value="<?= $["UTILISATEUR"].WclSite/usrLogin ?>">
 <tr><td align=right><?== translate("mot de passe") ?> :
-	<td><input type=password size=50 name="usrPassword" value="<?= $["UTILISATEUR"].WclSite/usrPassword ?>">
-<tr><td align=right><?== translate("bloqué") ?> :
+	<td><input type=password size=50 name="usrPassword" value="" autocomplete="new-password">
+<tr><td align=right><?== translate("bloquÃ©") ?> :
 	<td><input type=checkbox name="usrLocked" value="1" <? (if $["UTILISATEUR"].WclSite/usrLocked echo("checked")) ?>>
 <tr><td align=right><?== translate("raison bloquage") ?> :
 	<td><input type=text size=50 name="usrLockedInfo" value="<?= $["UTILISATEUR"].WclSite/usrLockedInfo ?>">

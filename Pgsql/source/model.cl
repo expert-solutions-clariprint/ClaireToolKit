@@ -1,4 +1,5 @@
 
+// DEPRECATED: use the Postgresql module instead (see ../README.md).
 // win32: www.mysql.com -> install mysql/win32
 // os X: already installed!
 

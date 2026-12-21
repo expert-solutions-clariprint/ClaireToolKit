@@ -73,7 +73,10 @@ option_respond(self:{"-listen-port"}, l:list) : void ->
                             for p in paths  api_params :add p,
                             Http/header(hdl, "Content-Type: application/json"),
                             //[0] call the API with the parameters ~S // api_params,
-                            try  apply(check?, api_params) & apply(api,api_params)
+                            try
+                                (if not(apply(check?, api_params))
+                                    Http/send_http_response(hdl, 403)
+                                 else apply(api, api_params))
                             catch any
                                 (Http/send_http_response(hdl,500),
                                 printf("**** HARBOR API error:\n~S\n", exception!()))),
