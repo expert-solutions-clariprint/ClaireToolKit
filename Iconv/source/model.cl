@@ -97,7 +97,26 @@ iconv_error <: exception(code:integer,info:string = "unknown error")
 
 [iconv(s:string, _tocode:ENCODINGS, _fromcode:ENCODINGS) : string -> _iconv(s, _tocode, _fromcode, "")]
 [iconv_translit(s:string, _tocode:ENCODINGS, _fromcode:ENCODINGS) : string -> _iconv(s, _tocode, _fromcode, "//TRANSLIT")]
-[iconv_ignore(s:string, _tocode:ENCODINGS, _fromcode:ENCODINGS) : string -> _iconv(s, _tocode, _fromcode, "//IGNORE")]
+// Portable //IGNORE: some iconv implementations (glibc) still report EILSEQ
+// with //IGNORE instead of skipping invalid sequences. Use plain conversion and
+// explicitly skip bytes that cannot be converted.
+[iconv_ignore(s:string, _tocode:ENCODINGS, _fromcode:ENCODINGS) : string ->
+	let cd := externC("iconv_open(_tocode, _fromcode)", iconv_t),
+		n := length(s),
+		inbytesleft := n,
+		outbytesleft := (8 * n) + 16,
+		len := (8 * n) + 16,
+		rc := 0
+	in (externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(8 * n + 16)"),
+		if externC("(cd == (iconv_t)-1 ? CTRUE : CFALSE)", boolean)
+			iconv_open_error(tocode = _tocode, fromcode = _fromcode),
+		externC("char *inbuf = s; char *outbuf = ClEnv->buffer;"),
+		externC("size_t (*__iconv_fp)(iconv_t, char**, size_t*, char**, size_t*) = (size_t (*)(iconv_t, char**, size_t*, char**, size_t*))iconv;"),
+		externC("while (((CL_INT)inbytesleft) > 0) { size_t __r = __iconv_fp(cd, &inbuf, (size_t*)&inbytesleft, &outbuf, (size_t*)&outbytesleft); if (__r == (size_t)-1) { if (errno == EILSEQ || errno == EINVAL) { if (((CL_INT)inbytesleft) > 0) { inbuf++; inbytesleft--; } else break; } else { rc = (CL_INT)errno; break; } } else if (((CL_INT)inbytesleft) <= 0) break; }"),
+		externC("iconv_close(cd)"),
+		if (rc != 0) iconv_error(code = rc),
+		copy(externC("ClEnv->buffer", string), len - outbytesleft))]
 
 
 UTF8_BASE_ESCAPE_CHAR:string :=  string!(char!(195))

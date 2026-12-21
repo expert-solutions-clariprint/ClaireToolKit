@@ -220,34 +220,30 @@ function jpegProps(data) {          // data is an array of bytes
 */
 //
 [jpegProps(fp:blob) : (tuple U {unknown})
--> //[-100] jpegProps(),
-	set_index(fp,0),
-	let res:(tuple U {unknown}) := unknown	 
-	in (while not(eof?(fp)) 
+-> set_index(fp,0),
+	let res:(tuple U {unknown}) := unknown
+	in (while not(eof?(fp))
 		let mrkr := integer!(getc(fp))
 		in (while (mrkr = \xFF & not(eof?(fp))) mrkr := integer!(getc(fp)),
-			// mrkr := integer!(getc(fp)),
-			//[-100] ~S // mrkr,
-			
 			if (mrkr = \xd8) none					// SOI
 			else if (mrkr = \xd9) break()				// EOI
 			else if (\xd0 <= mrkr & mrkr <= \xd7) none	// RSTn
 			else if (mrkr = \x01) none				// TEM
-			else let len := (integer!(getc(fp)) << 8 + integer!(getc(fp)))
-				in (//[-100] len = ~S // len,
-					// SOF markers: C0..CF except C4 (DHT), C8 (JPG), CC (DAC)
+			else
+				let hi := integer!(getc(fp)),
+					lo := integer!(getc(fp)),
+					len := (hi << 8) + lo
+				in (// SOF markers: C0..CF except C4 (DHT), C8 (JPG), CC (DAC)
 					if (mrkr % {192,193,194,195,197,198,199,201,202,203,205,206,207})
-						(res := tuple(
-								integer!(getc(fp)),	// precision (bits per channel)
-								integer!(getc(fp)) << 8 + integer!(getc(fp)),	// height
-								integer!(getc(fp)) << 8 + integer!(getc(fp)),	// width
-								integer!(getc(fp))	// number of components
-							),
-						//[-100] mrkr = \\xc0 => res:~S // res,
-						break())
-					else (//[-100] skip(~S) // len - 2,
-							fskip(fp,len - 2))
-				)),
+						let bpc := integer!(getc(fp)),
+							h1 := integer!(getc(fp)),
+							h2 := integer!(getc(fp)),
+							w1 := integer!(getc(fp)),
+							w2 := integer!(getc(fp)),
+							ncol := integer!(getc(fp))
+						in (res := tuple(bpc, (h1 << 8) + h2, (w1 << 8) + w2, ncol),
+							break())
+					else fskip(fp, len - 2))),
 		set_index(fp,0),
 		res)]
 
@@ -277,9 +273,14 @@ function jpegProps(data) {          // data is an array of bytes
 			pdf_jpg())]
 
 [private/looks_like_jpeg?(fp:blob) : boolean ->
-	let ok? := (not(eof?(fp)) & integer!(getc(fp)) = 255 &
-				not(eof?(fp)) & integer!(getc(fp)) = 216) in
-	(set_index(fp, 0),
+	set_index(fp, 0),
+	let ok? := false in
+	(if not(eof?(fp))
+		let b1 := integer!(getc(fp)) in
+		(if (b1 = 255 & not(eof?(fp)))
+			let b2 := integer!(getc(fp)) in
+			(if (b2 = 216) ok? := true)),
+	set_index(fp, 0),
 	ok?)]
 
 [load_pngUjpg(self:pdf_document, fp:port) : (pdf_jpg U pdf_png)
