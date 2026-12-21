@@ -1140,11 +1140,11 @@ ANNOTATION?:boolean := false
 [setup_signature(self:html_signature) : void ->
 	let sig := (self.ref_annot as pdf_signature_widget).signature
 	in (when x:any := self["certificate"]
-		in (x := Core/Oid~(x), case x (Openssl/X509 sig.certificate := x)),
+		in (x := Core/Oid~(x), sig.certificate := x),
 		when x:any := self["chain"]
-		in (x := Core/Oid~(x), case x (list[Openssl/X509] sig.cert_chain := x)),
+		in (x := Core/Oid~(x), sig.cert_chain := x),
 		when x:any := self["key"]
-		in (x := Core/Oid~(x), case x (Openssl/key sig.private_key := x)),
+		in (x := Core/Oid~(x), sig.private_key := x),
 		when x := self["reason"] in (sig.reason := x),
 		when x := self["location"] in (sig.siglocation := x),
 		when x := self["contact-info"] in (sig.contact_info := x),

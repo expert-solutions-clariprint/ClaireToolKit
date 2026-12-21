@@ -122,8 +122,8 @@ unknown_element :: mClaire/new!(html_element)
 // in the PDF format and save it in a file.
 [print_in_port(self:pdf_document, f:port) : void ->
 	let p := use_as_output(f)
-	in (self_pdf(self),
-		use_as_output(p))]
+	in (try (self_pdf(self), use_as_output(p))
+		catch any (use_as_output(p), close(exception!())))]
 
 // @doc document
 // print_in_file(self, f) renders the current state of given document self
@@ -131,18 +131,20 @@ unknown_element :: mClaire/new!(html_element)
 [print_in_file(self:pdf_document, f:string) : void ->
 	let fd := fopen(f, "w"),
 		p := use_as_output(fd)
-	in (self_pdf(self),
-		use_as_output(p),
-		fclose(fd))]
-
-
+	in (try (self_pdf(self),
+			use_as_output(p),
+			fclose(fd))
+		catch any (use_as_output(p), fclose(fd), close(exception!())))]
 
 [stream(self:pdf_document, filename:string) : void ->
-	eval(read("
-		(force_content_length(),
-		header(\"Content-Type: application/pdf\"),
-		header(\"Content-Disposition: inline; filename=\\\"" /+ filename /+ "\\\"\"))")),
-	self_pdf(self)]
+	let fcl := get_value("force_content_length"),
+		hdr := get_value("header") in
+	(if (unknown?(fcl) | unknown?(hdr))
+		error("Pdf: HTTP streaming requires the Wcl/Http module"),
+	 apply(fcl as property, list()),
+	 apply(hdr as property, list("Content-Type: application/pdf")),
+	 apply(hdr as property, list("Content-Disposition: inline; filename=\"" /+ filename /+ "\"")),
+	 self_pdf(self))]
 
 [stream(self:pdf_document) : void => stream(self, "file.pdf")]
 
@@ -1407,8 +1409,10 @@ print_in_html <: Macro()
 [end_of_html_xobject(self:pdf_document, name:string, value:string) : tuple(float,float) ->
 	use_as_output(self.oldport),
 	erase(oldport, self),
-	let t := insert_html_xobject(self, self.pdfport, name, value)
-	in (fclose(self.pdfport), t)]
+	try
+		(let t := insert_html_xobject(self, self.pdfport, name, value)
+		 in (fclose(self.pdfport), t))
+	catch any (fclose(self.pdfport), close(exception!()))]
 
 // @doc xobject
 [end_of_html_xobject(self:pdf_document, name:string, width:float) : tuple(float,float) ->
@@ -1420,8 +1424,10 @@ print_in_html <: Macro()
 [end_of_html_xobject(self:pdf_document, name:string, value:string, width:float) : tuple(float,float) ->
 	use_as_output(self.oldport),
 	erase(oldport, self),
-	let t := insert_html_xobject(self, self.pdfport, name, value, width)
-	in (fclose(self.pdfport), t)]
+	try
+		(let t := insert_html_xobject(self, self.pdfport, name, value, width)
+		 in (fclose(self.pdfport), t))
+	catch any (fclose(self.pdfport), close(exception!()))]
 
 // @doc xobject
 [new_html_xobject(self:pdf_document, html:string, name:string, width:float) : tuple(float,float) ->
@@ -1435,8 +1441,10 @@ print_in_html <: Macro()
 	princ(html),
 	use_as_output(self.oldport),
 	erase(oldport, self),
-	let t := insert_html_xobject(self, self.pdfport, name, value, width)
-	in (fclose(self.pdfport), t)]
+	try
+		(let t := insert_html_xobject(self, self.pdfport, name, value, width)
+		 in (fclose(self.pdfport), t))
+	catch any (fclose(self.pdfport), close(exception!()))]
 	
 
 // @doc xobject
@@ -1501,8 +1509,8 @@ print_in_html <: Macro()
 [end_of_html(self:pdf_document) : void ->
 	use_as_output(self.oldport),
 	erase(oldport, self),
-	insert_html(self, self.pdfport),
-	fclose(self.pdfport)]
+	try (insert_html(self, self.pdfport), fclose(self.pdfport))
+	catch any (fclose(self.pdfport), close(exception!()))]
 
 // @cat Headers and footer
 // We may also define a header and a footer for the current section, both
@@ -1566,33 +1574,35 @@ print_in_html <: Macro()
 	erase(oldport, self),
 	let htdoc := html_document(ref_doc = self, element_name = "headerbody"),
 		sec := self.catalog.current_section
-	in (if sec.pb_processed?
-			error("Attempt to add a header to the section ~A that has already been rendered.",
-						get_section_name(sec)),
-		htdoc["page"] := string!(length(sec.header_docs) + 1),
-		htdoc["section"] := get_section_name(sec),
-		build_css_styler(self.style_sheet, htdoc),
-		parse_html(self.pdfport, htdoc),
-		auto_layout_html(htdoc, sec.dim.right, sec.dim.top),
-		fclose(self.pdfport),
-		sec.header_docs :add htdoc)]
-
+	in (try
+			(if sec.pb_processed?
+				error("Attempt to add a header to the section ~A that has already been rendered.",
+							get_section_name(sec)),
+			htdoc["page"] := string!(length(sec.header_docs) + 1),
+			htdoc["section"] := get_section_name(sec),
+			build_css_styler(self.style_sheet, htdoc),
+			parse_html(self.pdfport, htdoc),
+			auto_layout_html(htdoc, sec.dim.right, sec.dim.top),
+			fclose(self.pdfport),
+			sec.header_docs :add htdoc)
+		catch any (fclose(self.pdfport), close(exception!())))]
 // @doc Headers and footer
 [end_of_html_footer(self:pdf_document) : void ->
 	use_as_output(self.oldport),
 	erase(oldport, self),
 	let htdoc := html_document(ref_doc = self, element_name = "footerbody"),
 		sec := self.catalog.current_section
-	in (if sec.pb_processed?
-			error("Attempt to add a header to the section ~A that has already been rendered.",
-						get_section_name(sec)),
-		htdoc["class"] := "page" /+ string!(length(sec.footer_docs) + 1),
-		build_css_styler(self.style_sheet, htdoc),
-		parse_html(self.pdfport, htdoc),
-		auto_layout_html(htdoc, sec.dim.right, sec.dim.top),
-		fclose(self.pdfport),
-		sec.footer_docs :add htdoc)]
-
+	in (try
+			(if sec.pb_processed?
+				error("Attempt to add a header to the section ~A that has already been rendered.",
+							get_section_name(sec)),
+			htdoc["class"] := "page" /+ string!(length(sec.footer_docs) + 1),
+			build_css_styler(self.style_sheet, htdoc),
+			parse_html(self.pdfport, htdoc),
+			auto_layout_html(htdoc, sec.dim.right, sec.dim.top),
+			fclose(self.pdfport),
+			sec.footer_docs :add htdoc)
+		catch any (fclose(self.pdfport), close(exception!())))]
 [add_header(self:pdf_document, p:port) : void ->
 	print_in_html(self),
 	freadwrite(p, cout()),
@@ -1729,7 +1739,7 @@ print_in_html <: Macro()
 // @cat
 
 // @doc Invisible digital signatures
-[sign(self:pdf_document, x509:Openssl/X509, chain:list[Openssl/X509], k:Openssl/key, frmt:SIGNATURE_FORMAT) : void ->
+[sign(self:pdf_document, x509:any, chain:list, k:any, frmt:SIGNATURE_FORMAT) : void ->
 	self.catalog.acro_form := pdf_interactive_form(doc = self),
 	let sf := pdf_signature_widget(doc = self,
 				target_page = self.current_page,
@@ -1742,7 +1752,7 @@ print_in_html <: Macro()
 		self.current_page.annots :add sf)]
 
 // @doc Invisible digital signatures
-[sign(self:pdf_document, x509:Openssl/X509, chain:list[Openssl/X509], k:Openssl/key) : void ->
+[sign(self:pdf_document, x509:any, chain:list, k:any) : void ->
 	sign(self, x509, chain, k, "x509.rsa_sha1")]
 
 // @cat Digital signature element
@@ -1822,8 +1832,8 @@ print_in_html <: Macro()
 				( ?><table class="TOC H<?= lvl ?>">
 						<tr>
 							<td class="TOC_INDENT">
-							<td class="TOC_ENTRY"><a href='##<?oid trgt ?>'><?== s ?></a>
-							<td class="TOC_PAGENUM"><pageof target='<?oid trgt ?>'>
+							<td class="TOC_ENTRY"><a href='##<? print(Core/Oid(trgt)) ?>'><?== s ?></a>
+							<td class="TOC_PAGENUM"><pageof target='<? print(Core/Oid(trgt)) ?>'>
 					</table><? )),
 	if (self.level + 1 <= upto_level)
 		for e in self.subitems

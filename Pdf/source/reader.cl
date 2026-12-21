@@ -588,21 +588,21 @@ invalid_signature <: exception()
 	invalid_x509_rsa_sha1_signature <: invalid_signature()
 	invalid_pkcs7_sha1_signature <: invalid_signature()
 
-[verify_x509_rsa_sha1(self:pdf_read_document, sig:any, algo:Openssl/DIGEST_ALGORYTHMS) : boolean ->
+[verify_x509_rsa_sha1(self:pdf_read_document, sig:any, algo:string) : boolean ->
 	let byterange := get_list_integer_attr(sig, "ByteRange"),
 		x509 := (let cert := get_attribute(sig, "Cert")
 				in (case cert
 						(list
 							case cert[1]
-								(string Openssl/d2i_X509(cert[1]),
+								(string openssl_call("d2i_X509", list(cert[1])),
 								any error("bad Cert entry")),
-						string Openssl/d2i_X509(cert),
-						any error("bad Cert entry")) as Openssl/X509)),
-		key := Openssl/get_pubkey(x509),
-		digest := Openssl/d2i_octet_string(get_string_attr(sig, "Contents")),
-		ctx := Openssl/digest_context!(algo),
+						string openssl_call("d2i_X509", list(cert)),
+						any error("bad Cert entry")))),
+		key := openssl_call("get_pubkey", list(x509)),
+		digest := openssl_call("d2i_octet_string", list(get_string_attr(sig, "Contents"))),
+		ctx := openssl_call("digest_context!", list(algo)),
 		n := 0, p := self.original
-	in (Openssl/verify_init(ctx),
+	in (openssl_call("verify_init", list(ctx)),
 		set_index(p, 0),
 		for j in (1 .. length(byterange))
 			let i := byterange[j] as integer
@@ -613,16 +613,16 @@ invalid_signature <: exception()
 						while (i > 0 & not(eof?(p)))
 							(if (i >= 1024) i :- fread(p, s)
 							else (s := fread(p, i), i := 0),
-							Openssl/verify_update(ctx, s)))),
-		Openssl/verify_final(ctx, digest, key))]
+							openssl_call("verify_update", list(ctx, s))))),
+		(openssl_call("verify_final", list(ctx, digest, key)) as boolean))]
 
 
-[verify_pkcs7_sha1(self:pdf_read_document, sig:any, algo:Openssl/DIGEST_ALGORYTHMS) : boolean ->
+[verify_pkcs7_sha1(self:pdf_read_document, sig:any, algo:string) : boolean ->
 	let byterange := get_list_integer_attr(sig, "ByteRange"),
-		p7 := Openssl/d2i_PKCS7(get_string_attr(sig, "Contents")),
-		ctx := Openssl/digest_context!(algo),
+		p7 := openssl_call("d2i_PKCS7", list(get_string_attr(sig, "Contents"))),
+		ctx := openssl_call("digest_context!", list(algo)),
 		n := 0, p := self.original
-	in (Openssl/digest_init(ctx),
+	in (openssl_call("digest_init", list(ctx)),
 		set_index(p, 0),
 		for j in (1 .. length(byterange))
 			let i := byterange[j] as integer
@@ -633,8 +633,8 @@ invalid_signature <: exception()
 						while (i > 0 & not(eof?(p)))
 							(if (i >= 1024) i :- fread(p, s)
 							else (s := fread(p, i), i := 0),
-							Openssl/digest_update(ctx, s)))),
-		Openssl/verify(p7, Openssl/digest_final(ctx)))]
+							openssl_call("digest_update", list(ctx, s))))),
+		(openssl_call("verify", list(p7, openssl_call("digest_final", list(ctx)))) as boolean))]
 
 
 [verify(self:pdf_read_document) : boolean ->
