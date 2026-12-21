@@ -78,6 +78,26 @@ FAILED:integer := 0
       check("TOC contains entry text", find(s, "Introduction") > 0),
       check("TOC contains page number", find(s, "TOC") > 0))))
 
+// stream() regression: force_content_length is a zero-arg property and must be
+// invoked with funcall(..., void), not apply(..., list()).
+PDF_STREAM_HEADERS:list[string] := list<string>()
+[force_content_length() : void -> PDF_STREAM_HEADERS :add "FCL"]
+[header(h:string) : void -> PDF_STREAM_HEADERS :add h]
+
+(let d := Pdf/document!("A4", false) in
+  (Pdf/print_in_html(d),
+   ?>Stream body<? ,
+   Pdf/end_of_html(d),
+   let out := port!(),
+       old := use_as_output(out) in
+     (Pdf/stream(d, "test-stream.pdf"),
+      use_as_output(old),
+      let pdf := string!(out) in
+        (check("stream calls zero-arg force_content_length", "FCL" % PDF_STREAM_HEADERS),
+         check("stream sends Content-Type", exists(h in PDF_STREAM_HEADERS | h = "Content-Type: application/pdf")),
+         check("stream sends filename", exists(h in PDF_STREAM_HEADERS | find(h, "filename=\"test-stream.pdf\"") > 0)),
+         check("stream writes PDF", left(pdf, 8) = "%PDF-1.4")))))
+
 // Optional signature dependency: Pdf core does not require Openssl at load time
 (check("PDF core loaded without Openssl", Pdf.version = "v1.1.0"))
 

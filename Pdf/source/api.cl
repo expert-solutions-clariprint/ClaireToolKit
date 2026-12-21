@@ -141,7 +141,7 @@ unknown_element :: mClaire/new!(html_element)
 		hdr := get_value("header") in
 	(if (unknown?(fcl) | unknown?(hdr))
 		error("Pdf: HTTP streaming requires the Wcl/Http module"),
-	 apply(fcl as property, list()),
+	 funcall(fcl as property, void),
 	 apply(hdr as property, list("Content-Type: application/pdf")),
 	 apply(hdr as property, list("Content-Disposition: inline; filename=\"" /+ filename /+ "\"")),
 	 self_pdf(self))]
