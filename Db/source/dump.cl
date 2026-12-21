@@ -34,6 +34,18 @@
 	else
 		printSqlEscapedChars(trgt, xx as string)]
 
+[private/printSqlBlobHex(xx:port) : void ->
+	let hex := "0123456789abcdef" in
+	(princ("decode('"),
+	 set_index(xx, 0),
+	 while not(eof?(xx))
+		let chunk := fread(xx, 1024) in
+		(for i in (1 .. length(chunk))
+			let code := integer!(chunk[i]) in
+			(princ(string!(hex[(code / 16) + 1])),
+			 princ(string!(hex[(code and 15) + 1])))),
+	 princ("','hex')"))]
+
 [private/printValues(self:Database, trgt:Database, cs:list[Column]) : void
  -> let first? := true
  	in (for c in cs
@@ -47,11 +59,13 @@
 					let d := make_date(xx)
 					in princ(strftime(SQL_TYPES[c.sqlDataType + 1, trgt.driverType], d))
 				else if (xx % port) // blob
-					(if (trgt.driverType = MYSQL | trgt.driverType = PGSQL)
+					(if (trgt.driverType = PGSQL)
+						printSqlBlobHex(xx)
+					 else if (trgt.driverType = MYSQL)
 						(princ("'"),
 						 printSqlEscapedValue(trgt, xx),
 						 princ("'"))
-					else princ("?"))
+					 else princ("?"))
 				else printf("~A", xx))
 	 		else princ("NULL")))]
 

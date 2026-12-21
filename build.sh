@@ -32,7 +32,7 @@ CLMODULES=(
 	 # ------- 	ing Database Tools ----"
 	 "Db"
 	 "Mysql"
-#	 "Postgresql"
+	 "Postgresql"
 	 "Dbo"
 
 	 #------- 	ing Graphic Tools ----"

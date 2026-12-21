@@ -58,7 +58,8 @@ private/SQL_QUOTE[t:integer] : boolean := false
 
 // Quoted types
 (SQL_QUOTE[SQL_CHAR] := true,
-SQL_QUOTE[SQL_VARCHAR] := true)
+SQL_QUOTE[SQL_VARCHAR] := true,
+SQL_QUOTE[SQL_TEXT] := true)
 
 // drivers
 // sql types are strings function of (~P, ~D)

@@ -48,6 +48,9 @@ row :: property()
 	catch any
 		(mtformat(Db, "== Exception raised during query execution : \nSQL[~S]\n", DB_QUERY,
 						list(echoQuery(self))),
+		self.executed? := true,
+		self.pending? := false,
+		try closeCursor(self) catch any none,
 		close(exception!())),
 	self.executed? := true,
 	if (self.rowCount != -1)

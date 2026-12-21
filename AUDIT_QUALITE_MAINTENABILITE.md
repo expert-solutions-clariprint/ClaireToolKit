@@ -10,10 +10,10 @@
 ## 1. Synthèse exécutive
 
 - **31 modules audités** (30 demandés + `Postgresql`), dont **28 avec du code** et **3 coquilles vides** (`FastCgi`, `Py`, `WebAsset` ne contiennent qu'un `.DS_Store`).
-- **Note moyenne qualité/maintenabilité : ~1,98 / 5** sur les 28 modules avec code (l’ajout de `Postgresql` à 2/5 ne change pas l’ordre de grandeur).
+- **Note moyenne qualité/maintenabilité : ~1,98 / 5** sur les 28 modules avec code (avec `Postgresql` à 4/5).
 - **Aucun module n'atteint 4/5.** Un seul se détache (`Db`, 3,5/5) ; 18 modules sont à 2/5 ou moins.
 - **Points bloquants récurrents :** bugs critiques de logique ou de mémoire, absence quasi générale de tests automatisés et de CI, configuration de build codée en dur, code mort massif, documentation rare et souvent figée en 2006.
-- **3 modules sont vides** et **2 drivers PostgreSQL sont non compilables en l’état** : `Pgsql` (API `Db` obsolète) et `Postgresql` (conflit `pg_encoding_to_char` + ancien appel de port 32 bits dans `pgdriver.cpp`, confirmé par compilation).
+- **3 modules sont vides** et **1 driver PostgreSQL historique (`Pgsql`) reste non compilable/déprécié** ; `Postgresql` compile et ses 53 tests passent contre libpq 18.
 - **État Git à noter :** `Dotenv/init.cl` est modifié non commité, et `Dotenv/Dotenv/` + `Dotenv/go.work` sont non suivis.
 
 ### Tableau de synthèse
@@ -43,7 +43,7 @@
 | **Dotenv** | Chargement `.env` | 166 | Oui (25 checks) | README | **1,5/5 → 4/5** | P1 ✅ |
 | **Mysql** | Driver MySQL/MariaDB | 360 | Oui (21 checks) | README + HTML | **1,5/5 → 4/5** | P0/P1 ✅ |
 | **Pgsql** | Driver PostgreSQL | 59 | Non | Non | **1/5 (déprécié)** | P2 |
-| **Postgresql** | Driver PostgreSQL (libpq) | 355 | Non | HTML (2006) | **2/5** | P1 |
+| **Postgresql** | Driver PostgreSQL (libpq) | 359 | Oui (53 checks) | README | **2/5 → 4/5** | P1 ✅ |
 | **Openssl** | Wrapper OpenSSL | 2 790 | Oui (39 checks) | HTML + README | **1,5/5 → 4/5** | P0/P1 ✅ |
 | **Mail** | Email MIME/SMTP/POP | 1 719 | Oui (16 checks) | HTML (2006) | **1,5/5 → 3,5/5** | P1 ✅ |
 | **WclSite** | Framework web applicatif | 4 694 | Non | Non | **1,5/5 → 2,5/5** | P0/P1 ✅ |
@@ -86,6 +86,8 @@
 - **Mail (21/12/2026)** : 6 fichiers source morts et tests obsolètes supprimés, `smtp_from` respecté, dot-stuffing SMTP correct, `email!(from, tos)` conserve tous les destinataires, fichiers d'attachment fermés, date (`%M`), `hostname` sans fuite, boundary non quotée supportée, AUTH PLAIN corrigé/fermé, sockets fermées en cas d'erreur, 16 tests ajoutés. Score estimé : **3,5/5**.
 - **Pdf (21/12/2026)** : `end_stream` ferme correctement `streamport` et `streambuf` sans double fermeture, `source/output.cl` mort supprimé, `use_as_output`/ports protégés par `try/catch` et erreurs propagées, `fopen_source` remplacé par `fopen` (dépendance `Reader` retirée), `Openssl` devenu optionnel via chargement dynamique (signature/lecture), `stream` sans `eval(read(...))`, 12 tests ajoutés. Score estimé : **3,5/5**.
 - **Modules vides (21/12/2026)** : `FastCgi`, `Py` et `WebAsset` ne contenaient qu'un `.DS_Store` non suivi ; dossiers vides supprimés, aucun module fantôme conservé.
+- **Postgresql (21/12/2026)** : compilation libpq réparée, `pg_config`/portabilité, catalogue/tables/colonnes corrigés, cycle de vie `PGresult`/`PGconn`, échappement `PQescapeStringConn`, `PQconnectdbParams` + `host:port`, `PQunescapeBytea`, `dbCreateDatabase`, séquences de dump, `Db/connect!`, README et 53 tests d’intégration PostgreSQL. Score estimé : **4/5**.
+- **Db (21/12/2026, complément Postgresql)** : `SQL_TEXT` échappé dans les dumps, `bytea` PostgreSQL exporté en `decode(...,'hex')`, nettoyage de l’état des requêtes en échec (`pending?`/curseur) et tests existants toujours verts (24 checks).
 Le détail initial ci-dessous est conservé pour traçabilité.
 
 ---
@@ -99,16 +101,16 @@ Le détail initial ci-dessous est conservé pour traçabilité.
 - Conséquence : les régressions critiques (migrations `Dbo`, `Zlib`, `Mysql`, `Wcl`, parseur `Dotenv`…) ne peuvent pas être détectées automatiquement.
 
 ### 2.2 Documentation — rare, ancienne ou inexacte
-- **16 modules sans README ni documentation** : `Casper`, `Gantt`, `Md5`, `Dns`, `Gd`, `Json`, `Pgsql`, `Postgresql`, `WclSite`, `Dom`, `LibLocale`, `Sys`, `Dbo`, `WebLocale`, `Iconv`, `Xmlo`.
+- **15 modules sans README ni documentation** : `Casper`, `Gantt`, `Md5`, `Dns`, `Gd`, `Json`, `Pgsql`, `WclSite`, `Dom`, `LibLocale`, `Sys`, `Dbo`, `WebLocale`, `Iconv`, `Xmlo`.
 - 9 modules ont une doc HTML générée, souvent figée en **2006** et désynchronisée du code (`Http/doc/Http.html` v1.0.0 vs `init.cl` v1.1.0, `Openssl/doc/Openssl.html` antérieure à AES, `Pdf/doc/Pdf.html` sans JPEG ni API lecteur).
 - `Redis/readme.md` est **vide (0 octet)**.
 - `Openssl/README.md` référence `Darwin-arm-g++16.0.0` alors que l'arborescence locale utilise `Darwin-arm-g++21.0.0`.
 - Le `README.md` racine ne mentionne ni `Harbor`, ni `FastCgi`, ni `Py`, ni `WebAsset`, et contient un avertissement indiquant que les descriptions sont approximatives.
 
 ### 2.3 Build, configuration et portabilité
-- **Chemins et options codés en dur** : `/opt/local` (`Iconv/init.cl:20-21`, `Mysql/init.cl:10-15`, `Openssl/init.cl:15`), `/sw/lib` (`Gd/init.cl:8`), `/usr/local/pgsql/lib` (`Pgsql/init.cl:6`, `Postgresql/init.cl:27`), `/usr/lib/pgsql` et `-lpg` au lieu de `-lpq` (`Pgsql/init.cl:7`), chemins Windows (`Zlib/init.cl:5-17`, `Mysql/init.cl:7`, `Openssl/init.cl:7-12`).
+- **Chemins et options codés en dur** : `/opt/local` (`Iconv/init.cl:20-21`, `Mysql/init.cl:10-15`, `Openssl/init.cl:15`), `/sw/lib` (`Gd/init.cl:8`), `/usr/local/pgsql/lib` (`Pgsql/init.cl:6`), `/usr/lib/pgsql` et `-lpg` au lieu de `-lpq` (`Pgsql/init.cl:7`), chemins Windows (`Zlib/init.cl:5-17`, `Mysql/init.cl:7`, `Openssl/init.cl:7-12`).
 - `Mysql/init.cl:10` exécute `mysql_config` et écrit `Darwin_mysql_inc` dans le dossier module à chaque build.
-- **`build.sh` omet** `Dns`, `Pgsql`, `Postgresql` (commenté), `Dotenv`, `FastCgi`, `Py`, `WebAsset`.
+- **`build.sh` omet** `Dns`, `Pgsql`, `Dotenv`, `FastCgi`, `Py`, `WebAsset` (modules dépréciés ou supprimés).
 - **Métadonnées `init.cl` incohérentes** : versions `v0.0.0` pour `Casper`, `Gantt`, `Md5`, `Dom`, `Iconv`, `Xmlo` ; version commentée dans `Dotenv/init.cl:11` ; clé `version` dupliquée dans `Gd/init.cl:9,15`.
 - **Dépendances implicites ou manquantes** : `Db/init.cl` ne déclare pas `queryport.cpp` ; `WclSite` utilise `Openssl` sans le déclarer dans `uses` ; `Wcl/init.cl` charge `Sys` deux fois et déclare `Redis` sans usage apparent ; `Dbo` déclare un fichier vide `error.cl`.
 - `Pgsql` et `Postgresql` coexistent dans le dépôt avec des API différentes ; le module demandé `Pgsql` est le plus incomplet.
@@ -178,7 +180,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - ✅ **`WebLocale`** : corriger le sélecteur `MENU_ADMINISTRATION_LANGUES`, échapper les traductions HTML, supprimer le code mort.
 - ✅ **`Dns`** : vérifier tous les retours C, gérer la troncature UDP/TCP, distinguer les erreurs réseau d'un résultat vide, corriger le linkage Linux.
 - ✅ **`Db`** : dédupliquer `execute`/`printValues`, corriger `realloc`, aligner `config!`/`connect!`, déclarer `queryport.cpp`.
-- **`Postgresql`** : corriger la compilation (`pg_encoding_to_char` dans `pgdriver.h`, `Core.write_port->fcall((int)p, ...)` dans `pgdriver.cpp`), rendre `init.cl` portable (`pg_config`/libpq), corriger `dbColumns` (`adsrc`, `attnotnull`, defaults/`serial`, PK/types), la gestion de `PGresult`/`PGconn` (fuites/double free), l’échappement SQL/`PQescapeStringConn`, les connexions (`PQconnectdbParams`, échec), `dbCreateDatabase` (`owner`/`encoding`), les séquences de dump et ajouter README + tests.
+- ✅ **`Postgresql`** : compilation corrigée (`pgdriver.h`, API de port obsolète supprimée, `init.cl` avec `pg_config`, `build.sh`), `dbColumns` (`pg_get_expr`, `attnotnull`, `pg_get_serial_sequence`, PK/types), cycle de vie `PGresult`/`PGconn`, échappement via `PQescapeStringConn`, `PQconnectdbParams` + `host:port`, `dbCreateDatabase`, séquences de dump, `bytea` via `PQunescapeBytea`, README et 53 tests ajoutés.
 - ✅ **`Pdf`** : corriger `end_stream` (double `fclose` de `streamport`, `streambuf` jamais fermé en mode deflate, `writer.cl:210-221`) ; supprimer/merger `source/output.cl` (609 l. mortes) ; protéger les `use_as_output` par `try/finally` et vérifier les `fopen` (`api.cl:131-145,1407-1411,1501-1505`) ; ne plus imposer `Openssl`/`Reader` à tout le module.
 - ✅ **`Md5`** : vérifier/fermer `fopen`, corriger `memset(ctx, 0, sizeof(ctx))`, moderniser le C++.
 - **Modules vides `FastCgi`, `Py`, `WebAsset`** : soit les supprimer/archiver, soit les initialiser réellement (code, `init.cl`, README, build).
@@ -242,9 +244,15 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
   - Majeur — `init.cl:5-7` : Linux lie `-lpg` au lieu de `-lpq`, Darwin pointe `/usr/local/pgsql/lib` ; `include/pgsqldriver.h:9` inclut `<pgsql/libpq-fe.h>` non standard ; commentaires « Mysql » (`init.cl:2`, `pgsqldriver.cpp:13`) ; `connect!` attend `"Postgresql"` (`model.cl:38`) alors que le module s'appelle Pgsql et qu'un module `Postgresql/` distinct existe.
   - Mineur — ordre des champs `parseConnectionQuery` non documenté (`model.cl:29-30`) ; nombreux blocs commentés ; `mRes` non libéré avant réexécution (`pgsqldriver.cpp:81`).
 
-#### Postgresql — 2/5
+#### Postgresql — 4/5 (mis à niveau le 21/12/2026 ; état initial 2/5)
 - **Rôle :** driver PostgreSQL natif pour l’interface `Db`, fondé sur `libpq` (`PQconnectdb`, `PQexec`, `PQgetvalue`, etc.) ; 355 lignes `.cl` + 92 lignes C++ (`pgdriver.cpp`) + 2 en-têtes.
 - **Points forts :** driver le plus complet des deux modules PostgreSQL ; hérite de `Database`/`Query` ; connexion par `PQconnectdb`, requêtes SELECT/commandes, `bytea` décodé (`PQunescapeBytea_mem`), échappement SQL, transactions `BEGIN`/`COMMIT`/`ROLLBACK`, listage `pg_catalog` des tables/colonnes, `dbDuplicate`, `dbIndexExists?`/`dbTableInfo` absents mais hooks de dump et de séquences présents, gestion de l’encodage client (`PQclientEncoding`/`PQsetClientEncoding`), points d’entrée `Db/pg!` et `Db/connect!`.
+- **Corrections effectuées (21/12/2026) :**
+  - compilation réparée : `pgdriver.h` ne redéclare plus `pg_encoding_to_char`, `pgdriver.cpp` n’appelle plus `Core.write_port->fcall`, `init.cl` découvre libpq via `pg_config` (plus de chemins codés en dur ni de bibliothèques MySQL), `build.sh` inclut `Postgresql`, version `v1.1.0` ;
+  - `dbColumns` réécrit : `pg_get_expr(adef.adbin, ...)` au lieu d’`adsrc`, `attnotnull` correctement interprété, `pg_get_serial_sequence` pour `sqlAutoIncrement`, clé primaire et types étendus ;
+  - cycle de vie `PGresult`/`PGconn` corrigé (`PQclear` unique et remise à `NULL`, `pgHandle` remis à `NULL`, `dbFree`/`dbCloseCursor` sûrs) ;
+  - requêtes/connexions sûres : `PQconnectdbParams` avec support `hôte:port`, libération du handle en cas d’échec, échappement `PQescapeStringConn`, `dbCreateDatabase` corrigé (`dbowner`, validation d’encodage, fermeture en erreur), `bytea` décodé par `PQunescapeBytea` (hex et escape), séquences de dump fiables, `Db/connect!` ajouté ;
+  - tests d’intégration ajoutés (53 checks) contre PostgreSQL 18 et README rédigé ; les problèmes initiaux ci-dessous sont conservés pour traçabilité.
 - **Problèmes :**
   - **Critique (build)** — `init.cl` code en dur `/usr/local/pgsql/lib` et `/usr/local/pgsql/include` (`init.cl:24-33`) et copie même les bibliothèques MySQL dans la branche Windows (`:24-25`) ; `build.sh` commente `Postgresql` (`build.sh:35`). Une tentative de compilation avec libpq 18 (en ajustant les chemins) échoue ensuite sur deux erreurs C++ :
     - `include/pgdriver.h:10` redéclare `char *pg_encoding_to_char(int)` alors que `libpq-fe.h` fournit `const char *pg_encoding_to_char(int)` (conflit de type de retour ; fonction inutilisée).
@@ -529,7 +537,7 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 
 ## 5. Limites de l'audit
 
-- Analyse **statique complétée par des compilations/tests** pour les modules remédiés ; `Postgresql` a fait l’objet d’une tentative de compilation avec libpq 18 (MacPorts) confirmant les erreurs C++ signalées. Les conclusions sur `Pgsql` restent statiques (module déprécié).
+- Analyse **statique complétée par des compilations/tests** pour les modules remédiés ; `Postgresql` a été compilé et testé avec libpq 18/PostgreSQL 18 (MacPorts). Les conclusions sur `Pgsql` restent statiques (module déprécié).
 - Les notes `/5` sont une synthèse subjective et homogène des constats (structure, robustesse, tests, doc, build), pas une mesure automatique.
 - Les dossiers générés et dépendances tierces embarquées (`Zlib/zlibdll`, `Iconv/utf8_core.h`) n'ont pas été audités en profondeur au-delà de leur intégration.
 - L'audit sécurité est limité aux constats remontés pendant l'analyse qualité ; un audit sécurité dédié reste recommandé pour `WclSite`, `Openssl`, `Http`, `Wcl`, `Mail` et `WebLocale`.
