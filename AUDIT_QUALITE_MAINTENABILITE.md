@@ -33,7 +33,7 @@
 | **Iconv** | Conversion de jeux de caractères | 460 | Oui (ad hoc) | Non | **2/5** | P1 |
 | **Casper** | Serveur HTTP pré-forké | 450 | Oui (9 checks) | README | **2/5 → 4/5** | P1 |
 | **Gd** | Binding libgd | 539 | Non | Non | **2/5** | P1 |
-| **Wcl** | Runtime WebClaire/CGI | 2 253 | Non | HTML (2006) | **2/5** | **P0** |
+| **Wcl** | Runtime WebClaire/CGI | 2 350 | Oui (16 checks) | README + HTML | **2/5 → 3,5/5** | P1 |
 | **WebLocale** | Admin traductions WclSite | 166 | Non | Non | **2/5** | P1 |
 | **Sys** | Port syslog | 195 | Non | Non | **2/5** | P1 |
 | **Dbo** | ORM au-dessus de Db | 1 789 | Non | Non | **2/5** | **P0** |
@@ -62,6 +62,7 @@
 - **Casper (20/12/2026)** : suppression du doublon mort `source/server.cl`, correction de la création du fichier PID (test inversé), enregistrement de `SIGHUP` au démarrage, suppression du double `fclose` et des `unlink` non conditionnels, suppression du code de test embarqué, filtrage de l'environnement distant (`LD_*`, `DYLD_*`, noms invalides, bornes), `init.cl` nettoyé (`v1.1.0`), README et 9 tests ajoutés. Score estimé après correction : **4/5**.
 - **Http (20/12/2026)** : assainissement des noms de fichiers et composants d'upload (path traversal), extraction robuste du boundary et parsing `Content-Disposition`, `Content-Encoding: gzip` à la place de `Accept-Encoding`, gzip sortant réactivé, `CONTENT_LENGTH` vide/invalide géré, `chunker` sécurisé (`snprintf` + parsing contrôlé), `pwrite_port`/`parse_continue_header?` corrigés, `Host` avec port, codes de statut étendus, `init.cl` nettoyé (`v1.2.0`), README et 37 tests ajoutés. Score estimé après correction : **4/5**.
 - **Mysql (20/12/2026)** : suppression du driver C++ mort, `dbTables` via `SHOW TABLES` (compatible MySQL 8), correction `SHOW TABLE STATUS LIKE`, libération/remise à `NULL` des `MYSQL_RES`, `dbFetch` protégé, fermeture propre du handle, mapping de types étendu, `init.cl` sans fichier `Darwin_mysql_inc` et avec flags `mysql_config` compilés/linkés correctement, conversion UTF-8, README et 21 tests de mapping ajoutés. Score estimé après correction : **4/5**.
+- **Wcl (21/12/2026)** : cookie de session corrigé (`Set-Cookie` avec Path/Expires/HttpOnly/SameSite), IDs de session depuis `/dev/urandom`, `-wcl` renvoie 0 en succès, `session_auto_save` séparé de `session_started?`, `session_destroy`/`session_clean_but` fonctionnels sans `trace_file`, callbacks WCL factorisés, secrets masqués dans le dump d'environnement, `init.cl` nettoyé (`v1.1.0`), `mod_wcl.c` borné pour le socket UNIX et formats de chunks/pointeurs sécurisés, README et 16 tests ajoutés. Score estimé après correction : **3,5/5**.
 
 Le détail initial ci-dessous est conservé pour traçabilité.
 
@@ -243,16 +244,17 @@ Même hors périmètre sécurité approfondie, plusieurs constats sont trop grav
 - **Reste à faire / limites :** la lecture du corps multipart reste basée sur `boundary_reader`/`freadline` (les données binaires avec CRLF sont couvertes par les tests simples mais un test binaire exhaustif reste à ajouter) ; la doc HTML générée reste ancienne ; `output_gizped?` dépend du module `Zlib` (dont le bug `inflateEnd`/`deflateEnd` reste à corriger).
 - **Problèmes initiaux résolus :** path traversal upload, `Accept-Encoding` en réponse, gzip sortant désactivé, `CONTENT_LENGTH` vide en erreur, `sprintf` chunker, boundary/disposition fragiles, `heads` mort, `pwrite_port` non-descriptor, `Host` sans port, détection par préfixe, callbacks silencieux, bannières dupliquées, version/doc désynchronisées.
 
-#### Wcl — 2/5
-- **Rôle :** runtime WebClaire/CGI (handler, sessions, traces, rapports d'erreur HTML, options CLI) + module Apache `mod_wcl`, ~2 180 lignes `.cl` + `cgi/mod_wcl.c` (1 406 l.).
-- **Points forts :** bonne séparation `cgi/session/trace/error` ; documentation inline riche ; debugger HTML/JS avec backtrace ; sessions avec verrouillage ; doc d'installation Apache.
-- **Problèmes :**
-  - **Critique** — cookie de session envoyé via `Cookie:` au lieu de `Set-Cookie:` (`source/session.cl:148`) ; `cookie_path`/`cookie_date` jamais émis (`session.cl:219-235`, `cgi.cl:140-141`).
-  - **Critique** — ID de session faible en fallback PID+random (`source/session.cl:116-121`), lecture bloquante de `/dev/random` (`:101-112`).
-  - Majeur — `-wcl` termine toujours par `exit(1)` même en succès (`source/cgi.cl:314-318`) ; `session_destroy`/`session_clean_but` conditionnés à `known?(trace_file, ...)` donc no-op en usage normal (`session.cl:243,265`) ; `session_auto_save` détourne `session_started?` (`:237`).
-  - Majeur — `apply_wcl_callback` dupliqué 3× (`cgi.cl:211-267`) et recoupe `Http` (`Http/source/http_filter.cl:80`) ; `init.cl` charge `Sys` deux fois et déclare `Redis` inutilisé (`init.cl:5-12`) ; version `v1.0.0` vs `v1.1.0` dans `mod_wcl.c:103`.
-  - Majeur (`mod_wcl.c`) — monolithe 1 406 l. ; chunking dupliqué (`:851,1131`) ; `strcpy(unix_addr.sun_path, addr)` sans borne (`:1002`) ; macros maison `LION/CLPC/X64` et `%x` sur pointeurs 64 bits (`:91-97,851`) ; directive `WclCasperHost` mappée sur `set_wclcasperip` et descriptions erronées (`:465-468`).
-  - Mineur — HTML/JS IE volumineux (`error.cl:680-783`), fautes (`javacript_escaper` `error.cl:120`, « srcipt » `cgi.cl:295`), numérotation incohérente, dump d'environnement exposant les secrets en `WCL_DEBUG` (`error.cl:807-828`) ; aucun test ; doc 2006.
+#### Wcl — 3,5/5 (mis à niveau le 21/12/2026 ; état initial 2/5)
+- **Rôle :** runtime WebClaire/CGI (handler, sessions, traces, rapports d'erreur HTML, options CLI) + module Apache `mod_wcl`, ~2 350 lignes `.cl` + `cgi/mod_wcl.c`.
+- **État actuel :** sessions/cookies et IDs corrigés, gestion des options et callbacks fiabilisée, secrets masqués en debug, `mod_wcl.c` sécurisé sur les points critiques ; 16 tests passent (`tests/test.cl`).
+- **Corrections apportées :**
+  - `source/session.cl` : émission de `Set-Cookie: WCL_SESSION=<id>; Path=...; Expires=...; HttpOnly; SameSite=Lax` (uniquement hors session URL) ; génération d'ID 26 chiffres depuis `/dev/urandom` avec fallback non bloquant ; `session_auto_save` utilise un slot dédié `session_auto_save?` sans toucher `session_started?` ; `session_destroy`/`session_clean_but` ne sont plus conditionnés à `trace_file` ; typos corrigées.
+  - `source/cgi.cl` : slot `session_auto_save?`, `terminate_wcl_response` respecte l'auto-save, `-wcl` renvoie `0` en succès et `1` sur erreur, callbacks WCL factorisés via `apply_wcl_callback_list`, parsing cookie robuste avec `=` dans la valeur, textes d'aide corrigés.
+  - `source/error.cl` : dump d'environnement avec masquage des valeurs sensibles (`PASS`, `SECRET`, `TOKEN`, `COOKIE`, `SESSION`, `AUTH`, etc.).
+  - `cgi/mod_wcl.c` : copie du chemin de socket UNIX bornée, branche `CLPC` sûre, buffers de taille de chunk 32 octets avec `snprintf`/`%lx`, formats de pointeurs `%p`, descriptions de directives corrigées.
+  - `init.cl` : doublon `Sys` et dépendance `Redis` inutilisée retirés, version `v1.1.0` ; `README.md` ajouté ; tests `tests/test.cl` (16 checks).
+- **Reste à faire / limites :** `cgi/mod_wcl.c` reste un monolithe de 1 406 lignes non compilé dans les tests locaux (nécessite `apxs`) ; HTML/JS IE volumineux dans `error.cl` ; pas de test d'intégration Apache/CGI complet ; documentation HTML historique.
+- **Problèmes initiaux résolus :** cookie `Cookie:` au lieu de `Set-Cookie:`, path/expires non émis, ID de session faible/bloquant, `-wcl` toujours en erreur, `session_destroy`/`session_clean_but` no-op, `session_auto_save` détourné, duplication des callbacks, `init.cl` dupliqué/incohérent, `strcpy` non borné, chunking dupliqué, formats de pointeurs 64 bits, descriptions de directives, dump d'environnement exposant les secrets, absence de tests/README.
 
 #### WclSite — 1,5/5
 - **Rôle :** socle framework web : utilisateurs/groupes/droits, sessions, menus, formulaires, langues, certificats, monnaie, tickets, migrations DB. ~5 050 lignes utiles.

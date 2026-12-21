@@ -222,11 +222,7 @@ static void *merge_wcl_config(apr_pool_t *p, void *base, void *overrides) {
     wcl_per_dir_conf *parent = base;
 	wcl_per_dir_conf *child = overrides;
 	PRINT_DEBUG((dbg,"merge_wcl_config [%s] with [%s]\n", parent->confdir, child->confdir))
-	#ifdef X64
-	PRINT_DEBUG((dbg,"                 [%lu] with [%lx]\n",(unsigned long) parent, (unsigned long)child))
-	#else
-	PRINT_DEBUG((dbg,"                 [%lu] with [%x]\n",(unsigned long) parent, (unsigned long)child))
-	#endif
+	PRINT_DEBUG((dbg,"                 [%p] with [%p]\n",(void*) parent, (void*)child))
 	
 	c->userenv = apr_table_overlay(p, parent->userenv, child->userenv);
 	MERGE_STRING(command)
@@ -444,27 +440,27 @@ static const command_rec wcl_cmds[] = {
 	AP_INIT_TAKE1("WclSessionPath", set_wclsessionpath, NULL, OR_ALL,
 				"The path where session files are saved"),
 	AP_INIT_TAKE1("WclSessionName", set_wclsessionname, NULL, OR_ALL,
-				"The used for session (i.e. cookie name)"),
+				"The name used for session (i.e. cookie name)"),
 	AP_INIT_TAKE1("WclUploadPath", set_wcluploadpath, NULL, OR_ALL,
 				"The path where upload files are saved"),
 	AP_INIT_TAKE1("WclMaxPost", set_wclmaxpost, NULL, OR_ALL,
 				"POST limit in Mo"),
 	AP_INIT_TAKE1("WclTimeout", set_wcltimeout, NULL, OR_ALL,
-				"Maximum exectution time in second of the WCL child process"),
+				"Maximum execution time in seconds of the WCL child process"),
 	AP_INIT_TAKE1("WclSoapServer", set_wclsoapserver, NULL, OR_ALL,
-				"The path to the log file used by the WCL module"),
+				"Enable SOAP server mode for the WCL module"),
 	AP_INIT_TAKE1("WclAutoGzip", set_wclautogzip, NULL, OR_ALL,
 				"Enables Gzip compression on the fly (either default or an integer in the range 1-9)"),
 	AP_INIT_TAKE1("WclCasperIp", set_wclcasperip, NULL, OR_ALL,
-				"CASPER server host (may be the path of an UNIX domain socket)"),
+				"CASPER server address (IP, hostname or UNIX socket path)"),
 	AP_INIT_TAKE1("WclCasperHost", set_wclcasperip, NULL, OR_ALL,
-				"CASPER server host"),
+				"CASPER server hostname (IP, hostname or UNIX socket path)"),
 	AP_INIT_TAKE1("WclCasperPort", set_wclcasperport, NULL, OR_ALL,
 				"Port of a CASPER server"),
 	AP_INIT_TAKE2("WclUserEnv", set_wcluserenv, NULL, OR_ALL,
-				"Specify an additionnal environment variable"),
+				"Specify an additional environment variable"),
 	AP_INIT_TAKE1("WclDefaultIndex", set_wclindex, NULL, OR_ALL,
-				"Specify an additionnal environment variable"),
+				"Specify the default index file name"),
 	{NULL}};
 
 
@@ -848,13 +844,9 @@ static int process_wcl(request_rec *r, wcl_per_dir_conf *conf) {
             // Keep writing data to the child until done or too much time elapses with no progress or an error occurs.
 			if(ischunked) {
 				//<sb> re-chunk !
-				char chunksizestr[10];
-            	apr_size_t chunksize; 
-	#ifdef X64
-            	chunksize = apr_snprintf(chunksizestr, 10, "%lx\r\n", len);
-	#else
-            	chunksize = apr_snprintf(chunksizestr, 10, "%x\r\n", len);
-	#endif
+				char chunksizestr[32];
+				apr_size_t chunksize;
+				chunksize = apr_snprintf(chunksizestr, sizeof(chunksizestr), "%lx\r\n", (unsigned long)len);
             	if (apr_file_write_full(script_out, chunksizestr, chunksize, NULL) != APR_SUCCESS ||
             		apr_file_write_full(script_out, data, len, NULL) != APR_SUCCESS ||
             		apr_file_write_full(script_out, "\r\n", 2, NULL) != APR_SUCCESS)
@@ -999,7 +991,9 @@ int casper_connect(wcl_per_dir_conf *conf) {
 	    struct sockaddr_un unix_addr;
 		memset(&unix_addr, 0, sizeof(struct sockaddr_un));
 		unix_addr.sun_family = AF_UNIX;
-		strcpy(unix_addr.sun_path, addr);
+		if (strlen(addr) >= sizeof(unix_addr.sun_path))
+			return -1;
+		memcpy(unix_addr.sun_path, addr, strlen(addr) + 1);
 		fd = socket(AF_UNIX, SOCK_STREAM, 0);
 		if (fd < 0)
 			return -1;
@@ -1007,6 +1001,8 @@ int casper_connect(wcl_per_dir_conf *conf) {
 			close(fd);
 			return -1;
 		}
+	#else
+		return -1;
 	#endif
     } else {
     	struct sockaddr_in in_addr;
@@ -1128,9 +1124,9 @@ static int process_casper(request_rec *r, wcl_per_dir_conf *conf) {
             // Keep writing data to the child until done or too much time elapses with no progress or an error occurs.
 			if(ischunked) {
 				//<sb> re-chunk !
-				char chunksizestr[10];
-            	apr_size_t chunksize;
-            	chunksize = apr_snprintf(chunksizestr, 10, "%x\r\n", len);
+				char chunksizestr[32];
+				apr_size_t chunksize;
+				chunksize = apr_snprintf(chunksizestr, sizeof(chunksizestr), "%lx\r\n", (unsigned long)len);
             	if (casper_send(sock, chunksizestr, chunksize) < 0 ||
             		casper_send(sock, data, len) < 0 ||
             		casper_send(sock, "\r\n", 2) < 0)
@@ -1373,11 +1369,7 @@ static int start_casper_servers(apr_pool_t *pconf, apr_pool_t *plog, apr_pool_t 
 				// casper service when the config is freed
 				apr_pool_t *cleanup;
 				apr_pool_create(&cleanup, aconf->pool);
-	#ifdef X64
-				char *key = apr_psprintf(aconf->pool, "CASPER-CLEANUP-CONF(%lx)", aconf);
-	#else
-				char *key = apr_psprintf(aconf->pool, "CASPER-CLEANUP-CONF(%x)", aconf);
-	#endif
+				char *key = apr_psprintf(aconf->pool, "CASPER-CLEANUP-CONF(%p)", (void*)aconf);
 				apr_pool_userdata_set(aconf, key, stop_casper_server, cleanup);
 				PRINT_DEBUG((dbg,"Casper service started pid %d\n", aconf->casper_proc->pid))
 			}

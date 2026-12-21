@@ -98,33 +98,40 @@ session_default_file_storage <: session_storage()
 [claire/session_started?() : boolean -> wcl_handler_instance.session_started?]
 
 
-[rnew_session_id() : string
-->	if not(isfile?("/dev/random")) new_session_id()
-	else let v := make_string(26), rest := 26, cur := 1, rf := fopen("/dev/random","r"), sr := fread(rf,26), sri := 1
-		in (while (cur <= 26) (
-				let p := string!(integer!(sr[sri]))
-				in (sri :+ 1,
-					for i in (1 .. length(p))
-						(v[cur] := p[i],
-						cur :+ 1,
-						if (cur > 26) break()))),
-			fclose(rf),
-			v)]
+[private/session_fallback_id() : string ->
+	random!(now() * float!(getpid())),
+	(let v := make_string(26),
+		pi := string!(getpid()),
+		pl := length(pi)
+	in (for i in (1 .. pl) v[i] := pi[i],
+		let start := pl + 1
+		in (for i in (start .. 26) v[i] := char!(integer!('0') + random(10)),
+			v)))]
 
+[new_session_id() : string ->
+	if (isfile?("/dev/urandom"))
+		(let rf := fopen("/dev/urandom", "rb")
+		in (let id := (try
+							(let bytes := fread(rf, 26)
+							in (if (length(bytes) = 26)
+									(let v := make_string(26)
+									in (for i in (1 .. 26)
+											v[i] := char!(48 + (integer!(bytes[i]) mod 10)),
+										v))
+								else session_fallback_id()))
+						catch any
+							session_fallback_id())
+			in (fclose(rf),
+				id)))
+	else session_fallback_id()]
 
-
-[new_session_id() : string
-->  random!(now() * float!(getpid())),
-	(let v := make_string(26), pi := string!(getpid()), pl := length(pi) in (
-		for i in (1 .. pl) v[i] := pi[i],
-		pl :+ 1,
-		for i in (pl .. 26) v[i] := char!(integer!('0') + random(10)), v))]
+[rnew_session_id() : string -> new_session_id()]
 
 
 [private/session_start() : void ->
 	if not(wcl_handler_instance.session_started?)
 		(if wcl_handler_instance.Http/headers_out_sent?
-			error("Attemp to start a session whereas HTTP header already sent")
+			error("Attempt to start a session whereas HTTP header already sent")
 		else
 			(wcl_handler_instance.session_started? := true,
 			let sid := getenv("WCL_SESSION"),
@@ -145,7 +152,13 @@ session_default_file_storage <: session_storage()
 //					fclose(fopen(session_file(), "w")),
 					//[-100] == Starting a new session with id [~A] // getenv("WCL_SESSION")
 					),
-				header("Cookie: WCL_SESSION="/+ getenv("WCL_SESSION")),
+				if not(wcl_handler_instance.session_url?)
+					let cookie := "Set-Cookie: WCL_SESSION=" /+ getenv("WCL_SESSION") /+
+									"; Path=" /+ wcl_handler_instance.cookie_path
+					in (if known?(cookie_date, wcl_handler_instance)
+							cookie := cookie /+ "; Expires=" /+
+								strftime("%a, %d %b %Y %H:%M:%S GMT", wcl_handler_instance.cookie_date),
+						header(cookie /+ "; HttpOnly; SameSite=Lax")),
 				if load?
 					try let f := fopen(session_file(), "r")
 						in (if islocked?(f)
@@ -234,20 +247,15 @@ session_default_file_storage <: session_storage()
 	wcl_handler_instance.cookie_path := pth,
 	session_start()]
 
-[session_auto_save(auto_save?:boolean) : void => wcl_handler_instance.session_started? := auto_save?]
+[session_auto_save(auto_save?:boolean) : void =>
+	wcl_handler_instance.session_auto_save? := auto_save?]
 
 //<sb> @doc Session
-// session_destroy() detroys an existing session. If the associated file that
-// contain session datas then it is unlinked.
-[claire/session_destroy() : void -> 
-	if known?(trace_file, wcl_handler_instance)
-		//[-100] == Session destroy [~A] // getenv("WCL_SESSION"),
+// session_destroy() destroys an existing session. If the associated file
+// contains session data then it is unlinked.
+[claire/session_destroy() : void ->
 	try (if isfile?(session_file())
-			(unlink(session_file()),
-			//[-100] == Session file removed [~A] // session_file()
-			)
-		else //[-100] == No session file to remove
-		)
+			unlink(session_file()))
 	catch any
 		//[-100] == Failed to remove session file [~A] :\n~S // session_file(), exception!(),
 	setenv("WCL_SESSION="), //<sb> erase session id
@@ -259,11 +267,9 @@ session_default_file_storage <: session_storage()
 
 	
 //<sb> @doc Session
-// session_clean_but(l) removes all datas from a session execpt those
+// session_clean_but(l) removes all datas from a session except those
 // specified in l.
 [claire/session_clean_but(l:bag) : any ->
-	if known?(trace_file, wcl_handler_instance)
-		//[-100] == Session clean but [~A] // l,
 	wcl_handler_instance.session_started? := true,
 	for s in list{s in copy(wcl_handler_instance.registered_object)|not(s % l)}
 		($[s] := false,

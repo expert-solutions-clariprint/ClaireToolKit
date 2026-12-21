@@ -803,7 +803,13 @@ if (b.childNodes) {
 	color: red;'")]
 
 
-//<sb> in debug we also have an environment dump
+[private/sensitive_env_name?(env_name:string) : boolean ->
+	let n := upper(env_name)
+	in (find(n, "PASS") > 0 | find(n, "SECRET") > 0 | find(n, "TOKEN") > 0 |
+		find(n, "COOKIE") > 0 | find(n, "SESSION") > 0 | find(n, "AUTH") > 0 |
+		find(n, "API_KEY") > 0 | find(n, "PRIVATE") > 0 | find(n, "CREDENTIAL") > 0)]
+
+//<sb> in debug we also have an environment dump (sensitive values are redacted)
 [dump_environment(self:wcl_handler) : void ->
 	?><!--
 
@@ -819,11 +825,15 @@ if (b.childNodes) {
 				<table cellspacing=0 cellpadding=2><?
 					for i in (1 .. maxenv())
 						let e := environ(i),
-							pos= := find(e, "=")
-						in ( ?><tr><td><?== substring(e, 1, pos= - 1)
-								?><td><? if (pos= < length(e))
-											( ?><?== substring(e, pos= + 1, length(e)))
-										else ?><font color=red>empty</font><? )
+							pos= := find(e, "="),
+							env_name := substring(e, 1, pos= - 1),
+							env_val := (if (pos= < length(e)) substring(e, pos= + 1, length(e)) else "")
+						in ( ?><tr><td><?== env_name
+								?><td><? if (length(env_val) = 0)
+											( ?><font color=red>empty</font><? )
+										else if (sensitive_env_name?(env_name))
+											( ?><i>********</i><? )
+										else ( ?><?== env_val ?><? ))
 				?></table>
 	</table><? ]
 
