@@ -60,7 +60,9 @@ Openssl :: module(
 	made_of = list(
 		"common.cl",
 		"key.cl",
+		"key_ops.cl",
 		"x509.cl",
+		"x509_pem.cl",
 		"pkcs7.cl",
 		"pkcs8.cl",
 		"pkcs12.cl",

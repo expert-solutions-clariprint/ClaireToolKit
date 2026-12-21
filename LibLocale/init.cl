@@ -5,7 +5,7 @@
 
 LibLocale :: module(
 	uses = list(Core, Language, Sax),
-	made_of = list("model.cl", "locks.h", "locks.cpp"),
+	made_of = list("model.cl", "persistence.cl", "locks.h", "locks.cpp"),
 	source = "source",
 	version = "v1.1.0")
 

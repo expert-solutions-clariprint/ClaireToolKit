@@ -13,6 +13,8 @@ Pdf :: module(
 					"font.cl",
 					"css.cl",
 					"html.cl",
+					"html_layout.cl",
+					"html_flow.cl",
 					"png.cl", 
 					"reader.cl",
 					"writer.cl",
