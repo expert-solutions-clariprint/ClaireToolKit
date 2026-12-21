@@ -46,8 +46,15 @@ Les tests couvrent la génération des identifiants de session, l'en-tête
 `Set-Cookie` (path/expires/HttpOnly), `session_auto_save`, `session_destroy`
 sans `trace_file` et la rédaction des secrets dans le dump d'environnement.
 
-La compilation de `cgi/mod_wcl.c` nécessite les en-têtes Apache (`apxs`) et
-n'est pas couverte par les tests locaux.
+Le module Apache `cgi/mod_wcl.c` se compile avec `apxs` :
+
+```sh
+cd cgi
+apxs -c mod_wcl.c
+```
+
+(`apxs -c` compile uniquement ; utiliser `-a -i` pour installer et déclarer le
+module dans Apache.)
 
 ## Notes
 

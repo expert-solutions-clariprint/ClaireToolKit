@@ -111,7 +111,9 @@
 // *   Part 1: wcl_handler                                             *
 // *   Part 2: environment substitution                                *
 // *   Part 3: cmdline option                                          *
-// *   Part 4: session id managment                                    *
+// *   Part 4: session id management                                   *
+// *   Part 5: trace file support                                      *
+// *   Part 6: wcl fork interface                                      *
 // *********************************************************************
 
 
@@ -306,7 +308,7 @@ have_http_header_in?(self:string) : boolean ->
 		wcl_main())]  //<sb> no return
 
 // *********************************************************************
-// *   Part 4: session id managment                                    *
+// *   Part 4: session id management                                   *
 // *********************************************************************
 
 
@@ -344,11 +346,11 @@ have_http_header_in?(self:string) : boolean ->
 
 
 // *********************************************************************
-// *   Part 7: trace file support                                      *
+// *   Part 5: trace file support                                      *
 // *********************************************************************
 
 
-//<sb> @doc Misceleanous
+//<sb> @doc Miscellaneous
 // die() properly aborts the execution of the script and exits. If a session
 // has been started and no error where issued by the script then the session
 // is saved.
@@ -496,7 +498,7 @@ claire/soap_finish :: property(open = 3)
 //		- applies the matching load_wcl restriction which can be :
 //			- a compiled restriction chosen with wildcard matching on the path info
 //				(see look_for_compiled_include)
-//			- the generic handler which attempt to load a file on disk by script name mathing
+//			- the generic handler which attempt to load a file on disk by script name matching
 //				(see bellow)
 [handle_wcl_message(self:wcl_handler) : void ->
 	for r in list{r in wcl_startup_completed.restrictions|length(r.domain) = 1 & r.domain[1] = void}
@@ -513,7 +515,7 @@ script_loader(self:string) : void => none
 
 (inlineok?(script_loader @ string, "lambda[(self:string),none]"))
 
-//<sb> load a srcipt in the same way as load @ string but unlike the
+//<sb> load a script in the same way as load @ string but unlike the
 // standard claire load, load_wcl handles all errors internaly. In other
 // words local errors are supported which is kind for HTML dev in the sense
 // that element completions have a chance to occur.

@@ -21,7 +21,7 @@
 // appended
 
 // *********************************************************************
-// *   Part 4: debug tools                                             *
+// *   Part 1: debug tools                                             *
 // *********************************************************************
 
 /*[load_wcl(self:{"/wcl_edit.wcl"}) : void ->
@@ -96,7 +96,7 @@ SELF_HTML_FUNC :: (self_html @ any).functional //<sb> function cache
 
 
 // *********************************************************************
-// *   Part 4: report port                                             *
+// *   Part 2: report port                                             *
 // *********************************************************************
 
 report_indenter <: trace_indenter()
@@ -117,10 +117,10 @@ flush_port(self:report_indenter) : void ->
 			pend.Core/write_index := 0))
 
 
-javacript_escaper <: filter()
+javascript_escaper <: filter()
 
-javacript_escaper!(self:port) : javacript_escaper ->
-	filter!(javacript_escaper(), self)
+javascript_escaper!(self:port) : javascript_escaper ->
+	filter!(javascript_escaper(), self)
 
 //<sb> javascript_escaper is used to write a javascript
 // function argument (without '\n' or '"' ...)
@@ -128,7 +128,7 @@ javacript_escaper!(self:port) : javacript_escaper ->
 // string to a javascript call :
 // 			&quot; => &amp;quot;
 //  which is converted back by the HTML parser of the browser in &quot;
-write_port(self:javacript_escaper, buf:char*, len:integer) : integer ->
+write_port(self:javascript_escaper, buf:char*, len:integer) : integer ->
 	(externC("{char out[256]; char *travel = out;
 		CL_INT i = 0;
 		for(;i < len;i++) {
@@ -150,11 +150,16 @@ write_port(self:javacript_escaper, buf:char*, len:integer) : integer ->
 
 //<sb> do not use debug on the javascript escaper this would make
 // the debug code slower
-(Reader/NO_DEBUG_METHOD add (write_port @ javacript_escaper))
+(Reader/NO_DEBUG_METHOD add (write_port @ javascript_escaper))
+
+// Historical typo kept as a compatibility alias.
+javacript_escaper <: javascript_escaper()
+[javacript_escaper!(self:port) : javacript_escaper ->
+	filter!(javacript_escaper(), self)]
 
 
 // *********************************************************************
-// *   Part 4: reporting of objects (with embeded HTML inspector)      *
+// *   Part 3: reporting of objects (with embedded HTML inspector)     *
 // *********************************************************************
 
 start_end(self:bag) : tuple(string, string) ->
@@ -209,7 +214,7 @@ bag_link(self:bag, print?:boolean) : void ->
 		method funcall(SELF_HTML_FUNC, any, val, void),
 //		property funcall(SELF_HTML_FUNC, any, val, void),
 		bag bag_link(val, true),
-		any let b := close_target!(javacript_escaper!(blob!())),
+		any let b := close_target!(javascript_escaper!(blob!())),
 			p := use_as_output(b)
 		in ( ?><title><?== self ?></title><?
 			see(val),
@@ -234,7 +239,7 @@ bag_link(self:bag, print?:boolean) : void ->
 		method ?><?== val,
 //		property ?><?== val,
 		bag bag_link(val, false),
-		any let b := close_target!(javacript_escaper!(blob!())),
+		any let b := close_target!(javascript_escaper!(blob!())),
 			p := use_as_output(b)
 		in (see(val),
 			use_as_output(p),
@@ -264,7 +269,7 @@ bag_link(self:bag, print?:boolean) : void ->
 			(if unknown?(Core/dev, self)
 				printf("&lt;unconnected&nbsp;~S&gt;", owner(self))
 			else printf("&lt;~I~I&gt;",
-					let b := close_target!(javacript_escaper!(blob!())),
+					let b := close_target!(javascript_escaper!(blob!())),
 						p := use_as_output(b)
 					in (see(self.Core/dev),
 						use_as_output(p),
@@ -275,7 +280,7 @@ bag_link(self:bag, print?:boolean) : void ->
 					(for f in self.Core/dev.Core/filters
 						(if (f = self) princ("/*")
 						else printf("/"),
-						let b := close_target!(javacript_escaper!(blob!())),
+						let b := close_target!(javascript_escaper!(blob!())),
 							p := use_as_output(b)
 						in (see(f),
 							use_as_output(p),
@@ -286,7 +291,7 @@ bag_link(self:bag, print?:boolean) : void ->
 						if (f = self) princ("*"))))),
 		device
 			printf("&lt;*~I*~I&gt;",
-				let b := close_target!(javacript_escaper!(blob!())),
+				let b := close_target!(javascript_escaper!(blob!())),
 					p := use_as_output(b)
 				in (see(self),
 					use_as_output(p),
@@ -296,7 +301,7 @@ bag_link(self:bag, print?:boolean) : void ->
 					fclose(b)),		
 				(for f in self.Core/filters
 					(princ("/"),
-					let b := close_target!(javacript_escaper!(blob!())),
+					let b := close_target!(javascript_escaper!(blob!())),
 						p := use_as_output(b)
 					in (see(f),
 						use_as_output(p),
@@ -305,7 +310,7 @@ bag_link(self:bag, print?:boolean) : void ->
 						?></a><?
 						fclose(b))))),
 		any
-			let b := close_target!(javacript_escaper!(blob!())),
+			let b := close_target!(javascript_escaper!(blob!())),
 				p := use_as_output(b)
 			in (see(self),
 				use_as_output(p),
@@ -421,7 +426,7 @@ bag_link(self:bag, print?:boolean) : void ->
 					val_link(vval))]
 
 // *********************************************************************
-// *   Part 4: reporting trace lines                                   *
+// *   Part 5: reporting trace lines                                   *
 // *********************************************************************
 
 //<sb> each time a trace is issued Core calls restrictions
@@ -473,7 +478,7 @@ bag_link(self:bag, print?:boolean) : void ->
 (Reader/NO_DEBUG_METHOD add last(on_trace.restrictions) as method)
 
 // *********************************************************************
-// *   Part 4: error handling                                          *
+// *   Part 6: error handling                                          *
 // *********************************************************************
 
 [sigterm_handler() : void -> on_sigterm(wcl_handler_instance)]
@@ -630,7 +635,7 @@ soap_fatal_error :: property(open = 3)
 
 
 // *********************************************************************
-// *   Part 6: reporting of errors                                     *
+// *   Part 7: reporting of errors                                     *
 // *********************************************************************
 
 //<sb> prints a link to an editable source file.
@@ -671,7 +676,7 @@ soap_fatal_error :: property(open = 3)
 
 
 // *********************************************************************
-// *   Part 6: report dump                                             *
+// *   Part 8: report dump                                             *
 // *********************************************************************
 
 
@@ -691,73 +696,11 @@ function pop_info(txt, id) {
 	win.document.close();
 	win.focus();
 }
-function check_internet_explorer() {
-	if (navigator.appName.search("Explorer") != -1)
-		return true;
-	return false;
-}
-function check_internet_explorer_mac() {
-	if (check_internet_explorer())
-		return (navigator.platform.search("Mac") != -1);
-	return false;
-}
-function check_safari_mac() {
-	return (navigator.userAgent.search("Safari") != -1);
-}
 function changeMode(obj) {
-	var val = 'table-row';
-	if (check_internet_explorer())
-		val = 'block';
-	if (obj.style.display != 'none' ) {
-		obj.style.display = 'none';
-	} else {
-		obj.style.display = val;
-	}
-}
-var httpObj;
-var httpRecever;
-function getHttpRequestObject() {
-	var browser = navigator.appName;
-	if(browser == "Microsoft Internet Explorer") {
-		return new ActiveXObject("Microsoft.XMLHTTP");
-	} else {
-		return new XMLHttpRequest();
-	}
-}
-function getRessourceDataTxt(id,obj,url) {
-	httpRecever = obj;
-	httpObj = getHttpRequestObject();
-	httpObj.open('get', url + '?id=' + id);
-	httpObj.onreadystatechange = parseInfo;
-	httpObj.send('');
-	return false;
-}	
-function parseInfo() {
-	if(httpObj.readyState == 1){
-		httpRecever.value =  'Loading...';
-	}
-	if(httpObj.readyState == 4){
-		var answer = httpObj.responseText;
-		httpRecever.value = answer;
-	}
+	obj.style.display = (obj.style.display != 'none') ? 'none' : 'table-row';
 }
 </script>
 <? ]
-
-
-/*
-<script>
-var div = document.createElement('div');
-div.innerHTML = "<h1 style='background-color:red;border:solid lightgrey 1px'>You have errors</h1>";
-var b = document.body;
-if (b.childNodes) {
-	b.insertBefore(div, b.childNodes[0]);
-} else {
-	b.appendChild(div);
-}
-
-</script>
-*/
 
 //<sb> make a basic html completion - attempt to
 // reach a toplevel html element by adding closing

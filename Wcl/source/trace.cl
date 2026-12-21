@@ -1,6 +1,6 @@
 
 // *********************************************************************
-// *   Part 6: line indenter                                           *
+// *   Part 1: line indenter                                           *
 // *********************************************************************
 
 
@@ -50,7 +50,7 @@ write_port(self:trace_indenter, buf:char*, len:integer) : integer ->
 (Reader/NO_DEBUG_METHOD add (write_port @ trace_indenter))
 
 // *********************************************************************
-// *   Part 6: trace file support                                      *
+// *   Part 2: trace file support                                      *
 // *********************************************************************
 
 		
