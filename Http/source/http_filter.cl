@@ -1,7 +1,7 @@
 
 // *********************************************************************
 // * CLAIRE                                            Sylvain Benilan *
-// * model.cl                                                          *
+// * http_filter.cl                                                    *
 // * Copyright (C) 2005 xl. All Rights Reserved                        *
 // *********************************************************************
 
@@ -43,37 +43,26 @@ write_port(self:http_end, buf:char*, len:integer) : integer ->
 	write_port(self.source, buf, len)
 
 //<xp> output buffer check input for continue or abort http command
-// Todo : best management when connexion must abort (zera lenth chunk .. see HTTP RFC)
 pwrite_port(self:http_output, buf:char*, len:integer) : integer ->
-	(//[2] write_port(~S, ~S, ~S) // self,buf,len,
-	if not(self.input_device.source % descriptor)
-		//[1] ***** warning input devise is not a descriptor !!!,
-	read!(self.input_device.source),
-	write!(self.input_device.source),
-	if (select?())
-		(if (readable?(self.input_device.source) & not(eof?(self.input_device.source))) (
-			//[1] ***** Warning : we got input data ..,
-			if parse_continue_header?(self.input_device.source) //[1] continue .. OK
-			else //[1] ***** Warning the connexion must be aborted
-			),
-		write_port(self.source, buf, len))
-	else (
-		//[1] ***** Warning select?() return false,
-		0))
+	(if (self.input_device.source % descriptor)
+		(read!(self.input_device.source),
+		write!(self.input_device.source),
+		if (select?() & readable?(self.input_device.source) & not(eof?(self.input_device.source)))
+			(if not(parse_continue_header?(self.input_device.source))
+				error("Http: connection aborted while sending response"))),
+	write_port(self.source, buf, len))
 
 // <xp> Add support for receiving header during the sending process.
-// clean connection stop is to do.
 [parse_continue_header?(self:port) : boolean
-->	//[1] << parse_continue_header? : receive http header on ~S // self,
-	let head := freadline(self),
+->	let head := freadline(self),
 		lhead := lower(head),
-		heads := list<string>(),
 		continue? := true,
 		first? := true
-	in (while (head != "") (
-			if first?  continue? := match_wildcard?(lhead, "http/1.? 1?? continue")
-			else heads add head,
-			head := freadline(self.source)),
+	in (while (length(head) > 0)
+			(if first?
+				continue? := match_wildcard?(lhead, "http/1.? 1?? continue"),
+			head := freadline(self),
+			lhead := lower(head)),
 		continue?)]
 
 
@@ -82,17 +71,11 @@ pwrite_port(self:http_output, buf:char*, len:integer) : integer ->
 	in (mClaire/push!(val),
 		let m := find_which(self, start, owner(val))
 		in (if (case m (method m.domain[1] != void))
-				(//[-100] == Apply HTTP callback ~S(~S) // m, val,
-				try
-					(eval_message(self, m, start, false),
-					//[-100] == HTTP callback ~S(~S) applied // m, val
-					)
+				(try
+					eval_message(self, m, start, false)
 				catch any
-					//[-100] == HTTP callback ~S(~S) failed:\n~S // m, val, exception!()
-				)
-			else
-				//[-100] == HTTP callback ~S(~S) undefined // self, val
-			))]
+					printf(stderr, "**** HTTP callback ~S failed: ~S\n", m, exception!()))
+			else none))]
 
 
 //<sb> handler for (a subset of) the HTTP/1.1 protocol that
@@ -248,9 +231,8 @@ ensure_http_headers_sent(self:http_handler) : void ->
 			printf(self.low_output, "Expires: 0\r\n")),
 
 		//<sb> deal with the content encoding (compressed pages)
-		if not(have_http_header_out?(self, "Accept-Encoding"))
-			(//[-100] Accept-Encoding: gzip (default),
-			printf(self.low_output, "Accept-Encoding: gzip\r\n")),
+		if (self.output_gizped? & not(have_http_header_out?(self, "Content-Encoding")))
+			printf(self.low_output, "Content-Encoding: gzip\r\n"),
 		for h in self.headers_out
 			(if not(self.content-length? & find(lower(h), "content-type:") = 1)
 				(//[-100] ~A // h,
@@ -302,18 +284,42 @@ ensure_http_headers_sent(self:http_handler) : void ->
 		({200} "OK",
 		{201} "Created",
 		{202} "Accepted",
+		{203} "Non-Authoritative Information",
 		{204} "No Content",
+		{205} "Reset Content",
+		{206} "Partial Content",
+		{300} "Multiple Choices",
 		{301} "Moved Permanently",
 		{302} "Found",
+		{303} "See Other",
 		{304} "Not Modified",
+		{307} "Temporary Redirect",
+		{308} "Permanent Redirect",
 		{400} "Bad Request",
 		{401} "Unauthorized",
+		{402} "Payment Required",
 		{403} "Forbidden",
 		{404} "Not Found",
+		{405} "Method Not Allowed",
+		{406} "Not Acceptable",
+		{407} "Proxy Authentication Required",
+		{408} "Request Timeout",
+		{409} "Conflict",
+		{410} "Gone",
+		{411} "Length Required",
+		{412} "Precondition Failed",
+		{413} "Payload Too Large",
+		{414} "URI Too Long",
+		{415} "Unsupported Media Type",
+		{416} "Range Not Satisfiable",
+		{422} "Unprocessable Entity",
+		{429} "Too Many Requests",
 		{500} "Internal Server Error",
 		{501} "Not Implemented",
 		{502} "Bad Gateway",
 		{503} "Service Unavailable",
+		{504} "Gateway Timeout",
+		{505} "HTTP Version Not Supported",
 		any "Unknown Status")]
 
 
@@ -335,31 +341,28 @@ ensure_http_headers_sent(self:http_handler) : void ->
 // Note: the input is parsed such to read a www-form url encoded
 [initialize_from_cgi_env(self:http_handler) : void ->
 	//<sb> check the length of the input POST message
-	if (integer!(getenv("CONTENT_LENGTH")) > 0)
-		(if (isenv?("WCL_MAX_POST") &
-				integer!(getenv("CONTENT_LENGTH")) >
-					integer!(float!(getenv("WCL_MAX_POST")) * 1048576.0))
-			error("POST size exceeds allowed max size of ~AMo", getenv("WCL_MAX_POST")),
-		self.input := content_length_spy!(self.input))
-	else if (getenv("HTTP_TRANSFER_ENCODING") = "chunked")
-		self.input := chunker!(self.input)
-	else //<sb> handles the query string for GET message
-		self.input := blob!(getenv("QUERY_STRING")),
+	let content_length := parse_content_length(getenv("CONTENT_LENGTH"))
+	in (if (content_length > 0)
+			(if (isenv?("WCL_MAX_POST") &
+					content_length > integer!(float!(getenv("WCL_MAX_POST")) * 1048576.0))
+				error("POST size exceeds allowed max size of ~AMo", getenv("WCL_MAX_POST")),
+			self.input := content_length_spy!(self.input))
+		else if (getenv("HTTP_TRANSFER_ENCODING") = "chunked")
+			self.input := chunker!(self.input)
+		else //<sb> handles the query string for GET message
+			self.input := blob!(getenv("QUERY_STRING"))),
 	//<sb> check the content of the input message
 	if (find(getenv("HTTP_CONTENT_ENCODING"), "gzip") > 0)
 		self.input := buffer!(Zlib/gziper!(self.input), 4096),
 	handle_form_data_from_env(self),
 	//<sb> set the content of the output message
 	if isenv?("WCL_AVOID_GZIP")
-		//[-100] == Avoid gzip compression due to env var WCL_AVOID_GZIP
+		none
 	else if (find(upper(getenv("HTTP_USER_AGENT")), "MSIE") > 0)
-		//[-100] == Avoid gzip compression for MSIE client on ~S // self
+		none
 	else
-		(
-//		self.headers_out :add "Content-Encoding: gzip",
-		self.headers_out :add "Accept-Encoding: gzip",
-//		self.output_gizped? := true,
-		none),
+		(self.headers_out :add "Content-Encoding: gzip",
+		 self.output_gizped? := true),
 	use_as_output(self)]
 
 
@@ -403,14 +406,14 @@ ensure_http_headers_sent(self:http_handler) : void ->
 					if (not(match_wildcard?(lhead, "http/1.? 2?? *")) & raiseError)
 						error("http_parse_headers(~S) read an error status [~A]", self, head)					
 					)),
-			if (find(lhead, "content-encoding: ") = 1 & (find(lhead, "gzip") > 0 | find(lhead, "deflate") > 0))
+			if (find(lhead, "content-encoding:") = 1 & (find(lhead, "gzip") > 0 | find(lhead, "deflate") > 0))
 				compress? := true
-			else if (find(lhead, "transfer-encoding: ") = 1 & find(lhead, "chunked") > 0)
+			else if (find(lhead, "transfer-encoding:") = 1 & find(lhead, "chunked") > 0)
 				chunked? := true
-			else if (find(lhead, "content-length") = 1)
-				let t := explode(lhead, ": ")
+			else if (find(lhead, "content-length:") = 1)
+				let t := explode(lhead, ":")
 				in (if (length(t) > 1)
-						contenlength := integer!(trim(t[2]))),
+						contenlength := parse_content_length(t[2])),
 			head := freadline(self.low_input),
 			lhead := lower(head),
 			if eof?(self) error("http_parse_headers(~S) encountered a premature eof", self)),
@@ -510,7 +513,6 @@ on_http_response_done :: property(open = 3)
 //<sb> extract components from an URL
 explode_url(fullurl:string) : tuple(boolean, string, integer, string)
  -> let https? := match_wildcard?(fullurl, "https://*"),
- 		http? := not(https?),
  		url := (if https? substring(fullurl, 9, length(fullurl))
  				else if match_wildcard?(fullurl, "http://*")
  					substring(fullurl, 8, length(fullurl))
@@ -546,13 +548,15 @@ explode_url(fullurl:string) : tuple(boolean, string, integer, string)
 	let (https?, s, p, f) := explode_url(url)
 	in let c := (if https? Openssl/sclient!(s, p)
 				else client!(s, p)),
-		http := http_handler!(c)
+		http := http_handler!(c),
+		host := (if ((https? & p != 443) | (not(https?) & p != 80))
+					s /+ ":" /+ string!(p)
+				else s)
 	in (http.is_client? := true,
 		http.http_status_out := "POST " /+ f /+ " HTTP/1.1",
 		header(http, "User-Agent: CLAIRE v" /+ release() /+
 									", Http module " /+ Http.version),
-//		header(http, "Host: " /+ s /+ ":" /+ string!(p)),
-		header(http, "Host: " /+ s),
+		header(http, "Host: " /+ host),
 		http)]
 
 

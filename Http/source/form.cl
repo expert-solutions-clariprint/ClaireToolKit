@@ -133,7 +133,6 @@ claire/upload <: ephemeral_object(
  
 
 [add_form_var(v1:string, v2:any) : void ->
-	//[2] === add_form_var(~S, ~S) // v1, v2,
 	if (right(v1, 2) = "[]")
 		(v1 := substring(v1, 1, length(v1) - 2),
 		if not($[v1]) $[v1] := list<any>(),
@@ -181,21 +180,19 @@ claire/upload <: ephemeral_object(
 // *   Part 3: form data (application/x-www-form-urlencoded)           *
 // *********************************************************************
 
+[private/handle_form_pair(buf:string) : void ->
+	let eqpos := find(buf, "=")
+	in (if (eqpos > 0)
+			add_form_var(url_decode(substring(buf, 1, eqpos - 1)),
+						 url_decode(substring(buf, eqpos + 1, length(buf)))))]
+
 [handle_x_www_form_urlencoded(self:http_handler) : void ->
-	//[-100] === Handle x-www-form-urlencoded on ~S // self.input,
 	while not(eof?(self.input))
-		let buf := freadline(self.input, "&"),
-			l := explode(buf, "=") in
-				(if (length(l) = 2)
-					add_form_var(url_decode(l[1]), url_decode(l[2])))]
+		handle_form_pair(freadline(self.input, "&"))]
 
 [handle_x_www_form_urlencoded(self:http_handler, p:port) : void ->
-	//[-100] === Handle x-www-form-urlencoded on ~S // p,
 	while not(eof?(p))
-		let buf := freadline(p, "&"),
-			l := explode(buf, "=") in
-				(if (length(l) = 2)
-					add_form_var(url_decode(l[1]), url_decode(l[2])))]
+		handle_form_pair(freadline(p, "&"))]
 
 
 // *********************************************************************
@@ -203,22 +200,58 @@ claire/upload <: ephemeral_object(
 // *********************************************************************
 
 
+[private/safe_component(s:string) : string ->
+	let res := ""
+	in (for i in (1 .. length(s))
+			(let c := s[i],
+				code := integer!(c)
+			in (if ((code >= 48 & code <= 57) | (code >= 65 & code <= 90) |
+					(code >= 97 & code <= 122) | c = '_' | c = '-' | c = '.')
+					res :/+ string!(c)
+				else res :/+ "_")),
+		if (length(res) = 0 | res = "." | res = "..") "upload" else res)]
+
+[private/safe_filename(s:string) : string ->
+	let lastpos := 0
+	in (for i in (1 .. length(s))
+			(if (s[i] = '/' | s[i] = '\\')
+				lastpos := i),
+		let base := (if (lastpos = 0) s else substring(s, lastpos + 1, length(s)))
+		in safe_component(base))]
+
+[private/extract_boundary(ct:string) : string ->
+	let pos := find(lower(ct), "boundary=")
+	in (if (pos <= 0)
+			error("Http: multipart boundary not found in Content-Type ~S", ct),
+		let rest := substring(ct, pos + 9, length(ct)),
+			semi := find(rest, ";"),
+			raw := trim((if (semi > 0) substring(rest, 1, semi - 1) else rest))
+		in (if (length(raw) > 1 & raw[1] = '"' & raw[length(raw)] = '"')
+				raw := substring(raw, 2, length(raw) - 1),
+			if (length(raw) = 0)
+				error("Http: empty multipart boundary"),
+			"--" /+ raw))]
+
 [explode_content_disposition(line:string) : tuple(string, string, boolean) ->
 	let varname := "", varfilename := "", havefile? := false
-	in (for v in explode(rtrim(line), "; ")
-			let tmp := explode(substring(v,1,length(v) - 1),"\"")
-			in (if (length(tmp) = 1) tmp :add "",
-				case tmp[1]
-					({"name="} varname := tmp[2],
-					{"filename="}
-						(havefile? := true,
-						varfilename := tmp[2]))),
+	in (for part in explode(line, ";")
+			(let p := trim(part),
+				eqpos := find(p, "=")
+			in (if (eqpos > 1)
+					(let key := lower(trim(substring(p, 1, eqpos - 1))),
+						val := trim(substring(p, eqpos + 1, length(p)))
+					in (if (length(val) > 1 & val[1] = '"' & val[length(val)] = '"')
+							val := substring(val, 2, length(val) - 1),
+						if (key = "name")
+							varname := val
+						else if (key = "filename")
+							(havefile? := true,
+							varfilename := val))))),
 		tuple(varname, varfilename, havefile?))]
 
 
 [handle_multipart_form_data(self:http_handler, ct:string) : void ->
-	//[-100] === handle_multipart_form_data on ~S // self.input,
-	let boundary := ("--" /+ right(ct, length(ct) - find(ct,"boundary=") - 8)),
+	let boundary := extract_boundary(ct),
 		cdisp := "",
 		sub_ct := "",
 		i := self.input
@@ -227,29 +260,36 @@ claire/upload <: ephemeral_object(
 		in (if (find(lower(line), "content-disposition:") = 1)
 				cdisp := line,
 			if (find(lower(line), "content-type:") = 1)
-				sub_ct := substring(line, 15, length(line)),
+				(let colon := find(line, ":")
+				in (if (colon > 0)
+						sub_ct := trim(substring(line, colon + 1, length(line))))),
 			if (not(eof?(i)) & trim(line) = "" & length(cdisp) > 0)
 				let (varname, varfilename, havefile?) :=
 							 explode_content_disposition(cdisp)
 				in let br := boundary_reader!(i, boundary)
 				in (if havefile?
 						(if (length(varfilename) > 0)
-								let fu := upload(content_type = sub_ct,
-											original_path = varfilename,
-											file_size = 0,
-											file_folder = getenv("WCL_UPLOAD_FOLDER"),
-											original_name = last(explode(varfilename,"\\"))),
-									path := fu.file_folder /
-												getenv("WCL_SESSION_NAME") /+
-												"-" /+ getenv("WCL_SESSION") /+
-												"-" /+ varname /+
-												"-" /+ fu.original_name,
-									f := fopen(path, "w")
-								in (fu.file_path := path,
-									//[-100] == Upload ~A file [~A] // ct, path,
-									fu.file_size := freadwrite(br, f),
-									fclose(f),
-									add_form_var(varname, fu))
+								let folder := getenv("WCL_UPLOAD_FOLDER"),
+									safe_name := safe_filename(varfilename),
+									fu := upload(content_type = sub_ct,
+												original_path = varfilename,
+												file_size = 0,
+												file_folder = folder,
+												original_name = safe_name),
+									path := folder /
+												safe_component(getenv("WCL_SESSION_NAME")) /+
+												"-" /+ safe_component(getenv("WCL_SESSION")) /+
+												"-" /+ safe_component(varname) /+
+												"-" /+ safe_name
+								in (if (length(folder) = 0)
+										error("Http: WCL_UPLOAD_FOLDER is not set"),
+									let f := fopen(path, "wb")
+									in (try
+											(fu.file_path := path,
+											fu.file_size := freadwrite(br, f),
+											fclose(f))
+										catch any (fclose(f), close(exception!())),
+										add_form_var(varname, fu)))
 						else freadwrite(br, null!()))
 					else add_form_var(varname, fread(br)),
 					fclose(br),

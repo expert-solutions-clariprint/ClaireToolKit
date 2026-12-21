@@ -1,7 +1,7 @@
 
 // *********************************************************************
 // * CLAIRE                                            Sylvain Benilan *
-// * model.cl                                                          *
+// * port.cl                                                           *
 // * Copyright (C) 2005 xl. All Rights Reserved                        *
 // *********************************************************************
 
@@ -34,7 +34,7 @@ flush_port(self:chunker) : void ->
 		len := length(pend)
 	in (if (len > 0)
 			(self.add_empty_chunk? := true,
-			externC("char tmp[8]; sprintf(tmp,\"%x\\r\\n\", len)"),
+			externC("char tmp[32]; snprintf(tmp, sizeof(tmp), \"%lx\\r\\n\", (unsigned long)len)"),
 			write_port(self.target, externC("tmp",char*), externC("strlen(tmp)", integer)),
 			write_port(self.target, pend.Core/data, len),
 			write_port(self.target, externC("\"\\r\\n\"", char*), 2),
@@ -65,7 +65,10 @@ read_port(self:chunker, buf:char*, len:integer) : integer ->
 				let s := freadline(self.target, "\r\n"),
 					chunk_length := 0
 				in (if (length(s) = 0) s := freadline(self.target, "\r\n"),
-					externC("sscanf(s, \"%x\", &chunk_length)"),
+					externC("unsigned int _chunk_len = 0;"),
+					if (externC("sscanf(s, \"%x\", &_chunk_len)", integer) != 1)
+						error("Http: invalid chunk size ~S", s),
+					externC("chunk_length = _chunk_len;"),
 					set_length(pend, 0),
 					if (chunk_length = 0)
 						(freadline(self.target, "\r\n"),
@@ -95,9 +98,19 @@ content_length_spy <: filter(content_length:integer)
 // content_length_spy!(self, integer!(getenv("CONTENT_LENGTH"))).
 // The CONTENT_LENGTH environment variable is usualy sets in a CGI
 // environment.
+[parse_content_length(s:string) : integer ->
+	let t := trim(s)
+	in (if (length(t) = 0) 0
+		else
+			(for i in (1 .. length(t))
+				(let code := integer!(t[i])
+				in (if (code < 48 | code > 57)
+						error("Http: invalid Content-Length ~S", s)))),
+			integer!(t))]
+
 [content_length_spy!(self:port) : content_length_spy ->
 	let p := filter!(content_length_spy(), self)
-	in (p.content_length := integer!(getenv("CONTENT_LENGTH")),
+	in (p.content_length := parse_content_length(getenv("CONTENT_LENGTH")),
 		p)]
 
 //<sb> @doc Content length spy
@@ -284,12 +297,8 @@ write_port(self:html_watcher, buf:char*, len:integer) : integer ->
 
 
 // ***************************************************************************
-// * part 6: html_handler IO watcher                                         *
+// * part 6: bounded line reader                                             *
 // ***************************************************************************
-
-//<sb> html_watcher is used to save on disk both input and output
-// message that goes through the HTTP handler - intended for debug
-// purpose
 
 freadline_bounder <: device(src:port, max_bytes:integer, index:integer = 0)
 
