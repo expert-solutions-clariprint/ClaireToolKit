@@ -220,7 +220,9 @@ private/JsonParser <: ephemeral_object(
 [private/parse_object(self:JsonParser) : table ->
 	self.pos :+ 1, // skip '{'
 	skip_ws(self),
-	let res := table!()
+	// Keep the historical decode default (""): existing applications test
+	// missing form/API keys with (_in[k] != "").
+	let res := make_table(string, JSON_DATATYPE, "")
 	in (if (at(self, '}'))
 			self.pos :+ 1
 		else (let done? := false

@@ -19,7 +19,7 @@ Json/table!() : table
 
 | JSON | CLAIRE |
 |---|---|
-| object | `table` (clés `string`, valeur par défaut `unknown`) |
+| object | `table` (clés `string`, valeur par défaut `""` au décodage) |
 | array | `list` |
 | string | `string` |
 | number entier | `integer` |
@@ -54,8 +54,9 @@ Json/encode(Json/decode("[1,2,3]"), "out.json")
   substitution UTF-16).
 - Les nombres invalides (zéros en tête, exposant/fraction incomplets) et les
   virgules finales sont rejetés avec une erreur indiquant la position.
-- `null` est encodé depuis `unknown` ; une clé de table absente renvoie
-  `unknown`.
+- `null` est encodé depuis `unknown` ; une clé absente d'un objet décodé
+  renvoie `""` (compatibilité avec les applications existantes) tandis que
+  `Json/table!()` utilise `unknown` comme valeur par défaut.
 - Les références circulaires et les structures dépassant `MAX_DEPTH` (40)
   sont encodées comme `null`.
 

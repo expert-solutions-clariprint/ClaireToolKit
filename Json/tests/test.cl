@@ -69,10 +69,10 @@ FAILED:integer := 0
 	 check("decode object value", t["a"] = 1),
 	 check("decode object boolean", t["b"] = true),
 	 check("decode object null", unknown?(t["c"])),
-	 check("missing key is unknown", unknown?(t["missing"]))))
+	 check_eq("missing key is empty string", t["missing"], "")))
 (let t := Json/decode("{}") in
 	(check("decode empty object", t % table),
-	 check("decode empty object has no key", unknown?(t["anything"]))))
+	 check_eq("decode empty object missing key is empty string", t["anything"], "")))
 (check("decode array", (Json/decode("[1,2,3]") % list) & (length(Json/decode("[1,2,3]")) = 3)))
 (check("decode empty array", (Json/decode("[]") % list) & (length(Json/decode("[]")) = 0)))
 (let v := Json/decode("{\n  \"a\": 1,\n  \"b\": [true, false, null]\n}") in
