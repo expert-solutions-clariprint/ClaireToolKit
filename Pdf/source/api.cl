@@ -1826,14 +1826,15 @@ print_in_html <: Macro()
 [generate_entries(self:toc_entry, secname:string, upto_level:(1 .. 6)) : void ->
 	if known?(target, self)
 		let trgt := self.target,
+			oid := Core/Oid(trgt),
 			s := element_to_string(trgt),
 			lvl := trgt.level
 		in (if (length(s) > 0)
 				( ?><table class="TOC H<?= lvl ?>">
 						<tr>
 							<td class="TOC_INDENT">
-							<td class="TOC_ENTRY"><a href='##<? print(Core/Oid(trgt)) ?>'><?== s ?></a>
-							<td class="TOC_PAGENUM"><pageof target='<? print(Core/Oid(trgt)) ?>'>
+							<td class="TOC_ENTRY"><a href='##<? printf("~A", oid) ?>'><?== s ?></a>
+							<td class="TOC_PAGENUM"><pageof target='<? printf("~A", oid) ?>'>
 					</table><? )),
 	if (self.level + 1 <= upto_level)
 		for e in self.subitems

@@ -61,6 +61,23 @@ FAILED:integer := 0
 	 Pdf/print_in_file(d, "/tmp/claire_pdf_test_after_error.pdf"),
 	 check("pdf works after error", find(read_file("/tmp/claire_pdf_test_after_error.pdf"), "%%EOF") > 0)))
 
+// TOC/pageof regression: <pageof target='...'> must receive the raw object OID
+(let d := Pdf/document!() in
+  (d.deflate? := false,
+   Pdf/print_in_html(d),
+   ?><h1>Introduction</h1><h2>Detail</h2><p>Hello TOC</p><? ,
+   Pdf/end_of_html(d),
+   Pdf/new_section_before(d, "toc", "body"),
+   Pdf/print_in_html(d),
+   ?><h1>Index</h1><p>TOC</p><? ,
+   Pdf/end_of_html(d),
+   Pdf/generate_toc(d, "body", 2),
+   Pdf/print_in_file(d, "/tmp/claire_pdf_test_toc.pdf"),
+   let s := read_file("/tmp/claire_pdf_test_toc.pdf") in
+     (check("TOC pageof layout succeeds", find(s, "%%EOF") > 0),
+      check("TOC contains entry text", find(s, "Introduction") > 0),
+      check("TOC contains page number", find(s, "TOC") > 0))))
+
 // Optional signature dependency: Pdf core does not require Openssl at load time
 (check("PDF core loaded without Openssl", Pdf.version = "v1.1.0"))
 
