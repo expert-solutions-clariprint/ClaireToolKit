@@ -125,5 +125,17 @@ in (fwrite(body, p),
 
 (shell("rm -rf /tmp/claire_http_upload_test"))
 
+// --- urlencoded empty values must stay out of the $ table ----------
+(let p := port!(),
+	 h := Http/http_handler!(p)
+in (fwrite("filled=ok&empty=&zero=0&eq=a=b&encoded=hello+world", p),
+	set_index(p, 0),
+	Http/handle_x_www_form_urlencoded(h, p),
+	check_eq("urlencoded filled value", $["filled"], "ok"),
+	check("urlencoded empty value omitted", $["empty"] = false),
+	check_eq("urlencoded zero value kept", $["zero"], "0"),
+	check_eq("urlencoded equals kept", $["eq"], "a=b"),
+	check_eq("urlencoded plus decoded", $["encoded"], "hello world")))
+
 (printf("\n~A passed, ~A failed\n", PASSED, FAILED))
 (if (FAILED > 0) (exit(1)) else (exit(0)))

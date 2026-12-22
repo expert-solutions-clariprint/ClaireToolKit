@@ -183,8 +183,11 @@ claire/upload <: ephemeral_object(
 [private/handle_form_pair(buf:string) : void ->
 	let eqpos := find(buf, "=")
 	in (if (eqpos > 0)
-			add_form_var(url_decode(substring(buf, 1, eqpos - 1)),
-						 url_decode(substring(buf, eqpos + 1, length(buf)))))]
+			let name := url_decode(substring(buf, 1, eqpos - 1)),
+				val := url_decode(substring(buf, eqpos + 1, length(buf)))
+			in (// comme l'ancien parseur/explode : un champ vide n'est pas ajouté à $
+				if (length(name) > 0 & length(val) > 0)
+					add_form_var(name, val)))]
 
 [handle_x_www_form_urlencoded(self:http_handler) : void ->
 	while not(eof?(self.input))
