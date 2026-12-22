@@ -1,6 +1,6 @@
 # Harbor
 
-`Harbor` est un petit serveur d'API JSON pour Claire, construit au-dessus de
+`Harbor` est un serveur d'API JSON léger pour Claire, construit au-dessus de
 `Http`/`Wcl` et de `Json`. Le processus parent écoute sur un port TCP ou un
 socket UNIX, répartit les connexions sur des processus enfants pré-forkés,
 récolte les enfants terminés, applique un timeout et s'arrête proprement sur
