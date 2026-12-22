@@ -26,7 +26,7 @@ SKIP_BUILD="${SKIP_BUILD:-0}"
 export CLAIRE_LIBS
 
 DEFAULT_MODULES=(
-	Casper Db Dns Dom Dotenv Gantt Gd Http Iconv Json LibLocale Mail Md5
+	Casper Db Dns Dom Dotenv Gantt Gd Harbor Http Iconv Json LibLocale Mail Md5
 	Mysql Openssl Pdf Postgresql Redis Sax Sys Wcl Xmlo Zlib
 )
 INTEGRATION_MODULES=(Postgresql Redis)

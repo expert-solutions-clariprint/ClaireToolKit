@@ -1,15 +1,13 @@
-
-// init file for module ApiServer
-// created Tue Jan 27 13:41:40 2026 by claire v3.7.8
+// init file for module Harbor
 
 (use_module("Wcl"))
+(use_module("Json"))
 
 
 Harbor :: module(
-	uses = list(Wcl),
-	made_of = list("model.cl","server.cl"),
+	uses = list(Wcl, Json),
+	made_of = list("model.cl", "server.cl"),
 	source = "source",
-	version = "v1.0.0")
-
+	version = "v1.1.0")
 
 (load(Harbor))
