@@ -10,6 +10,18 @@ Crée un socket TLS connecté à `addr` sur le port `p`. La vérification de la
 chaîne de certificats et du nom d'hôte est activée (`SSL_VERIFY_PEER`,
 `SSL_set1_host`), avec TLS 1.2 minimum et ALPN HTTP/1.1.
 
+`sclient!(addr, p, ca_file)` utilise `ca_file` comme bundle de CA de confiance
+à la place des autorités système.
+
+### `ssl_context!(cert_file:string, key_file:string) : ssl_context`
+Crée le contexte serveur TLS 1.2+ à partir d'une chaîne de certificats PEM et
+d'une clé privée PEM. `ssl_accept(socket, ctx)` effectue la poignée de main
+côté serveur sur une connexion acceptée et retourne un `ssl_socket`.
+
+### `hmac(algo:DIGEST_ALGORYTHMS, secret:string, data:string) : string`
+Calcule un HMAC brut (octets) avec l'algorithme de digest demandé
+(`"sha256"`, etc.).
+
 ### `aes_encrypt(input:port, out:port, key:string) : port`
 Chiffre le contenu de `input` en AES-256-GCM et écrit dans `out` :
 `IV (16 octets) || ciphertext || tag GCM (16 octets)`.
@@ -48,7 +60,7 @@ Les tests couvrent :
 
 - `tests/aes.cl` : AES-256-GCM (round-trip, clé invalide, altération IV/chiffré/tag,
   données tronquées, données volumineuses) ;
-- `tests/core.cl` : digests, RSA, PEM/DER, X509, PKCS#8, PKCS#12 et PKCS#7.
+- `tests/core.cl` : digests, HMAC-SHA256, RSA, PEM/DER, X509, PKCS#8, PKCS#12 et PKCS#7.
 
 ## Notes
 

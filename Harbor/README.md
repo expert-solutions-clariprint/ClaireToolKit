@@ -93,6 +93,114 @@ Une route `GET /health` personnalisée dans l'application reste prioritaire sur
 ce health check intégré. Un autre verbe HTTP sur `/health` renvoie `405` quand
 aucune route applicative ne le gère.
 
+## Signatures HMAC optionnelles (requête et réponse)
+
+Harbor peut vérifier une signature HMAC-SHA256 sur les requêtes entrantes et
+signer les réponses sortantes. Le mécanisme est désactivé par défaut :
+
+```text
+-harbor-signature off      # défaut
+-harbor-signature meta     # métadonnées signées, corps non haché
+-harbor-signature digest   # métadonnées + SHA-256 du corps
+```
+
+Les clés et identifiants sont configurés par variables globales (à définir
+avant le démarrage du serveur, par exemple dans le fichier de routes) :
+
+```claire
+(Harbor/setSignatureMode("digest"))
+(Harbor/REQUEST_SIGNING_KEY := getenv("HARBOR_CLIENT_KEY"))
+(Harbor/RESPONSE_SIGNING_KEY := getenv("HARBOR_SERVER_KEY"))
+(Harbor/REQUEST_KEY_ID := "ecommerce")
+(Harbor/RESPONSE_KEY_ID := "solver")
+(Harbor/SIGNATURE_MAX_AGE := 300) // secondes, 0 = pas de contrôle d'horloge
+```
+
+Si une seule clé est renseignée, elle sert dans les deux sens ; il est
+recommandé d'utiliser deux secrets distincts.
+
+### Requête signée
+
+En-têtes attendus :
+
+- `X-Harbor-Key-Id` : identifiant de clé côté client ;
+- `X-Harbor-Timestamp` : horodatage Unix en secondes ;
+- `X-Harbor-Request-Id` : identifiant unique de requête ;
+- `X-Harbor-Content-SHA256` : SHA-256 hexadécimal du corps brut (mode
+  `digest` uniquement) ;
+- `X-Harbor-Request-Signature: v1=<hex>` : HMAC-SHA256 en hexadécimal.
+
+Chaîne canonique signée (séparateur `\n`) :
+
+```text
+harbor-request-v1
+METHOD
+raw_target
+timestamp
+request_id
+key_id
+body_digest
+```
+
+`raw_target` est le chemin et la query string bruts reçus (tels que dans
+`req.Http/http_url`). `body_digest` vaut `-` en mode `meta` et le SHA-256
+hexadécimal du corps brut en mode `digest`. Le serveur calcule le hash en un
+seul passage et met le corps en cache pour le handler : il ne relit pas le
+payload. Une requête absente/invalide reçoit `401`
+(`{"error":"invalid signature"}`). Le health check intégré `/health` reste
+public, sauf si l'application définit sa propre route sur `health`.
+
+### Réponse signée
+
+Harbor signe automatiquement les réponses produites par `send_json`,
+`send_error` et `send_response` :
+
+- `X-Harbor-Response-Signature: v1=<hex>` ;
+- `X-Harbor-Response-Key-Id` ;
+- `X-Harbor-Response-Timestamp` ;
+- `X-Harbor-Request-Id` : identifiant de la requête signée, renvoyé tel quel ;
+- `X-Harbor-Content-SHA256` : SHA-256 du corps brut (mode `digest`).
+
+Chaîne canonique :
+
+```text
+harbor-response-v1
+status
+content-type
+body_digest
+request_id
+timestamp
+key_id
+```
+
+Le hash porte sur les octets JSON/texte exacts envoyés (avant tout encodage
+HTTP éventuel), sans re-sérialisation. Le client doit vérifier la signature et
+le hash sur les octets bruts reçus avant de décoder le JSON, et vérifier que
+`X-Harbor-Request-Id` correspond à sa requête. Pour un handler qui écrit
+directement son corps, utiliser `Harbor/send_response(req, status,
+content_type, body)` afin de bénéficier de la signature.
+
+Les helpers `Harbor/sha256_hex`, `Harbor/hmac_sha256_hex`,
+`Harbor/request_signature_canonical` et `Harbor/response_signature_canonical`
+permettent au client de construire/vérifier exactement la même signature.
+
+## Port TLS
+
+Harbor peut écouter directement en TLS (TLS 1.2 minimum) :
+
+```sh
+./mon_serveur -f routes.cl -serve -listen-ssl 9443 \
+  -ssl-cert /etc/ssl/cert.pem -ssl-key /etc/ssl/key.pem
+```
+
+`-listen 9443 -ssl-cert ... -ssl-key ...` active également TLS. Sans
+`-listen-ssl`, il faut fournir à la fois `-ssl-cert` (chaîne PEM) et
+`-ssl-key` (clé privée PEM) ; sinon le démarrage échoue. Chaque processus
+Harbor n'a qu'un listener (TCP ou UNIX), TLS ou clair ; lancer deux processus
+si besoin HTTP + HTTPS. Le serveur TLS ne demande pas encore de certificat
+client : utiliser les signatures HMAC optionnelles pour l'authentification
+applicative, ou mTLS dans un proxy dédié.
+
 ## Authentification
 
 Le mode par défaut est `"none"` : toutes les requêtes sont refusées (`403`)
@@ -124,6 +232,10 @@ validation. Une application en mode `bearer` surcharge la propriété ouverte :
 | `-pid-file <path>` | Écrit le PID du processus parent dans `<path>` et le supprime à l'arrêt |
 | `-log-file <path>` | Ajoute les lignes de log dans `<path>` (défaut : `stderr`) |
 | `-harbor-auth <mode>` | Mode d'authentification (`none`, `allow-all`, `list`, `bearer`) |
+| `-harbor-signature <mode>` | Vérification/signature HMAC optionnelle (`off`, `meta`, `digest`) |
+| `-listen-ssl <port>` | Port TCP écouté en TLS (active `SERVER_SSL?`) |
+| `-ssl-cert <path>` | Chaîne de certificats PEM pour le listener TLS |
+| `-ssl-key <path>` | Clé privée PEM pour le listener TLS |
 
 ## Cycle de vie du serveur
 
@@ -176,8 +288,9 @@ Ou depuis la racine du dépôt :
 ./scripts/run-tests.sh Harbor
 ```
 
-Les 122 tests couvrent les options, les modes d'authentification, le décodage
-URL/query/JSON, les helpers PID, et des scénarios réseau réels : routage,
-`403`/`404`/`405`/`400`/`500`, surcharge de `Content-Type`, health check
-(enfants actifs et compteur global), timeout, limite `maxchild`, backlog,
-`gc()`, logs et signaux `SIGTERM`/`SIGHUP`/`SIGINT`.
+Les 159 tests couvrent les options, les modes d'authentification, le décodage
+URL/query/JSON, les helpers PID, les signatures HMAC `meta`/`digest`
+(requêtes, réponses, altération, expiration, mauvaise clé), TLS, et des
+scénarios réseau réels : routage, `403`/`404`/`405`/`400`/`500`, surcharge de
+`Content-Type`, health check (enfants actifs et compteur global), timeout,
+limite `maxchild`, backlog, `gc()`, logs et signaux `SIGTERM`/`SIGHUP`/`SIGINT`.
