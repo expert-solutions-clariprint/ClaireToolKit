@@ -482,7 +482,8 @@ on_http_response_done :: property(open = 3)
 		(fclose(self.low_output),
 		self.low_output := self.low_output.target),
 	case self.low_output
-		(socket linger(self.low_output),
+		(Openssl/ssl_socket fclose(self.low_output),
+		socket linger(self.low_output),
 		any fclose(self.low_output))]
 
 

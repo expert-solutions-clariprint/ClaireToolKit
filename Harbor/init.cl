@@ -2,12 +2,13 @@
 
 (use_module("Wcl"))
 (use_module("Json"))
+(use_module("Openssl"))
 
 
 Harbor :: module(
-	uses = list(Wcl, Json),
+	uses = list(Wcl, Json, Openssl),
 	made_of = list("model.cl", "server.cl"),
 	source = "source",
-	version = "v1.1.0")
+	version = "v1.2.0")
 
 (load(Harbor))

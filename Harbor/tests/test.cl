@@ -210,7 +210,101 @@ TEST_TMP:string := ""
 	Harbor/SERVE? := false,
 	Harbor/GC_INTERVAL := gc_interval,
 	Harbor/ALLOWED_TOKENS := list<string>(),
-	Harbor/setAuthMode(auth_mode))]
+	Harbor/setAuthMode(auth_mode),
+	Harbor/setSignatureMode("off"),
+	Harbor/SIGNATURE_MAX_AGE := 300,
+	Harbor/REQUEST_SIGNING_KEY := "",
+	Harbor/RESPONSE_SIGNING_KEY := "",
+	Harbor/REQUEST_KEY_ID := "",
+	Harbor/RESPONSE_KEY_ID := "harbor",
+	Harbor/SERVER_SSL? := false,
+	Harbor/SSL_CERT_FILE := "",
+	Harbor/SSL_KEY_FILE := "",
+	Harbor/SERVER_SSL_CONTEXT := unknown)]
+
+[response_header(raw:string, name:string) : string ->
+	let pos := find(raw, "\r\n\r\n"),
+		head := (if (pos > 0) substring(raw, 1, pos - 1) else raw),
+		target := lower(name) /+ ":",
+		res := ""
+	in (for line in explode(head, "\r\n")
+			(if (length(res) = 0 & find(lower(line), target) = 1)
+				(let sep := find(line, ":")
+				in (if (sep > 0)
+						res := trim(substring(line, sep + 1, length(line)))))),
+		res)]
+
+[sign_request_headers(http_method:string, target:string, body:string, mode:string,
+			ts:string, rid:string, kid:string, secret:string) : string ->
+	let digest := (if (mode = "digest") Harbor/sha256_hex(body) else "-"),
+		canonical := Harbor/request_signature_canonical(http_method, target, ts, rid, kid, digest),
+		sig := Harbor/hmac_sha256_hex(secret, canonical),
+		headers := "X-Harbor-Key-Id: " /+ kid /+ "\r\n"
+	in (headers :/+ "X-Harbor-Timestamp: " /+ ts /+ "\r\n",
+		headers :/+ "X-Harbor-Request-Id: " /+ rid /+ "\r\n",
+		if (mode = "digest")
+			headers :/+ "X-Harbor-Content-SHA256: " /+ digest /+ "\r\n",
+		headers :/+ "X-Harbor-Request-Signature: v1=" /+ sig /+ "\r\n",
+		headers)]
+
+[verify_signed_response(raw:string, mode:string, request_id:string,
+			response_key:string, key_id:string) : boolean ->
+	let sig_line := response_header(raw, "X-Harbor-Response-Signature"),
+		sig := (if (length(sig_line) >= 3 & substring(sig_line, 1, 3) = "v1=")
+					substring(sig_line, 4, length(sig_line))
+				else ""),
+		kid := response_header(raw, "X-Harbor-Response-Key-Id"),
+		ts := response_header(raw, "X-Harbor-Response-Timestamp"),
+		rid := response_header(raw, "X-Harbor-Request-Id"),
+		ct := response_header(raw, "Content-Type"),
+		body := response_body(raw),
+		digest := (if (mode = "digest") Harbor/sha256_hex(body) else "-"),
+		content_hash := response_header(raw, "X-Harbor-Content-SHA256"),
+		canonical := Harbor/response_signature_canonical(
+						response_status(raw), ct, digest, rid, ts, kid),
+		expected := Harbor/hmac_sha256_hex(response_key, canonical)
+	in (length(sig) > 0 &
+		lower(sig) = expected &
+		kid = key_id &
+		rid = request_id &
+		length(ts) > 0 &
+		(if (mode = "digest") content_hash = digest else true))]
+
+[create_test_cert(dir:string) : tuple(string,string) ->
+	let k := Openssl/rsa!(2048),
+		cert := Openssl/X509!(k),
+		cert_file := dir /+ "/cert.pem",
+		key_file := dir /+ "/key.pem"
+	in (Openssl/add_subject_entry(cert, "CN", "localhost"),
+		Openssl/add_subject_entry(cert, "O", "HarborTest"),
+		Openssl/set_issuer(cert, cert),
+		Openssl/set_serial(cert, 1),
+		Openssl/set_not_before(cert, -1),
+		Openssl/set_not_after(cert, 30),
+		Openssl/set_basic_constraints(cert, "critical,CA:true"),
+		Openssl/set_key_usage(cert, "critical,digitalSignature,keyEncipherment,keyCertSign"),
+		Openssl/set_subject_alt_name(cert, "DNS:localhost"),
+		Openssl/sign(cert, k),
+		Openssl/save_X509_pem(cert, cert_file),
+		let f := fopen(key_file, "w")
+		in (fwrite(Openssl/private2pem(k), f), fclose(f)),
+		tuple(cert_file, key_file))]
+
+[ssl_get(srv_port:integer, path:string, ca_file:string) : string ->
+	setenv("SSL_CERT_FILE=" /+ ca_file),
+	let c := sclient!("localhost", srv_port),
+		req := make_request("GET", path, "", ""),
+		res := ""
+	in (try
+			(fwrite(req, c),
+			flush(c),
+			let chunk := fread(c, 8192)
+			in (while (length(chunk) > 0)
+					(res :/+ chunk,
+					chunk := fread(c, 8192))))
+		catch any (res := ""),
+		try fclose(c) catch any none,
+		res)]
 
 // --------------------------------------------------------------------
 // Unit tests: auth, options, request helpers, PID helpers
@@ -254,6 +348,18 @@ TEST_TMP:string := ""
 	in (Harbor/option_respond("-unix-socket", l),
 		check_eq("option -unix-socket alias", Harbor/SERVER_SOCKET, "/tmp/harbor2.sock"),
 		Harbor/SERVER_SOCKET := ""),
+	let l := list<string>("18443")
+	in (Harbor/option_respond("-listen-ssl", l),
+		check("option -listen-ssl enables TLS", Harbor/SERVER_SSL? & Harbor/SERVER_PORT = 18443)),
+	let l := list<string>("/tmp/cert.pem")
+	in (Harbor/option_respond("-ssl-cert", l),
+		check_eq("option -ssl-cert", Harbor/SSL_CERT_FILE, "/tmp/cert.pem")),
+	let l := list<string>("/tmp/key.pem")
+	in (Harbor/option_respond("-ssl-key", l),
+		check_eq("option -ssl-key", Harbor/SSL_KEY_FILE, "/tmp/key.pem")),
+	Harbor/SERVER_SSL? := false,
+	Harbor/SSL_CERT_FILE := "",
+	Harbor/SSL_KEY_FILE := "",
 	let l := list<string>("4")
 	in (Harbor/option_respond("-maxchild", l),
 		check("option -maxchild", Harbor/MAX_CHILDREN = 4)),
@@ -310,6 +416,65 @@ TEST_TMP:string := ""
 		check("malformed json body raises",
 			throws(Harbor/json_body, list<any>(h))),
 		check("malformed json body marks bad request", Harbor/BAD_REQUEST?)),
+
+	check_eq("hmac sha256 helper",
+		Harbor/hmac_sha256_hex("key", "The quick brown fox jumps over the lazy dog"),
+		"f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"),
+	Harbor/setSignatureMode("meta"),
+	check_eq("signature mode normalized", Harbor/SIGNATURE_MODE, "meta"),
+	check("signature unknown mode rejected",
+		throws(Harbor/setSignatureMode, list<any>("bogus"))),
+	let l := list<string>("digest")
+	in (Harbor/option_respond("-harbor-signature", l),
+		check_eq("option -harbor-signature", Harbor/SIGNATURE_MODE, "digest")),
+	Harbor/SIGNATURE_MODE := "off",
+	Harbor/SIGNATURE_MAX_AGE := 300,
+	Harbor/REQUEST_SIGNING_KEY := "req-secret",
+	Harbor/RESPONSE_SIGNING_KEY := "resp-secret",
+	Harbor/REQUEST_KEY_ID := "client-01",
+	Harbor/RESPONSE_KEY_ID := "solver-01",
+	let ts := string!(integer!(now())),
+		canon := Harbor/request_signature_canonical("GET", "/ping", ts, "rid-meta", "client-01", "-"),
+		sig := Harbor/hmac_sha256_hex("req-secret", canon),
+		h := make_handler("/ping", list<string>(
+				"X-Harbor-Key-Id: client-01",
+				"X-Harbor-Timestamp: " /+ ts,
+				"X-Harbor-Request-Id: rid-meta",
+				"X-Harbor-Request-Signature: v1=" /+ sig))
+	in (h.Http/http_method := "GET",
+		Harbor/SIGNATURE_MODE := "meta",
+		Harbor/reset_request_context(),
+		check("meta request signature accepted", Harbor/verify_request_signature?(h)),
+		check_eq("request id captured from signature", Harbor/CURRENT_REQUEST_ID, "rid-meta"),
+		h.Http/http_url := "/other",
+		Harbor/reset_request_context(),
+		check("tampered target rejected", not(Harbor/verify_request_signature?(h))),
+		h.Http/http_url := "/ping",
+		Harbor/REQUEST_KEY_ID := "other-client",
+		Harbor/reset_request_context(),
+		check("unknown key id rejected", not(Harbor/verify_request_signature?(h))),
+		Harbor/REQUEST_KEY_ID := "client-01"),
+	let h := make_handler("/ping", list<string>())
+	in (Harbor/CURRENT_REQUEST_ID := "rid-resp",
+		Harbor/sign_response(h, 200, "text/plain", "hello"),
+		let sig_line := Http/get_http_header_out(h, "X-Harbor-Response-Signature") as string,
+			kid_line := Http/get_http_header_out(h, "X-Harbor-Response-Key-Id") as string,
+			ts_line := Http/get_http_header_out(h, "X-Harbor-Response-Timestamp") as string,
+			sig_h := trim(substring(sig_line, find(sig_line, ":") + 1, length(sig_line))),
+			kid := trim(substring(kid_line, find(kid_line, ":") + 1, length(kid_line))),
+			ts_h := trim(substring(ts_line, find(ts_line, ":") + 1, length(ts_line))),
+			sig := (if (length(sig_h) >= 3 & substring(sig_h, 1, 3) = "v1=")
+						substring(sig_h, 4, length(sig_h)) else ""),
+			canon := Harbor/response_signature_canonical(200, "text/plain", "-",
+						"rid-resp", ts_h, kid),
+			expected := Harbor/hmac_sha256_hex("resp-secret", canon)
+		in (check("meta response signature header added", length(sig) > 0),
+			check_eq("meta response signature verifies", sig, expected))),
+	Harbor/SIGNATURE_MODE := "off",
+	Harbor/REQUEST_SIGNING_KEY := "",
+	Harbor/RESPONSE_SIGNING_KEY := "",
+	Harbor/REQUEST_KEY_ID := "",
+	Harbor/RESPONSE_KEY_ID := "harbor",
 
 	let pidfile := TEST_TMP /+ "/unit.pid"
 	in (Harbor/PID_FILE := pidfile,
@@ -512,6 +677,100 @@ TEST_TMP:string := ""
 		check_eq("SIGHUP exit code", string!(wait_child_code(srv, 3000)), "0"),
 		check("pid file removed after SIGHUP", not(isfile?(pidf))))]
 
+[test_signature_server() : void ->
+	let srv_port := 22000 + ((getpid() + 4) mod 10000),
+		logf := TEST_TMP /+ "/sign.log",
+		pidf := TEST_TMP /+ "/sign.pid",
+		srv := (configure_server(srv_port, 1, 1000, "allow-all", logf, pidf, 0),
+				Harbor/setSignatureMode("digest"),
+				Harbor/REQUEST_SIGNING_KEY := "req-secret",
+				Harbor/RESPONSE_SIGNING_KEY := "resp-secret",
+				Harbor/REQUEST_KEY_ID := "client-01",
+				Harbor/RESPONSE_KEY_ID := "solver-01",
+				Harbor/SIGNATURE_MAX_AGE := 300,
+				spawn_server())
+	in (check("signature server accepts connections", connect_wait(srv_port, 3000)),
+		let resp := get_request(srv_port, "/ping")
+		in (check_eq("unsigned request rejected", string!(response_status(resp)), "401"),
+			check_eq("unsigned request body", response_body(resp), "{\"error\":\"invalid signature\"}")),
+		let resp := get_request(srv_port, "/health")
+		in check_eq("health bypasses signature", string!(response_status(resp)), "200"),
+		let ts := string!(integer!(now())),
+			headers := sign_request_headers("GET", "/ping", "", "digest", ts,
+						"req-get-1", "client-01", "req-secret"),
+			resp := raw_http(srv_port, make_request("GET", "/ping", headers, ""))
+		in (check_eq("signed GET status", string!(response_status(resp)), "200"),
+			check_eq("signed GET body", response_body(resp), "\"pong\""),
+			check("signed GET response verifies",
+				verify_signed_response(resp, "digest", "req-get-1", "resp-secret", "solver-01")),
+			let tampered := (if (find(resp, "pong") > 0)
+								substring(resp, 1, find(resp, "pong") - 1) /+ "ponx" /+ "\""
+							else resp)
+			in check("tampered response fails verification",
+				not(verify_signed_response(tampered, "digest", "req-get-1",
+						"resp-secret", "solver-01")))),
+		let body := "{\"a\":1}",
+			ts := string!(integer!(now())),
+			headers := sign_request_headers("POST", "/echo", body, "digest", ts,
+						"req-post-1", "client-01", "req-secret"),
+			resp := raw_http(srv_port, make_request("POST", "/echo",
+						headers /+ "Content-Type: application/json\r\n", body))
+		in (check_eq("signed POST body status", string!(response_status(resp)), "201"),
+			let obj := Json/decode(response_body(resp)) as table,
+				got := obj["got"] as table
+			in check_eq("signed POST body value", string!(got["a"]), "1"),
+			check("signed POST response verifies",
+				verify_signed_response(resp, "digest", "req-post-1", "resp-secret", "solver-01"))),
+		let body := "{\"a\":1}",
+			ts := string!(integer!(now())),
+			headers := sign_request_headers("POST", "/echo", "{\"a\":2}", "digest", ts,
+						"req-bad-body", "client-01", "req-secret")
+		in check_eq("tampered request body rejected",
+			string!(response_status(raw_http(srv_port, make_request("POST", "/echo",
+				headers /+ "Content-Type: application/json\r\n", body)))), "401"),
+		let ts := string!(integer!(now()) - 1000),
+			headers := sign_request_headers("GET", "/ping", "", "digest", ts,
+						"req-old", "client-01", "req-secret")
+		in check_eq("expired request timestamp rejected",
+			string!(response_status(raw_http(srv_port, make_request("GET", "/ping", headers, "")))), "401"),
+		let ts := string!(integer!(now())),
+			headers := sign_request_headers("GET", "/ping", "", "digest", ts,
+						"req-wrong-key", "client-01", "bad-secret")
+		in check_eq("wrong request key rejected",
+			string!(response_status(raw_http(srv_port, make_request("GET", "/ping", headers, "")))), "401"),
+		let ts := string!(integer!(now())),
+			headers := sign_request_headers("GET", "/ping", "", "digest", ts,
+						"req-wrong-kid", "wrong-client", "req-secret")
+		in check_eq("wrong request key id rejected",
+			string!(response_status(raw_http(srv_port, make_request("GET", "/ping", headers, "")))), "401"),
+		try kill(srv, SIGTERM) catch any none,
+		check_eq("signature server exit code", string!(wait_child_code(srv, 3000)), "0"),
+		check("signature server pid file removed", not(isfile?(pidf))))]
+
+[test_ssl_server() : void ->
+	let srv_port := 22000 + ((getpid() + 5) mod 10000),
+		logf := TEST_TMP /+ "/ssl.log",
+		pidf := TEST_TMP /+ "/ssl.pid",
+		(cert_file, key_file) := create_test_cert(TEST_TMP),
+		srv := (configure_server(srv_port, 1, 1000, "allow-all", logf, pidf, 0),
+				Harbor/SERVER_SSL? := true,
+				Harbor/SSL_CERT_FILE := cert_file,
+				Harbor/SSL_KEY_FILE := key_file,
+				spawn_server())
+	in (check("SSL server pid file created", wait_file(pidf, 1500)),
+		let resp := ssl_get(srv_port, "/ping", cert_file)
+		in (check_eq("HTTPS GET status", string!(response_status(resp)), "200"),
+			check_eq("HTTPS GET body", response_body(resp), "\"pong\"")),
+		let plain := raw_http_timeout(srv_port,
+						make_request("GET", "/ping", "", ""), 500)
+		in check("plain HTTP rejected on TLS port",
+			find(plain, "pong") = 0),
+		let resp := ssl_get(srv_port, "/health", cert_file)
+		in check_eq("HTTPS health status", string!(response_status(resp)), "200"),
+		try kill(srv, SIGTERM) catch any none,
+		check_eq("SSL server exit code", string!(wait_child_code(srv, 3000)), "0"),
+		check("SSL server pid file removed", not(isfile?(pidf))))]
+
 // --------------------------------------------------------------------
 // Run
 // --------------------------------------------------------------------
@@ -523,6 +782,8 @@ TEST_TMP:string := ""
  test_main_server(),
  test_lifecycle_server(),
  test_auth_server(),
+ test_signature_server(),
+ test_ssl_server(),
  test_debug_server(),
  shell("rm -rf " /+ TEST_TMP))
 

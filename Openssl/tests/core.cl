@@ -28,6 +28,14 @@ FAILED:integer := 0
 		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
 
 // --- RSA key, signature, PEM ----------------------------------------
+(check_eq("hmac sha256",
+	Openssl/string2hex(Openssl/hmac("sha256", "key",
+		"The quick brown fox jumps over the lazy dog")),
+	"f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"))
+(check_eq("hmac sha256 empty message",
+	Openssl/string2hex(Openssl/hmac("sha256", "key", "")),
+	"5d5d139563c95b5967b9bd9a8c9b233a9dedb45072794cd232dc1b74832607d0"))
+
 (let k := Openssl/rsa!(1024) in
 	(check("rsa key type", Openssl/key_type(k) = "RSA"),
 	 check("rsa key bits", Openssl/key_bits(k) = 1024),

@@ -77,9 +77,10 @@ Openssl :: module(
 		"<openssl/x509v3.h>",
 		"<openssl/x509_vfy.h>",
 		"<openssl/evp.h>",
+		"<openssl/hmac.h>",
 		"<openssl/aes.h>",
 		"<openssl/pkcs12.h>"),
 	source = "source",
-	version = "v1.1.0")
+	version = "v1.2.0")
 
 (load(Openssl))

@@ -8,6 +8,6 @@ Http :: module(
 	uses = list(Zlib, Openssl, Serialize),
 	made_of = list("port.cl", "http_filter.cl", "form.cl"),
 	source = "source",
-	version = "v1.2.0")
+	version = "v1.2.1")
 
 (load(Http))

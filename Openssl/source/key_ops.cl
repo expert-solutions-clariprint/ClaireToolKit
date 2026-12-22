@@ -87,6 +87,23 @@ free!(self:digest_context) : void ->
 digest_filter <: filter(context:digest_context, digest:string)
 
 // @doc Message digest, signing, verifying
+// hmac(algo, key, msg) computes an HMAC with the given digest algorithm.
+[hmac(algo:DIGEST_ALGORYTHMS, secret:string, data:string) : string ->
+	let md := (if (algo = "null") externC("(EVP_MD*)EVP_md_null()", EVP_MD*)
+				else externC("(EVP_MD*)EVP_get_digestbyname(algo)", EVP_MD*))
+	in let klen := length(secret),
+		mlen := length(data)
+	in (if (externC("(md == NULL ? CTRUE : CFALSE)", boolean))
+			error("hash function unavailable for ~A algo", algo),
+		externC("unsigned char hmac_out[EVP_MAX_MD_SIZE]; unsigned int hmac_len = 0;"),
+		if (externC("(HMAC(md, (const unsigned char*)secret, klen, (const unsigned char*)data, mlen, hmac_out, &hmac_len) == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		externC("ClEnv->bufferStart()"),
+		externC("ClEnv->pushAttempt(hmac_len)"),
+		externC("memcpy(ClEnv->buffer, hmac_out, hmac_len)"),
+		copy(externC("ClEnv->buffer", string), externC("hmac_len", integer)))]
+
+// @doc Message digest, signing, verifying
 // digest_filter!(self, algo) creates filter that internaly manage a digest context.
 // Everything written through this filter is used to update the internal state of the
 // digest. Once the returned filter is closed one can find the digest value in the

@@ -8,6 +8,10 @@ MAX_CHILDREN:integer := 10       // max simultaneous children (0 = no fork, debu
 TIMEOUT:integer := 30000         // child timeout in milliseconds (0 = disabled)
 SERVER_PORT:integer := 9090      // default listen port
 SERVER_SOCKET:string := ""       // optional UNIX socket path
+SERVER_SSL?:boolean := false     // wrap accepted connections in TLS
+SSL_CERT_FILE:string := ""       // server certificate/chain PEM file
+SSL_KEY_FILE:string := ""        // server private key PEM file
+SERVER_SSL_CONTEXT:(Openssl/ssl_context U {unknown}) := unknown
 SERVE?:boolean := false          // active server mode
 PID_FILE:string := ""            // optional PID file path
 HAVE_PID_FILE?:boolean := false
@@ -56,6 +60,18 @@ option_usage(self:{"-listen-socket", "-unix-socket"}) : tuple(string,string,stri
 	tuple("UNIX socket", "-listen-socket <file:path>",
 			"Listens on a UNIX domain socket instead of a TCP port.")
 
+option_usage(self:{"-listen-ssl"}) : tuple(string,string,string) ->
+	tuple("HTTPS port", "-listen-ssl <port:integer>",
+			"Listens on a TLS TCP port (requires -ssl-cert and -ssl-key).")
+
+option_usage(self:{"-ssl-cert"}) : tuple(string,string,string) ->
+	tuple("TLS certificate", "-ssl-cert <file:path>",
+			"PEM certificate chain file used for TLS listening.")
+
+option_usage(self:{"-ssl-key"}) : tuple(string,string,string) ->
+	tuple("TLS key", "-ssl-key <file:path>",
+			"PEM private key file used for TLS listening.")
+
 option_usage(self:{"-maxchild"}) : tuple(string,string,string) ->
 	tuple("Children", "-maxchild <n:integer>",
 			"Number of simultaneous worker processes (default 10, 0 disables forking).")
@@ -96,6 +112,24 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 [option_respond(self:{"-unix-socket"}, l:list) : void ->
 	(if not(l) invalid_option_argument(),
 	SERVER_SOCKET := l[1],
+	l << 1)]
+
+[option_respond(self:{"-listen-ssl"}, l:list) : void ->
+	(if not(l) invalid_option_argument(),
+	SERVER_PORT := parse_port(l[1]),
+	SERVER_SSL? := true,
+	l << 1)]
+
+[option_respond(self:{"-ssl-cert"}, l:list) : void ->
+	(if not(l) invalid_option_argument(),
+	SSL_CERT_FILE := l[1],
+	SERVER_SSL? := true,
+	l << 1)]
+
+[option_respond(self:{"-ssl-key"}, l:list) : void ->
+	(if not(l) invalid_option_argument(),
+	SSL_KEY_FILE := l[1],
+	SERVER_SSL? := true,
 	l << 1)]
 
 [option_respond(self:{"-serve"}, l:list) : void ->
@@ -218,7 +252,6 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 			body))]
 
 [private/dispatch_api(req:Http/http_handler) : void ->
-	reset_request_context(),
 	let paths := request_path_segments(req),
 		method := lower(req.Http/http_method),
 		params := list<any>(req, method)
@@ -227,6 +260,9 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 			(if (method = "get")
 				send_json(req, 200, health_data())
 			else send_error(req, 405, "method not allowed"))
+		else if not(verify_request_signature?(req))
+			(add_log("signature rejected: ~A", list(SIGNATURE_ERROR)),
+			send_error(req, 401, "invalid signature"))
 		else if not(apply(check?, params))
 			send_error(req, 403, "forbidden")
 		else if not(api_path_exists?(params))
@@ -244,10 +280,13 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 					else send_error(req, 500, "internal server error")))))]
 
 [private/process_request(c:port) : void ->
+	reset_request_context(),
 	let hdl := Http/http_handler!(c)
 	in (try
 			(hdl.Http/is_server? := true,
 			Http/parse_input(hdl),
+			let rid := http_header_value(hdl, "X-Harbor-Request-Id")
+			in (if known?(rid) CURRENT_REQUEST_ID := trim(rid as string)),
 			Http/force_content_length(hdl),
 			let old_cout := use_as_output(hdl)
 			in (try
@@ -270,11 +309,33 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 				fclose(hdl))
 			catch any none))]
 
+[private/accept_transport(c:port) : port ->
+	if SERVER_SSL?
+		Openssl/ssl_accept(c as socket, SERVER_SSL_CONTEXT as Openssl/ssl_context)
+	else c]
+
+[private/run_worker(c:port, s:listener) : void ->
+	IS_WORKER_CHILD? := true,
+	try
+		(signal(SIGINT, SIG_IGN),
+		signal(SIGHUP, SIG_IGN),
+		signal(SIGTERM, SIG_DFL),
+		signal(SIGPIPE, SIG_IGN),
+		try fclose(s) catch any none,
+		process_request(accept_transport(c)))
+	catch any
+		add_log("worker error: ~S", list(exception!())),
+	exit(0)]
+
 [private/handle_worker_connection(c:port, s:listener, children:list[Child]) : void ->
 	CHILDREN_SNAPSHOT := copy(children),
 	if (MAX_CHILDREN = 0)
 		(IS_WORKER_CHILD? := false,
-		process_request(c))
+		try
+			process_request(accept_transport(c))
+		catch any
+			(add_log("connection error: ~S", list(exception!())),
+			try fclose(c) catch any none))
 	else
 		try
 			(if (forker?())
@@ -286,14 +347,7 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 					add_log("child ~S started", list(child_pid))))
 			else
 				// Child: the parent keeps the listener and reaps us.
-				(IS_WORKER_CHILD? := true,
-				signal(SIGINT, SIG_IGN),
-				signal(SIGHUP, SIG_IGN),
-				signal(SIGTERM, SIG_DFL),
-				signal(SIGPIPE, SIG_IGN),
-				try fclose(s) catch any none,
-				process_request(c),
-				exit(0)))
+				run_worker(c, s))
 		catch any
 			(add_log("failed to fork connection: ~S", list(exception!())),
 			try fclose(c) catch any none)]
@@ -316,6 +370,11 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 		IS_WORKER_CHILD? := false,
 		SERVER_PID := getpid(),
 		SERVER_START_TIME := timer!(),
+		if SERVER_SSL?
+			(if (length(SSL_CERT_FILE) = 0 | length(SSL_KEY_FILE) = 0)
+				error("Harbor: SSL listening requires -ssl-cert and -ssl-key"),
+			SERVER_SSL_CONTEXT := Openssl/ssl_context!(SSL_CERT_FILE, SSL_KEY_FILE))
+		else SERVER_SSL_CONTEXT := unknown,
 		SIGINT? := false,
 		SIGHUP? := false,
 		SIGTERM? := false,
@@ -323,11 +382,15 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 		signal(SIGINT, sigint_handler),
 		signal(SIGHUP, sighup_handler),
 		signal(SIGTERM, sigterm_handler),
+		if (SIGNATURE_MODE != "off" &
+				length(REQUEST_SIGNING_KEY) = 0 & length(RESPONSE_SIGNING_KEY) = 0)
+			error("Harbor: signature mode ~S requires REQUEST_SIGNING_KEY or RESPONSE_SIGNING_KEY", SIGNATURE_MODE),
 		if HAVE_PID_FILE? create_pid_file(),
 		add_log("server started on ~A",
 				list((if (length(SERVER_SOCKET) > 0)
 							"socket " /+ SERVER_SOCKET
-						else "port " /+ string!(SERVER_PORT)))),
+						else "port " /+ string!(SERVER_PORT) /+
+							(if SERVER_SSL? " (TLS)" else "")))),
 		while (not(SIGINT?) &
 				not((SIGHUP? | SIGTERM?) & closed? & not(children)))
 			(if children check_children(children),

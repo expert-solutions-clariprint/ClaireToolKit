@@ -18,6 +18,8 @@ SSL_CTX* <: import()
 
 ssl_socket <: socket(ssl*:SSL*, ssl_ctx*:SSL_CTX*)
 
+ssl_context <: freeable_object(context:SSL_CTX*)
+
 INIT_SSL:boolean := false
 
 init_ssl_lib() : void ->
@@ -49,9 +51,8 @@ check_peer_certificate_against_host(self:ssl_socket) : void ->
 			error("Common name doesn't match host name on ~S", self)))
 
 // @doc SSL
-// sclient!(addr, p) creates a TLS socket connected to addr on port p.
-// Certificate chain and hostname verification are enabled (TLS >= 1.2).
-claire/sclient!(addr:string, p:integer) : ssl_socket ->
+// sclient_connect builds a TLS client socket; ca_file may hold a custom CA bundle.
+[private/sclient_connect(addr:string, p:integer, ca_file:string) : ssl_socket ->
 	let s := ssl_socket(
 				Core/address = addr,
 				Core/fd = Core/connect(addr, p),
@@ -83,7 +84,10 @@ claire/sclient!(addr:string, p:integer) : ssl_socket ->
 			openssl_error!(),
 		externC("SSL_set_bio(s->ssl_star, sbio, sbio);"),
 		externC("SSL_CTX_set_verify(s->ssl_ctx_star, SSL_VERIFY_PEER, NULL);"),
-		if (externC("(SSL_CTX_set_default_verify_paths(s->ssl_ctx_star) != 1 ? CTRUE : CFALSE)", boolean))
+		if (length(ca_file) > 0)
+			(if (externC("(SSL_CTX_load_verify_locations(s->ssl_ctx_star, ca_file, NULL) != 1 ? CTRUE : CFALSE)", boolean))
+				openssl_error!())
+		else if (externC("(SSL_CTX_set_default_verify_paths(s->ssl_ctx_star) != 1 ? CTRUE : CFALSE)", boolean))
 			openssl_error!(),
 		if (externC("(SSL_set1_host(s->ssl_star, s->address) != 1 ? CTRUE : CFALSE)", boolean))
 			openssl_error!(),
@@ -94,7 +98,72 @@ claire/sclient!(addr:string, p:integer) : ssl_socket ->
 		s)
 		catch any (
 			ssl_socket_cleanup(s),
-			close(exception!())))
+			close(exception!())))]
+
+// @doc SSL
+// sclient!(addr, p) creates a TLS socket connected to addr on port p.
+// Certificate chain and hostname verification are enabled (TLS >= 1.2).
+claire/sclient!(addr:string, p:integer) : ssl_socket ->
+	sclient_connect(addr, p, "")
+
+// @doc SSL
+// sclient!(addr, p, ca_file) uses ca_file as the trusted CA bundle.
+claire/sclient!(addr:string, p:integer, ca_file:string) : ssl_socket ->
+	sclient_connect(addr, p, ca_file)
+
+// @doc SSL
+// ssl_context!(cert_file, key_file) creates a server TLS context.
+[ssl_context!(cert_file:string, key_file:string) : ssl_context ->
+	if not(isfile?(cert_file))
+		error("Openssl: certificate file not found: ~A", cert_file),
+	if not(isfile?(key_file))
+		error("Openssl: private key file not found: ~A", key_file),
+	init_ssl_lib(),
+	let ctx := externC("SSL_CTX_new(TLS_server_method())", SSL_CTX*)
+	in (if (externC("(ctx == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		if (externC("(SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1 ? CTRUE : CFALSE)", boolean))
+			(externC("SSL_CTX_free(ctx)"),
+			openssl_error!()),
+		externC("SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);"),
+		if (externC("(SSL_CTX_use_certificate_chain_file(ctx, cert_file) != 1 ? CTRUE : CFALSE)", boolean))
+			(externC("SSL_CTX_free(ctx)"),
+			openssl_error!()),
+		if (externC("(SSL_CTX_use_PrivateKey_file(ctx, key_file, SSL_FILETYPE_PEM) != 1 ? CTRUE : CFALSE)", boolean))
+			(externC("SSL_CTX_free(ctx)"),
+			openssl_error!()),
+		if (externC("(SSL_CTX_check_private_key(ctx) != 1 ? CTRUE : CFALSE)", boolean))
+			(externC("SSL_CTX_free(ctx)"),
+			openssl_error!()),
+		ssl_context(context = ctx))]
+
+[free!(self:ssl_context) : void ->
+	externC("if (self->context) { SSL_CTX_free(self->context); self->context = NULL; }")]
+
+// @doc SSL
+// ssl_accept(c, ctx) performs the server TLS handshake on an accepted socket.
+[ssl_accept(c:socket, ctx:ssl_context) : ssl_socket ->
+	let s := ssl_socket(
+				Core/address = c.Core/address,
+				Core/fd = c.Core/fd,
+				Core/tcpport = c.Core/tcpport,
+				ssl* = externC("NULL", SSL*),
+				ssl_ctx* = externC("NULL", SSL_CTX*))
+	in (c.Core/fd := -1,
+		try (
+			externC("s->ssl_star = SSL_new(ctx->context);"),
+			if (externC("(s->ssl_star == NULL ? CTRUE : CFALSE)", boolean))
+				openssl_error!(),
+			externC("BIO* sbio = BIO_new_socket(s->fd, BIO_NOCLOSE);"),
+			if (externC("(sbio == NULL ? CTRUE : CFALSE)", boolean))
+				openssl_error!(),
+			externC("SSL_set_bio(s->ssl_star, sbio, sbio);"),
+			if (externC("SSL_accept(s->ssl_star)", integer) <= 0)
+				openssl_error!(),
+			s)
+			catch any (
+				ssl_socket_cleanup(s),
+				close(exception!())))]
 
 
 read_port(self:ssl_socket, buf:char*, len:integer) : integer ->
