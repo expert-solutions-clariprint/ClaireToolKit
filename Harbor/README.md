@@ -53,6 +53,46 @@ envoyées avec `Content-Length` et le handler peut aussi appeler
   erreur `400` si le JSON est invalide).
 - `Harbor/send_error(req, status, message)` : réponse d'erreur JSON.
 
+## Health check intégré
+
+Harbor expose par défaut `GET /health` (réponse JSON `200`) lorsque
+l'application ne définit pas elle-même de route pour le chemin `/health`. Il
+est public et ne passe pas par l'authentification applicative afin de rester
+utilisable par une sonde de supervision ; une application qui veut le protéger
+ou le personnaliser peut simplement déclarer sa propre route `api` sur
+`{"health"}`.
+
+Exemple de réponse :
+
+```json
+{
+  "status": "ok",
+  "pid": 42100,
+  "worker_pid": 42107,
+  "uptime_ms": 15432,
+  "max_children": 10,
+  "children_running": 2,
+  "children_started": 5,
+  "children": [
+    {"pid": 42106, "age_ms": 120},
+    {"pid": 42107, "age_ms": 0}
+  ]
+}
+```
+
+- `pid` : PID du processus parent Harbor.
+- `worker_pid` : PID du processus qui répond à la requête health.
+- `children_running` / `children` : enfants actuellement en cours (PID et âge
+  en millisecondes) ; le worker health lui-même apparaît dans la liste.
+- `children_started` : compteur global des processus enfants créés depuis le
+  démarrage du serveur (les workers health sont comptés aussi).
+- `uptime_ms` : durée de fonctionnement du parent en millisecondes.
+- `max_children` : limite configurée (`0` en mode debug sans fork).
+
+Une route `GET /health` personnalisée dans l'application reste prioritaire sur
+ce health check intégré. Un autre verbe HTTP sur `/health` renvoie `405` quand
+aucune route applicative ne le gère.
+
 ## Authentification
 
 Le mode par défaut est `"none"` : toutes les requêtes sont refusées (`403`)
@@ -136,7 +176,8 @@ Ou depuis la racine du dépôt :
 ./scripts/run-tests.sh Harbor
 ```
 
-Les 99 tests couvrent les options, les modes d'authentification, le décodage
+Les 122 tests couvrent les options, les modes d'authentification, le décodage
 URL/query/JSON, les helpers PID, et des scénarios réseau réels : routage,
-`403`/`404`/`405`/`400`/`500`, surcharge de `Content-Type`, timeout, limite
-`maxchild`, backlog, `gc()`, logs et signaux `SIGTERM`/`SIGHUP`/`SIGINT`.
+`403`/`404`/`405`/`400`/`500`, surcharge de `Content-Type`, health check
+(enfants actifs et compteur global), timeout, limite `maxchild`, backlog,
+`gc()`, logs et signaux `SIGTERM`/`SIGHUP`/`SIGINT`.

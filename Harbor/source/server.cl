@@ -18,6 +18,11 @@ CONNECTION_COUNT:integer := 0
 GC_RUNS:integer := 0
 
 Child :: tuple(integer, float)
+CHILDREN_STARTED:integer := 0    // total worker children forked since server start
+CHILDREN_SNAPSHOT:list[Child] := list<Child>() // parent children as seen by the current worker
+IS_WORKER_CHILD?:boolean := false
+SERVER_PID:integer := 0
+SERVER_START_TIME:float := 0.0
 
 SIGINT?:boolean := false
 SIGHUP?:boolean := false
@@ -188,13 +193,41 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 			add_log("child ~S killed after timeout", list(c[1]))),
 		NCHILD := length(children))]
 
+[health_data() : table ->
+	let active := list<any>()
+	in (for c in CHILDREN_SNAPSHOT
+			(let item := Json/table!()
+			in (item["pid"] := c[1],
+				item["age_ms"] := elapsed(c[2]),
+				active :add item)),
+		if IS_WORKER_CHILD?
+			(let item := Json/table!()
+			in (item["pid"] := getpid(),
+				item["age_ms"] := 0,
+				active :add item)),
+		let body := Json/table!(),
+			started := CHILDREN_STARTED + (if IS_WORKER_CHILD? 1 else 0)
+		in (body["status"] := "ok",
+			body["pid"] := SERVER_PID,
+			body["worker_pid"] := getpid(),
+			body["uptime_ms"] := elapsed(SERVER_START_TIME),
+			body["max_children"] := MAX_CHILDREN,
+			body["children_running"] := length(active),
+			body["children_started"] := started,
+			body["children"] := active,
+			body))]
+
 [private/dispatch_api(req:Http/http_handler) : void ->
 	reset_request_context(),
 	let paths := request_path_segments(req),
 		method := lower(req.Http/http_method),
 		params := list<any>(req, method)
 	in (for p in paths params :add p,
-		if not(apply(check?, params))
+		if (length(paths) = 1 & paths[1] = "health" & not(api_path_exists?(params)))
+			(if (method = "get")
+				send_json(req, 200, health_data())
+			else send_error(req, 405, "method not allowed"))
+		else if not(apply(check?, params))
 			send_error(req, 403, "forbidden")
 		else if not(api_path_exists?(params))
 			send_error(req, 404, "not found")
@@ -238,19 +271,23 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 			catch any none))]
 
 [private/handle_worker_connection(c:port, s:listener, children:list[Child]) : void ->
+	CHILDREN_SNAPSHOT := copy(children),
 	if (MAX_CHILDREN = 0)
-		process_request(c)
+		(IS_WORKER_CHILD? := false,
+		process_request(c))
 	else
 		try
 			(if (forker?())
 				(fclose(c),
 				let child_pid := forked()
 				in (children :add tuple(child_pid, timer!()),
+					CHILDREN_STARTED :+ 1,
 					NCHILD := length(children),
 					add_log("child ~S started", list(child_pid))))
 			else
 				// Child: the parent keeps the listener and reaps us.
-				(signal(SIGINT, SIG_IGN),
+				(IS_WORKER_CHILD? := true,
+				signal(SIGINT, SIG_IGN),
 				signal(SIGHUP, SIG_IGN),
 				signal(SIGTERM, SIG_DFL),
 				signal(SIGPIPE, SIG_IGN),
@@ -274,6 +311,11 @@ option_usage(self:{"-log-file"}) : tuple(string,string,string) ->
 	in (NCHILD := 0,
 		CONNECTION_COUNT := 0,
 		GC_RUNS := 0,
+		CHILDREN_STARTED := 0,
+		CHILDREN_SNAPSHOT := list<Child>(),
+		IS_WORKER_CHILD? := false,
+		SERVER_PID := getpid(),
+		SERVER_START_TIME := timer!(),
 		SIGINT? := false,
 		SIGHUP? := false,
 		SIGTERM? := false,

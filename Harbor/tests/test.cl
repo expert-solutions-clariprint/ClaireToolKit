@@ -70,6 +70,13 @@ TEST_TMP:string := ""
 	sleep(350),
 	Harbor/send_json(req, 200, "slow-ok")]
 
+[Harbor/api(req:Http/http_handler, m:{"get"}, p:{"brief"}) : void ->
+	let f := fopen(TEST_TMP /+ "/brief.marker", "w")
+	in (printf(f, "started"),
+		fclose(f)),
+	sleep(150),
+	Harbor/send_json(req, 200, "brief-ok")]
+
 [Harbor/api(req:Http/http_handler, m:{"get"}, p:{"hang"}) : void ->
 	sleep(3000),
 	Harbor/send_json(req, 200, "late")]
@@ -335,6 +342,45 @@ TEST_TMP:string := ""
 			check("GET /ping content-type is json",
 				find(lower(resp), "content-type: application/json") > 0),
 			check_eq("GET /ping body", response_body(resp), "\"pong\"")),
+		let resp := get_request(srv_port, "/health")
+		in (check_eq("GET /health status", string!(response_status(resp)), "200"),
+			check("GET /health content-type is json",
+				find(lower(resp), "content-type: application/json") > 0),
+			let health := Json/decode(response_body(resp)) as table,
+				kids := health["children"] as list
+			in (check_eq("health status is ok", health["status"] as string, "ok"),
+				check("health reports parent pid", (health["pid"] as integer) = srv),
+				check("health worker has its own pid",
+					(health["worker_pid"] as integer) != srv),
+				check("health counts running children",
+					(health["children_running"] as integer) = length(kids)),
+				check("health lists at least the health worker", length(kids) >= 1),
+				check("health has started counter",
+					(health["children_started"] as integer) >= 1),
+				check("health exposes uptime", (health["uptime_ms"] as integer) >= 0),
+				let first := kids[1] as table
+				in (check("health child entry has pid", first["pid"] % integer),
+					check("health child entry has age", first["age_ms"] % integer)))),
+		let resp := post_request(srv_port, "/health", "", "")
+		in check_eq("POST /health returns 405", string!(response_status(resp)), "405"),
+		shell("rm -f " /+ TEST_TMP /+ "/brief.marker"),
+		let c := client!("127.0.0.1", srv_port)
+		in (fwrite(make_request("GET", "/brief", "", ""), c),
+			flush(c),
+			check("brief handler started", wait_file(TEST_TMP /+ "/brief.marker", 1500)),
+			let hr := get_request(srv_port, "/health")
+			in (check_eq("health while child running status",
+					string!(response_status(hr)), "200"),
+				let obj := Json/decode(response_body(hr)) as table,
+					kids := obj["children"] as list
+				in (check("health lists active children", length(kids) >= 2),
+					check("health counts active children",
+						(obj["children_running"] as integer) >= 2),
+					check("health total started increases",
+						(obj["children_started"] as integer) >= 2))),
+			let br := read_socket_until_close(c, 3000)
+			in check_eq("brief request completes", response_body(br), "\"brief-ok\""),
+			try fclose(c) catch any none),
 		let resp := get_request(srv_port, "/missing")
 		in (check_eq("unknown route returns 404", string!(response_status(resp)), "404"),
 			check_eq("404 body is json error", response_body(resp), "{\"error\":\"not found\"}")),
@@ -429,6 +475,10 @@ TEST_TMP:string := ""
 				Harbor/ALLOWED_TOKENS :add "secret",
 				spawn_server())
 	in (check("auth server accepts connections", connect_wait(srv_port, 3000)),
+		let resp := get_request(srv_port, "/health")
+		in (check_eq("health bypasses application auth", string!(response_status(resp)), "200"),
+			check_eq("health works without token",
+				(Json/decode(response_body(resp)) as table)["status"] as string, "ok")),
 		let resp := get_request(srv_port, "/ping")
 		in check_eq("missing token returns 403", string!(response_status(resp)), "403"),
 		let resp := raw_http(srv_port, make_request("GET", "/ping",
@@ -451,6 +501,13 @@ TEST_TMP:string := ""
 	in (check("debug server accepts connections", connect_wait(srv_port, 3000)),
 		check_eq("maxchild 0 handles request inline",
 			response_body(get_request(srv_port, "/ping")), "\"pong\""),
+		let health := Json/decode(response_body(get_request(srv_port, "/health"))) as table
+		in (check("debug health reports no running children",
+				(health["children_running"] as integer) = 0),
+			check("debug health reports no started children",
+				(health["children_started"] as integer) = 0),
+			check("debug health children list is empty",
+				length(health["children"] as list) = 0)),
 		try kill(srv, SIGHUP) catch any none,
 		check_eq("SIGHUP exit code", string!(wait_child_code(srv, 3000)), "0"),
 		check("pid file removed after SIGHUP", not(isfile?(pidf))))]
