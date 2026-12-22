@@ -1,60 +1,142 @@
-Harbor
-======
+# Harbor
 
-Overview
---------
-Harbor provides a lightweight framework to build API-first services. The
-module routes HTTP requests to a single entry point that you override in
-your application.
+`Harbor` est un petit serveur d'API JSON pour Claire, construit au-dessus de
+`Http`/`Wcl` et de `Json`. Le processus parent écoute sur un port TCP ou un
+socket UNIX, répartit les connexions sur des processus enfants pré-forkés,
+récolte les enfants terminés, applique un timeout et s'arrête proprement sur
+`SIGTERM`/`SIGHUP`/`SIGINT`.
 
-Usage
------
-To handle REST APIs, define (or override) the `Harbor/api` function. The
-framework calls it for every incoming request.
+## Routes
 
-To use the embedded HTTP server, start the Harbor binary with the
-`-serve` option.
+Les routes sont déclarées en surchargeant la propriété ouverte `Harbor/api`.
+Le premier argument est le handler HTTP, le second la méthode HTTP en
+minuscules, puis les segments décodés du chemin :
 
-Other options:
-- `-listen-port <port>` to change the listen port.
-- `-listen-socket <path>` to use a UNIX socket.
+```claire
+// GET /v1/items
+[Harbor/api(req:Http/http_handler, m:{"get"}, v:{"v1"}, cmd:{"items"}) : void
+-> Harbor/send_json(req, 200, list<any>(1, 2, 3))]
 
-Signature
----------
-`Harbor/api(request, method, path elments, ...)`
+// GET /item/<id>  (id est décodé depuis l'URL)
+[Harbor/api(req:Http/http_handler, m:{"get"}, dom:{"item"}, id:string) : void
+-> Harbor/send_json(req, 200, id)]
 
-Parameters
-----------
-- `request`: the HTTP request object.
-- `method`: the HTTP method as a string (for example, "GET").
-- `path`: the request path (for example, for "/v1/items/" : "v1", "items").
-
-Example
--------
-```
-// handle GET /v1/items
-[Harbor/api(request:Http/request, method:{"get"},v:{"v1"},cmd:{"items})
--> printf("OK")]
-```
-```
-// handle any http method with path /health
-[Harbor/api(request:Http/request, method:string,v:{"health"})
--> printf("I'm alive")]
+// Toute méthode sur /health
+[Harbor/api(req:Http/http_handler, m:string, p:{"health"}) : void
+-> Harbor/send_json(req, 200, "ok")]
 ```
 
-```
-// handle GET with path /item/[any value]
-[Harbor/api(request:Http/request, method:{"get"},dom:{"item"},uid:string)
--> printf("try to load item with id ~S ", uid)]
+Il n'y a pas de route par défaut autre que les routes de l'application :
+- `404` (`{"error":"not found"}`) si aucun chemin ne correspond ;
+- `405` (`{"error":"method not allowed"}`) si le chemin existe pour une autre méthode ;
+- `403` (`{"error":"forbidden"}`) si l'authentification refuse la requête ;
+- `500` (`{"error":"internal server error"}`) si un handler lève une exception.
+
+## Réponses JSON
+
+`Harbor/send_json(req, status, valeur)` écrit une réponse encodée avec `Json`
+et positionne `Content-Type: application/json; charset=utf-8`. Un handler qui
+produit un autre format peut appeler `Http/header(req, "Content-Type: ...")`
+avant d'écrire : son en-tête remplace le type par défaut. Les réponses sont
+envoyées avec `Content-Length` et le handler peut aussi appeler
+`Http/send_http_response(req, status)` directement.
+
+## Aide-mémoire requête
+
+- `Harbor/request_path(req)` : chemin brut sans query string.
+- `Harbor/request_path_segments(req)` / `Harbor/parse_path_segments(url)` :
+  segments décodés (les segments vides sont ignorés).
+- `Harbor/query_params(req)` : table des paramètres de query string ;
+  `Harbor/query_param(req, nom)` retourne la valeur ou `unknown`.
+- `Harbor/request_body(req)` : corps brut (lu une fois et mis en cache) ;
+  `Harbor/json_body(req)` : corps décodé avec `Json/decode` (`unknown` si vide,
+  erreur `400` si le JSON est invalide).
+- `Harbor/send_error(req, status, message)` : réponse d'erreur JSON.
+
+## Authentification
+
+Le mode par défaut est `"none"` : toutes les requêtes sont refusées (`403`)
+tant qu'un mode n'a pas été configuré explicitement.
+
+| Mode | Comportement |
+|---|---|
+| `none` | refuse toujours (défaut) |
+| `allow-all` | accepte tout |
+| `list` | exige `Authorization: Bearer <token>` avec un jeton de `ALLOWED_TOKENS` |
+| `bearer` | exige un jeton non vide validé par `Harbor/token_is_valid?(token)` |
+
+`Harbor/setAuthMode(mode)` normalise et valide le mode (insensible à la casse,
+espaces ignorés). L'option `-harbor-auth <mode>` passe par cette même
+validation. Une application en mode `bearer` surcharge la propriété ouverte :
+`[Harbor/token_is_valid?(token:string) : boolean -> ...]`.
+
+## Options du serveur
+
+| Option | Description |
+|---|---|
+| `-serve` | Lance la boucle serveur Harbor |
+| `-listen <port>` | Port TCP d'écoute (défaut : `9090`) |
+| `-listen-port <port>` | Alias de `-listen` |
+| `-listen-socket <path>` | Écoute sur un socket de domaine UNIX |
+| `-unix-socket <path>` | Alias de `-listen-socket` |
+| `-maxchild <n>` | Nombre maximal de processus enfants simultanés (défaut : `10`, `0` = pas de fork, mode debug) |
+| `-timeout <ms>` | Durée maximale d'une requête avant arrêt de l'enfant (défaut : `30000`, `0` = désactivé) |
+| `-pid-file <path>` | Écrit le PID du processus parent dans `<path>` et le supprime à l'arrêt |
+| `-log-file <path>` | Ajoute les lignes de log dans `<path>` (défaut : `stderr`) |
+| `-harbor-auth <mode>` | Mode d'authentification (`none`, `allow-all`, `list`, `bearer`) |
+
+## Cycle de vie du serveur
+
+- Le processus parent accepte les connexions tant qu'un créneau enfant est
+  disponible (`MAX_CHILDREN`) ; au-delà, il laisse les connexions dans la file
+  d'attente du noyau plutôt que de les empiler en mémoire.
+- Chaque connexion est traitée par un enfant (ou dans le parent si
+  `-maxchild 0`), qui ignore `SIGINT`/`SIGHUP` et reprend le comportement par
+  défaut de `SIGTERM` pour pouvoir être arrêté par le timeout ou le parent.
+- Les enfants terminés sont récoltés par `waitpid` ; les enfants dépassant
+  `-timeout` sont tués et leur socket est fermée.
+- `SIGTERM` et `SIGHUP` ferment le socket d'écoute, arrêtent l'acceptation,
+  laissent les enfants en cours terminer puis suppriment le fichier PID et
+  sortent avec le code `0`.
+- `SIGINT` tue les enfants, ferme le socket, supprime le fichier PID et sort
+  avec le code `3`.
+- `gc()` est appelé dans la boucle parent tous les 100 connexions acceptées
+  (`GC_INTERVAL`, `0` pour désactiver) pour borner l'empreinte mémoire du
+  processus qui vit longtemps.
+- Le fichier PID est créé/écrasé s'il est obsolète et sa suppression est
+  idempotente (un script d'arrêt peut l'avoir déjà supprimé).
+
+## Exemple
+
+```claire
+// routes.cl
+(setAuthMode("allow-all"))
+
+[Harbor/api(req:Http/http_handler, m:{"get"}, p:{"ping"}) : void
+-> Harbor/send_json(req, 200, "pong")]
 ```
 
-```
-// handle POST with path /item/[any value]
-[Harbor/api(request:Http/request, method:{"post"},dom:{"item"},uid:string)
--> printf("try to update ? item with id ~S ", uid)]
+```sh
+./mon_serveur -f routes.cl -serve -listen 9090 -maxchild 4 \
+  -timeout 30000 -pid-file /tmp/mon_serveur.pid -log-file /tmp/mon_serveur.log
 ```
 
-Notes
------
-- Keep `Harbor/api` focused on routing and validation.
-- Delegate business logic to dedicated modules.
+## Build et tests
+
+Depuis le dossier du module :
+
+```sh
+CLAIRE_LIBS=/chemin/vers/ClaireToolKit claire -s 7 7 -os 3 -cm
+./Darwin-arm-g++21.0.0/Harbor -f tests/test.cl -q
+```
+
+Ou depuis la racine du dépôt :
+
+```sh
+./scripts/run-tests.sh Harbor
+```
+
+Les 99 tests couvrent les options, les modes d'authentification, le décodage
+URL/query/JSON, les helpers PID, et des scénarios réseau réels : routage,
+`403`/`404`/`405`/`400`/`500`, surcharge de `Content-Type`, timeout, limite
+`maxchild`, backlog, `gc()`, logs et signaux `SIGTERM`/`SIGHUP`/`SIGINT`.
