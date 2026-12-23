@@ -35,7 +35,8 @@ Il n'y a pas de route par défaut autre que les routes de l'application :
 ## Réponses JSON
 
 `Harbor/send_json(req, status, valeur)` écrit une réponse encodée avec `Json`
-et positionne `Content-Type: application/json; charset=utf-8`. Un handler qui
+(types JSON natifs ou objets CLAIRE sérialisés par réflexion) et positionne
+`Content-Type: application/json; charset=utf-8`. Un handler qui
 produit un autre format peut appeler `Http/header(req, "Content-Type: ...")`
 avant d'écrire : son en-tête remplace le type par défaut. Les réponses sont
 envoyées avec `Content-Length` et le handler peut aussi appeler

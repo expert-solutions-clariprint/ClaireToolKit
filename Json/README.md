@@ -13,6 +13,11 @@ Json/encode(value, p:port) : port
 Json/encode(value, filename:string) : void
 Json/encode(value, filename:string, mode:string) : void
 Json/table!() : table
+
+// sérialisation universelle des objets CLAIRE
+Json/jsonName(p:property, self:object) : string
+Json/jsonIgnore?(p:property, self:object) : boolean
+Json/jsonValue(p:property, self:object) : any
 ```
 
 ## Correspondance des types
@@ -47,6 +52,48 @@ Json/table!() : table
 Json/encode(Json/decode("[1,2,3]"), "out.json")
 ```
 
+## Sérialisation universelle des objets CLAIRE
+
+`Json/encode` accepte désormais n'importe quelle valeur CLAIRE. En plus des
+types JSON natifs, les objets persistants (`object`) et éphémères
+(`ephemeral_object`) sont sérialisés en objets JSON en réfléchissant les slots
+de leur classe (`owner(self).slots`), y compris les slots hérités :
+
+```claire
+user <: object(firstName:string = "Ada", age:integer = 36)
+Json/encode(user())
+// {"firstName":"Ada","age":36}
+```
+
+Le slot interne `isa` est toujours ignoré. Les références circulaires et les
+structures dépassant `MAX_DEPTH` sont encodées comme `null`. Les types
+supplémentaires sont convertis ainsi : `char` en chaîne, `class`/`module`/
+`property` en nom, `bag`/`set` en tableau, `port` en `null`.
+
+### Hooks de personnalisation
+
+Trois propriétés ouvertes permettent d'adapter la sérialisation sans modifier
+`Json` :
+
+```claire
+// renommer un champ pour un objet donné
+[Json/jsonName(p:property, self:user) : string ->
+  if (string!(p.name) = "firstName") "first_name" else string!(p.name)]
+
+// exclure un champ sensible
+[Json/jsonIgnore?(p:property, self:user) : boolean ->
+  (string!(p.name) = "password")]
+
+// transformer une valeur calculée
+[Json/jsonValue(p:property, self:user) : any ->
+  if (string!(p.name) = "age") (get(p, self) + 1) else get(p, self)]
+```
+
+Les valeurs par défaut sont `string!(p.name)`, `false` (hors `isa`) et
+`get(p, self)`. La propriété `encode` elle-même est ouverte : une application
+peut définir un encodage spécifique pour une classe avec
+`[Json/encode(self:MyClass) : boolean -> ...]`.
+
 ## Comportement
 
 - Les chaînes JSON sont échappées/déséchappées conformément à RFC 8259
@@ -68,6 +115,6 @@ Depuis le dossier du module :
 claire -os 3 -f tests/test.cl
 ```
 
-Le script exécute les tests de décodage, d'encodage, de fichiers, de cas
-invalides et de références circulaires, puis retourne un code de sortie non nul
-en cas d'échec.
+Le script exécute les tests de décodage, d'encodage (dont objets CLAIRE et
+hooks de sérialisation), de fichiers, de cas invalides et de références
+circulaires, puis retourne un code de sortie non nul en cas d'échec (86 checks).
