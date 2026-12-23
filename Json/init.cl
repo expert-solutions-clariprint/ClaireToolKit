@@ -5,6 +5,6 @@ Json :: module(
 	uses = list(Core),
 	made_of = list("model.cl"),
 	source = "source",
-	version = "v1.1.0")
+	version = "v1.2.0")
 
 (load(Json))

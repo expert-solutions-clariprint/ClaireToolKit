@@ -19,7 +19,7 @@ FAILED:integer := 0
 	else
 		(FAILED :+ 1, printf("FAIL - ~A: expected ~S, got ~S\n", name, expected, got))]
 
-[encode_to_string(v:Json/JSON_DATATYPE) : string ->
+[encode_to_string(v:any) : string ->
 	let p := port!()
 	in (Json/encode(v, p),
 		string!(p))]
@@ -29,6 +29,25 @@ FAILED:integer := 0
 	in (try (Json/decode(s), none)
 		catch any (failed? := true),
 		failed?)]
+
+// --- universal object serializer fixtures ---------------------------
+json_user <: object(firstName:string = "Ada", age:integer = 36,
+		active?:boolean = true, nested:any = unknown)
+json_child <: json_user(extra:float = 1.5)
+json_metric <: ephemeral_object(value:integer = 7, label:string = "m")
+json_hidden <: object(visible:string = "yes", secret:string = "no")
+json_renamed <: object(firstName:string = "Ada")
+json_computed <: object(raw:integer = 2)
+json_node <: object(name:string = "n", next:any = unknown)
+
+[Json/jsonIgnore?(p:property, self:json_hidden) : boolean ->
+	(string!(p.name) = "secret")]
+
+[Json/jsonName(p:property, self:json_renamed) : string ->
+	if (string!(p.name) = "firstName") "first_name" else string!(p.name)]
+
+[Json/jsonValue(p:property, self:json_computed) : any ->
+	if (string!(p.name) = "raw") (get(p, self) * 10) else get(p, self)]
 
 // --- literals and numbers -------------------------------------------
 (check("decode true", Json/decode("true") = true))
@@ -135,6 +154,35 @@ FAILED:integer := 0
 (let t := Json/table!() in
 	(t["self"] := t,
 	 check_eq("encode circular table", encode_to_string(t), "{\"self\":null}")))
+
+// --- universal object serializer ------------------------------------
+(check_eq("encode user object",
+	encode_to_string(json_user()),
+	"{\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":null}"))
+(check_eq("encode inherited object",
+	encode_to_string(json_child()),
+	"{\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":null,\"extra\":1.5}"))
+(check_eq("encode ephemeral object",
+	encode_to_string(json_metric()),
+	"{\"value\":7,\"label\":\"m\"}"))
+(let o := json_user() in
+	(o.nested := list<any>(1, "x", json_metric()),
+	 check_eq("encode nested object value",
+		encode_to_string(o),
+		"{\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":[1,\"x\",{\"value\":7,\"label\":\"m\"}]}")))
+(let n := json_node() in
+	(n.next := n,
+	 check_eq("encode circular object", encode_to_string(n), "{\"name\":\"n\",\"next\":null}")))
+(check_eq("object jsonIgnore hook", encode_to_string(json_hidden()), "{\"visible\":\"yes\"}"))
+(check_eq("object jsonName hook", encode_to_string(json_renamed()), "{\"first_name\":\"Ada\"}"))
+(check_eq("object jsonValue hook", encode_to_string(json_computed()), "{\"raw\":20}"))
+(check_eq("encode char", encode_to_string('a'), "\"a\""))
+(check_eq("encode single element set", encode_to_string(set(1)), "[1]"))
+(let o := json_user(), path := "/tmp/claire_json_obj_test.json" in
+	(Json/encode(o, path),
+	 let v := Json/decode_file(path) in
+		check("encode object to file", v["firstName"] = "Ada" & v["age"] = 36),
+	 shell("rm -f /tmp/claire_json_obj_test.json")))
 
 // --- file encoding ---------------------------------------------------
 (let path := "/tmp/claire_json_test.json" in

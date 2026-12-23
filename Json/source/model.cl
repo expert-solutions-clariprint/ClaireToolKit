@@ -13,6 +13,10 @@
 //   number -> integer or float
 //   true/false -> boolean
 //   null   -> unknown
+//
+// Any CLAIRE object (persistent or ephemeral) can be encoded as a JSON object
+// by reflecting its class slots. The open properties jsonName, jsonIgnore? and
+// jsonValue allow per-class customization.
 
 JSON_DATATYPE :: (table U string U float U integer U boolean U {unknown} U list U tuple)
 
@@ -363,16 +367,66 @@ CUR_DEPTH:integer := 0
 		princ("]"),
 		true)]
 
-[encode(self:JSON_DATATYPE, p:port) : port ->
+// --------------------------------------------------------------------
+// Universal object serializer
+// --------------------------------------------------------------------
+
+jsonName :: property(open = 3)
+jsonIgnore? :: property(open = 3)
+jsonValue :: property(open = 3)
+
+[jsonName(p:property, self:object) : string -> string!(p.name)]
+
+[jsonIgnore?(p:property, self:object) : boolean -> false]
+
+[jsonValue(p:property, self:object) : any -> get(p, self)]
+
+[encode(self:char) : boolean -> (encode_string(string!(self)), true)]
+
+[encode(self:class) : boolean -> (encode_string(string!(self.name)), true)]
+
+[encode(self:module) : boolean -> (encode_string(string!(self.name)), true)]
+
+[encode(self:property) : boolean -> (encode_string(string!(self.name)), true)]
+
+[encode(self:port) : boolean -> princ("null"), true]
+
+[encode(self:bag) : boolean -> encode(list!(self))]
+
+[encode(self:object) : boolean ->
+	if (CUR_DEPTH > MAX_DEPTH | self % ENCODE_OBJ)
+		(princ("null"), true)
+	else
+		(ENCODE_OBJ :add self,
+		princ("{"),
+		let first? := true
+		in (for s in owner(self).slots
+				(let p := s.selector
+				in (if (p != isa & not(jsonIgnore?(p, self)))
+						(let key := jsonName(p, self),
+							value := jsonValue(p, self)
+						in (if first? first? := false else princ(","),
+							encode_string(key),
+							princ(":"),
+							CUR_DEPTH :+ 1,
+							encode(value),
+							CUR_DEPTH :- 1))))),
+		shrink(ENCODE_OBJ, length(ENCODE_OBJ) - 1),
+		princ("}"),
+		true)]
+
+[encode(self:any, p:port) : port ->
 	let oldp := use_as_output(p)
 	in (initCircularGruard(),
 		try (encode(self), use_as_output(oldp))
 		catch any (use_as_output(oldp), close(exception!())),
 		p)]
 
-[encode(self:JSON_DATATYPE, filename:string, mode:string) : void ->
+[encode(self:any, filename:string, mode:string) : void ->
 	let f := fopen(filename, mode)
 	in (try (encode(self, f), fclose(f))
 		catch any (fclose(f), close(exception!())))]
 
-[encode(self:JSON_DATATYPE, filename:string) : void -> encode(self, filename, "w")]
+[encode(self:any, filename:string) : void -> encode(self, filename, "w")]
+
+(open(encode) := 3)

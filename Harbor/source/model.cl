@@ -336,7 +336,7 @@ BAD_REQUEST?:boolean := false
 	sign_response(req, status, content_type, body),
 	printf("~A", body)]
 
-[send_json(req:Http/http_handler, status:integer, data:Json/JSON_DATATYPE) : void ->
+[send_json(req:Http/http_handler, status:integer, data:any) : void ->
 	let p := port!(),
 		body := (Json/encode(data, p), string!(p))
 	in send_response(req, status, "application/json; charset=utf-8", body)]
