@@ -158,24 +158,27 @@ json_node <: object(name:string = "n", next:any = unknown)
 // --- universal object serializer ------------------------------------
 (check_eq("encode user object",
 	encode_to_string(json_user()),
-	"{\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":null}"))
+	"{\"isa\":\"claire:json_user\",\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":null}"))
 (check_eq("encode inherited object",
 	encode_to_string(json_child()),
-	"{\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":null,\"extra\":1.5}"))
+	"{\"isa\":\"claire:json_child\",\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":null,\"extra\":1.5}"))
 (check_eq("encode ephemeral object",
 	encode_to_string(json_metric()),
-	"{\"value\":7,\"label\":\"m\"}"))
+	"{\"isa\":\"claire:json_metric\",\"value\":7,\"label\":\"m\"}"))
 (let o := json_user() in
 	(o.nested := list<any>(1, "x", json_metric()),
 	 check_eq("encode nested object value",
 		encode_to_string(o),
-		"{\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":[1,\"x\",{\"value\":7,\"label\":\"m\"}]}")))
+		"{\"isa\":\"claire:json_user\",\"firstName\":\"Ada\",\"age\":36,\"active?\":true,\"nested\":[1,\"x\",{\"isa\":\"claire:json_metric\",\"value\":7,\"label\":\"m\"}]}")))
 (let n := json_node() in
 	(n.next := n,
-	 check_eq("encode circular object", encode_to_string(n), "{\"name\":\"n\",\"next\":null}")))
-(check_eq("object jsonIgnore hook", encode_to_string(json_hidden()), "{\"visible\":\"yes\"}"))
-(check_eq("object jsonName hook", encode_to_string(json_renamed()), "{\"first_name\":\"Ada\"}"))
-(check_eq("object jsonValue hook", encode_to_string(json_computed()), "{\"raw\":20}"))
+	 check_eq("encode circular object", encode_to_string(n), "{\"isa\":\"claire:json_node\",\"name\":\"n\",\"next\":null}")))
+(check_eq("object jsonIgnore hook", encode_to_string(json_hidden()), "{\"isa\":\"claire:json_hidden\",\"visible\":\"yes\"}"))
+(check_eq("object jsonName hook", encode_to_string(json_renamed()), "{\"isa\":\"claire:json_renamed\",\"first_name\":\"Ada\"}"))
+(check_eq("object jsonValue hook", encode_to_string(json_computed()), "{\"isa\":\"claire:json_computed\",\"raw\":20}"))
+(check_eq("qualified class name", encode_to_string(json_user), "\"claire:json_user\""))
+(check_eq("qualified property name", encode_to_string(isa), "\"claire:isa\""))
+(check_eq("qualified symbol name", encode_to_string(json_user.name), "\"claire:json_user\""))
 (check_eq("encode char", encode_to_string('a'), "\"a\""))
 (check_eq("encode single element set", encode_to_string(set(1)), "[1]"))
 (let o := json_user(), path := "/tmp/claire_json_obj_test.json" in

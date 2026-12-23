@@ -65,10 +65,12 @@ Json/encode(user())
 // {"firstName":"Ada","age":36}
 ```
 
-Le slot interne `isa` est toujours ignoré. Les références circulaires et les
-structures dépassant `MAX_DEPTH` sont encodées comme `null`. Les types
-supplémentaires sont convertis ainsi : `char` en chaîne, `class`/`module`/
-`property` en nom, `bag`/`set` en tableau, `port` en `null`.
+Le slot `isa` est inclus et sérialisé comme nom qualifié `module:classe`
+(par exemple `{"isa":"claire:user","firstName":"Ada","age":36}`). Les
+références circulaires et les structures dépassant `MAX_DEPTH` sont encodées
+comme `null`. Les types supplémentaires sont convertis ainsi : `char` en
+chaîne, `class`/`property`/`module`/`symbol` en nom qualifié `module:nom`
+(ou nom simple pour un module), `bag`/`set` en tableau, `port` en `null`.
 
 ### Hooks de personnalisation
 
@@ -89,8 +91,7 @@ Trois propriétés ouvertes permettent d'adapter la sérialisation sans modifier
   if (string!(p.name) = "age") (get(p, self) + 1) else get(p, self)]
 ```
 
-Les valeurs par défaut sont `string!(p.name)`, `false` (hors `isa`) et
-`get(p, self)`. La propriété `encode` elle-même est ouverte : une application
+Les valeurs par défaut sont `string!(p.name)`, `false` et `get(p, self)`. La propriété `encode` elle-même est ouverte : une application
 peut définir un encodage spécifique pour une classe avec
 `[Json/encode(self:MyClass) : boolean -> ...]`.
 
@@ -117,4 +118,4 @@ claire -os 3 -f tests/test.cl
 
 Le script exécute les tests de décodage, d'encodage (dont objets CLAIRE et
 hooks de sérialisation), de fichiers, de cas invalides et de références
-circulaires, puis retourne un code de sortie non nul en cas d'échec (86 checks).
+circulaires, puis retourne un code de sortie non nul en cas d'échec (89 checks).

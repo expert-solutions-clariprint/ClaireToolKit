@@ -381,13 +381,27 @@ jsonValue :: property(open = 3)
 
 [jsonValue(p:property, self:object) : any -> get(p, self)]
 
+[qualifiedName(self:symbol) : string ->
+	let m := (try self.module! catch any unknown)
+	in (if (known?(m) & m % module)
+			string!((m as module).name) /+ ":" /+ string!(self)
+		else string!(self))]
+
+[qualifiedName(self:class) : string -> qualifiedName(self.name)]
+
+[qualifiedName(self:property) : string -> qualifiedName(self.name)]
+
+[qualifiedName(self:module) : string -> string!(self.name)]
+
+[encode(self:symbol) : boolean -> (encode_string(qualifiedName(self)), true)]
+
 [encode(self:char) : boolean -> (encode_string(string!(self)), true)]
 
-[encode(self:class) : boolean -> (encode_string(string!(self.name)), true)]
+[encode(self:class) : boolean -> (encode_string(qualifiedName(self)), true)]
 
-[encode(self:module) : boolean -> (encode_string(string!(self.name)), true)]
+[encode(self:module) : boolean -> (encode_string(qualifiedName(self)), true)]
 
-[encode(self:property) : boolean -> (encode_string(string!(self.name)), true)]
+[encode(self:property) : boolean -> (encode_string(qualifiedName(self)), true)]
 
 [encode(self:port) : boolean -> princ("null"), true]
 
@@ -402,7 +416,7 @@ jsonValue :: property(open = 3)
 		let first? := true
 		in (for s in owner(self).slots
 				(let p := s.selector
-				in (if (p != isa & not(jsonIgnore?(p, self)))
+				in (if not(jsonIgnore?(p, self))
 						(let key := jsonName(p, self),
 							value := jsonValue(p, self)
 						in (if first? first? := false else princ(","),
