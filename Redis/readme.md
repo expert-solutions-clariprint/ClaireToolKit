@@ -1,9 +1,10 @@
-# Redis (module Claire)
+# Redis
 
-Client Redis léger écrit en CLAIRE (RESP2 / RESP3 partiel) : `redis_client`, `connect`, `disconnect`,
-`query`, `get`, `retain`, `forgot`, `auth`, `lock`/`lock!`/`unlock`.
+Lightweight Redis client written in CLAIRE (RESP2 / partial RESP3): `redis_client`,
+`connect`, `disconnect`, `query`, `get`, `retain`, `forgot`, `auth`,
+`lock`/`lock!`/`unlock`.
 
-## Exemple
+## Examples
 
 ```claire
 (let c := Redis/redis_client(tcp_host = "127.0.0.1", tcp_port = 6379) in
@@ -13,17 +14,17 @@ Client Redis léger écrit en CLAIRE (RESP2 / RESP3 partiel) : `redis_client`, `
    Redis/disconnect(c)))
 ```
 
-## Encodage et verrous
+## Encoding and Locks
 
-- Toutes les commandes sont encodées en RESP (échappement des clés/valeurs, y compris espaces,
-  guillemets et retours ligne).
-- `lock` utilise `SET key token NX EX 60` (token = PID du processus) ; `unlock` supprime la clé
-  atomiquement via un script Lua uniquement si le token correspond toujours.
-- `lock!` attend le verrou avec un délai maximal (`LOCK_WAIT_MS`).
+- All commands are encoded in RESP (escaping keys/values, including spaces,
+  quotes, and line breaks).
+- `lock` uses `SET key token NX EX 60` (token = process PID); `unlock` removes the
+  key atomically via a Lua script only if the token still matches.
+- `lock!` waits for the lock with a maximum delay (`LOCK_WAIT_MS`).
 
-## Tests
+## Build and Tests
 
-Démarrer un serveur Redis jetable puis lancer les tests :
+Start a disposable Redis server, then run the tests:
 
 ```sh
 redis-server --port 16379 --save "" --appendonly no --daemonize yes
@@ -31,4 +32,6 @@ claire -os 3 -f tests/test.cl
 redis-cli -p 16379 shutdown nosave
 ```
 
-Le module utilise `Serialize` pour sérialiser des ports (valeurs binaires).
+## Notes
+
+- The module uses `Serialize` to serialize ports (binary values).

@@ -1,25 +1,25 @@
 # Dom3
 
-API DOM de style DOM Level 3 : `Node`, `Element`, `Document`, `Attr`,
-`CharacterData`, `DocumentFragment`, etc., avec lecture/écriture XML et XPath.
+DOM Level 3-style API: `Node`, `Element`, `Document`, `Attr`, `CharacterData`,
+`DocumentFragment`, etc., with XML reading/writing and XPath.
 
-## Dépendances
+## Requirements
 
 - `Sax`, `Iconv`.
 
-## API principale
+## API
 
-- Création : `Dom3/document!`, `Dom3/createElement`, `Dom3/createTextNode`,
+- Creation: `Dom3/document!`, `Dom3/createElement`, `Dom3/createTextNode`,
   `Dom3/createCommentNode`, `Dom3/createCDATASection`, `Dom3/createAttribute`.
-- Parcours/manipulation : `appendChild`, `getElementsByTagName`,
+- Traversal/manipulation: `appendChild`, `getElementsByTagName`,
   `xpath_query`, `cloneNode`, `appendData`, `deleteData`.
-- Sérialisation : `print` (source `print.cl`), lecture XML (`read.cl`).
+- Serialization: `print` (source `print.cl`), XML reading (`read.cl`).
 
-## Build et tests
+## Build and Tests
 
 ```sh
 cd Dom3 && claire -os 3 -cm
 ```
 
-Pas de suite de tests dédiée actuellement ; `Dom` (module plus léger) possède
-20 tests et `Xmlo` 13 tests pour les cas proches.
+No dedicated test suite currently exists; `Dom` (the lighter module) has 20
+tests, and `Xmlo` has 13 tests for similar cases.

@@ -1,32 +1,33 @@
 # Dns
 
-Résolution DNS via l'API resolver BIND/glibc (`<resolv.h>`, `<arpa/nameser.h>`).
+DNS resolution via the BIND/glibc resolver API (`<resolv.h>`,
+`<arpa/nameser.h>`).
 
-## Dépendances
+## Requirements
 
-- `Core`, `libresolv` (lié par `init.cl`).
+- `Core`, `libresolv` (linked by `init.cl`).
 
-## API principale
+## API
 
-- `Dns/resolve(domain:string, ty:(1 .. 255)) : set[string]` : résout un nom pour
-  un type d'enregistrement et renvoie un ensemble dédupliqué de valeurs.
-- Constantes de types : `Dns/T_A`, `Dns/T_AAAA`, `Dns/T_LOC`, `Dns/T_MX`,
+- `Dns/resolve(domain:string, ty:(1 .. 255)) : set[string]`: resolves a name
+  for a record type and returns a deduplicated set of values.
+- Record type constants: `Dns/T_A`, `Dns/T_AAAA`, `Dns/T_LOC`, `Dns/T_MX`,
   `Dns/T_NS`, `Dns/T_CNAME`, `Dns/T_PTR`, etc.
 
-## Exemple
+## Examples
 
 ```claire
 (let addrs := Dns/resolve("example.com", Dns/T_A) in
   for a in addrs printf("~A\n", a))
 ```
 
-Un domaine inexistant renvoie un ensemble vide ; les erreurs de résolution
-réelles (timeout, SERVFAIL, échec de parsing) lèvent une exception.
+A nonexistent domain returns an empty set; actual resolution errors (timeout,
+SERVFAIL, parsing failure) raise an exception.
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Dns
 ```
 
-La suite couvre 3 checks (domaine inexistant, AAAA, type de retour).
+The suite covers 3 checks (nonexistent domain, AAAA, return type).

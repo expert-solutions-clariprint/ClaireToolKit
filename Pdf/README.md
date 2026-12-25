@@ -1,26 +1,25 @@
 # Pdf
 
-Génération et lecture de documents PDF 1.4, rendu HTML/CSS avec sauts de page,
-support PNG/JPEG/polices et signatures (dépendance `Openssl` optionnelle).
+PDF 1.4 document generation and reading, HTML/CSS rendering with page breaks,
+PNG/JPEG and font support, and signatures (optional `Openssl` dependency).
 
-## Dépendances
+## Requirements
 
-- `Core`, `Serialize`, `Language`, `Zlib` (compression et PNG).
-- `Openssl` est chargé optionnellement pour les signatures/vérifications.
+- `Core`, `Serialize`, `Language`, `Zlib` (compression and PNG).
+- `Openssl` is optionally loaded for signing and verification.
 
-## API principale
+## API
 
-- `Pdf/document!(format, landscape?)` : crée un document.
-- `Pdf/print_in_html(doc)`, `Pdf/end_of_html(doc)` : rendu HTML/CSS.
-- `Pdf/print_in_file(doc, path)`, `Pdf/print_in_port(doc, port)` : export.
-- `Pdf/print_in_html(doc)` + API bas niveau (pages, texte, chemins, images,
-  annexes, en-têtes/pieds de page) dans `source/api.cl`.
-- Lecteur PDF et vérification de signature dans `source/reader.cl`.
-- Images : PNG (niveaux de gris, RGB, palette) et JPEG. Les PNG avec canal
-  alpha (`RGBA` et `gray+alpha`, 8 bits) sont exportés avec un masque PDF
-  `/SMask`.
+- `Pdf/document!(format, landscape?)`: creates a document.
+- `Pdf/print_in_html(doc)`, `Pdf/end_of_html(doc)`: HTML/CSS rendering.
+- `Pdf/print_in_file(doc, path)`, `Pdf/print_in_port(doc, port)`: export.
+- `Pdf/print_in_html(doc)` + low-level API (pages, text, paths, images,
+  attachments, headers/footers) in `source/api.cl`.
+- PDF reader and signature verification in `source/reader.cl`.
+- Images: PNG (grayscale, RGB, palette) and JPEG. PNGs with an alpha channel
+  (`RGBA` and `gray+alpha`, 8-bit) are exported with a PDF `/SMask` mask.
 
-## Exemple
+## Examples
 
 ```claire
 (let d := Pdf/document!("A4", false) in
@@ -30,14 +29,16 @@ support PNG/JPEG/polices et signatures (dépendance `Openssl` optionnelle).
    Pdf/print_in_file(d, "/tmp/hello.pdf")))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Pdf
 ```
 
-La suite couvre 12 checks : PDF deflate/non compressé, restauration du port de
-sortie, récupération après erreur, en-tête/fin de fichier et absence de
-dépendance obligatoire à `Openssl`.
+The suite covers 12 checks: deflate-compressed and uncompressed PDFs, output
+port restoration, recovery after errors, file header and EOF handling, and the
+absence of a mandatory `Openssl` dependency.
 
-Documentation HTML historique : `archive/legacy-docs/Pdf/Pdf.html`.
+## Notes
+
+- Historical HTML documentation: `archive/legacy-docs/Pdf/Pdf.html`.

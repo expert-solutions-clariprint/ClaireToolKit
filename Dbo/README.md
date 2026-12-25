@@ -1,21 +1,27 @@
 # Dbo
 
-Couche ORM au-dessus de `Db` : mapping classes/propriétés ↔ tables, CRUD,
-relations, chargement de listes, migrations, copies et sérialisation des blobs.
+ORM layer on top of `Db`: class/property ↔ table mapping, CRUD, relations,
+list loading, migrations, copies, and blob serialization.
 
-## Dépendances
+## Requirements
 
 - `Db`, `Xmlo`, `Zlib`, `Core`, `Reader`, `Serialize`.
 
-## API principale
+## API
 
-- `Dbo/dbProperty` : déclaration des propriétés persistantes (`id?`, `autoIncrement?`, type SQL).
-- `Dbo/dbCreateTable`, `Dbo/dbCreateIndex`, `Dbo/check_table_exists`, `Dbo/check_column_exists`.
-- `Dbo/dbCreate`, `Dbo/dbLoad`, `Dbo/dbLoadWhere`, `Dbo/dbUpdate`, `Dbo/dbDelete`.
+- `Dbo/dbProperty`: declares persistent properties (`id?`, `autoIncrement?`,
+  SQL type).
+- `Dbo/dbCreateTable`, `Dbo/dbCreateIndex`, `Dbo/check_table_exists`,
+  `Dbo/check_column_exists`.
+- `Dbo/dbCreate`, `Dbo/dbLoad`, `Dbo/dbLoadWhere`, `Dbo/dbUpdate`,
+  `Dbo/dbDelete`.
 - `Dbo/dbGet`, `Dbo/dbGetId`, `Dbo/dbCount`, `Dbo/dbGetMaxIntValue`.
-- `Dbo/dbCopy`, `Dbo/dbCreateTable`, helpers de migration dans `source/dbtools.cl`.
+- `Dbo/dbCopy`, `Dbo/dbCreateTable`, migration helpers in
+  `source/dbtools.cl`.
 
-Exemple de déclaration de propriété :
+## Examples
+
+### Property Declaration
 
 ```claire
 Person <: ephemeral_object(id:integer = 0, name:string = "")
@@ -23,7 +29,7 @@ Person.id :: Dbo/dbProperty(Dbo/id? = true)
 Person.name :: Dbo/dbProperty()
 ```
 
-Exemple d'utilisation avec une base ouverte :
+### Usage with an Open Database
 
 ```claire
 Dbo/dbCreateTable(db, Person, false)
@@ -33,9 +39,11 @@ let p := Person(name = "Alice") in
    printf("~A\n", loaded.name))
 ```
 
-## Build et tests
+## Build and Tests
 
-Le module n'a pas encore de suite de tests dédiée. La compilation se fait depuis
-`Dbo/` avec `claire -os 3 -cm` (ou via `build.sh`).
+The module does not yet have a dedicated test suite. Compilation is performed
+from `Dbo/` with `claire -os 3 -cm` (or via `build.sh`).
 
-Voir aussi les points de vigilance de l'audit (`AUDIT_QUALITE_MAINTENABILITE.md`).
+## Notes
+
+See also the audit caveats (`AUDIT_QUALITE_MAINTENABILITE.md`).

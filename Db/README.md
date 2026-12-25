@@ -1,43 +1,47 @@
 # Db
 
-Socle abstrait d'accès aux bases de données pour CLAIRE : classes `Database`,
-`Query`, `Column`, port `QueryPort`, callbacks drivers, types SQL multi-drivers,
-gestion des transactions et helpers de dump/copie.
+Abstract database access layer for CLAIRE: the `Database`, `Query`, and
+`Column` classes, the `QueryPort` port, driver callbacks, multi-driver SQL
+types, transaction management, and dump/copy helpers.
 
-Les drivers concrets sont fournis par `Mysql` et `Postgresql`.
+Concrete drivers are provided by `Mysql` and `Postgresql`.
 
-## Dépendances
+## Requirements
 
-- `Core`
-- Optionnel : `Mysql` ou `Postgresql` pour une connexion réelle.
+- `Core`.
+- Optional: `Mysql` or `Postgresql` for a real connection.
 
-## API principale
+## API
 
-- `Db/connect!`, `Db/pg!` : ouverture d'une connexion via un driver.
-- `Db/execute`, `Db/fetch`, `Db/row`, `Db/endOfQuery` : exécution et parcours des résultats.
-- `Db/tables`, `Db/columns`, `Db/dbTableInfo` : introspection du schéma.
+- `Db/connect!`, `Db/pg!`: open a connection through a driver.
+- `Db/execute`, `Db/fetch`, `Db/row`, `Db/endOfQuery`: query execution and
+  result iteration.
+- `Db/tables`, `Db/columns`, `Db/dbTableInfo`: schema introspection.
 - `Db/beginTransaction`, `Db/commitTransaction`, `Db/rollbackTransaction`.
 - `Db/dump`, `Db/copyDb`, `Db/copyTable`, `Db/duplicate`, `Db/disconnect`.
-- `Db/printInQuery`, `Db/dbBeginEscape`, `Db/dbEndEscape` : construction de requêtes échappées.
+- `Db/printInQuery`, `Db/dbBeginEscape`, `Db/dbEndEscape`: building escaped
+  queries.
 
-## Exemple
+## Examples
 
 ```claire
-(let db := Db/pg!("ma_base", "127.0.0.1:5432", "mon_user", "mon_pass") in
+(let db := Db/pg!("my_database", "127.0.0.1:5432", "my_user", "my_password") in
   (Db/execute(db, "SELECT 1"),
    while Db/fetch(db) printf("~A\n", Db/row(db)),
    Db/disconnect(db)))
 ```
 
-## Build et tests
+## Build and Tests
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```sh
 ./scripts/run-tests.sh Db
 ```
 
-La suite `tests/test.cl` couvre les 24 checks du module. Les tests d'intégration
-des drivers sont dans leurs modules respectifs (`Mysql`, `Postgresql`, `Redis`).
+The `tests/test.cl` suite covers the module's 24 checks. Driver integration
+tests are in their respective modules (`Mysql`, `Postgresql`, `Redis`).
 
-Documentation HTML historique : `archive/legacy-docs/Db/Db.html`.
+## Notes
+
+- Historical HTML documentation: `archive/legacy-docs/Db/Db.html`.

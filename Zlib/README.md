@@ -1,36 +1,38 @@
 # Zlib
 
-Filtres de compression/décompression deflate et gzip au-dessus de `zlib`.
+Deflate and gzip compression/decompression filters on top of `zlib`.
 
-## Dépendances
+## Requirements
 
 - `Core`, `zlib` (`-lz`).
 
-## API principale
+## API
 
-- `Zlib/deflater!(port, compression_level:(0 .. 9))` : filtre deflate (niveau
-  par défaut 6).
-- `Zlib/gziper!(port, compression_level:(0 .. 9))` : filtre gzip (en-tête et
-  pied gzip ajoutés).
+- `Zlib/deflater!(port, compression_level:(0 .. 9))`: deflate filter (default
+  level 6).
+- `Zlib/gziper!(port, compression_level:(0 .. 9))`: gzip filter (gzip header and
+  trailer added).
 - `Zlib/finish`, `full_flush`, `read_port`/`write_port`, `close_port`.
 - Exception `zlib_error`.
 
-## Exemple
+## Examples
 
 ```claire
 (let out := port!(), gz := Zlib/gziper!(out) in
   (fwrite("hello", gz),
    fclose(gz),
-   printf("~A octets\n", length(string!(out)))))
+   printf("~A bytes\n", length(string!(out)))))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Zlib
 ```
 
-La suite couvre 3 checks : aller-retour gzip simple, gros contenu et taille
-compressée.
+The suite covers 3 checks: simple gzip round trip, large content, and compressed
+size.
 
-Documentation HTML historique : `archive/legacy-docs/Zlib/Zlib.html`.
+## Notes
+
+- Historical HTML documentation: `archive/legacy-docs/Zlib/Zlib.html`.

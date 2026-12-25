@@ -1,21 +1,21 @@
 # Gantt
 
-Génération de diagrammes de Gantt PNG via `Gd`.
+PNG Gantt chart generation via `Gd`.
 
-## Dépendances
+## Requirements
 
-- `Gd` (et `libgd`).
+- `Gd` (and `libgd`).
 
-## API principale
+## API
 
-- `Gantt/gGraph(width, height, ...)` : graphe et options de rendu.
-- `Gantt/gTask(graph, title, time_start, time_duration, needs, ...)` : tâche et
-  dépendances (`needs`).
-- `Gantt/gRule(...)` : règles/graduations de l'axe temporel.
-- `Gantt/draw(g:gGraph) : Gd/xlImage` : calcule les positions (détecte les cycles)
-  et renvoie l'image ; `Gd/imagePngFile` pour l'export PNG.
+- `Gantt/gGraph(width, height, ...)`: graph and rendering options.
+- `Gantt/gTask(graph, title, time_start, time_duration, needs, ...)`: task and
+  dependencies (`needs`).
+- `Gantt/gRule(...)`: time-axis rules and tick marks.
+- `Gantt/draw(g:gGraph) : Gd/xlImage`: computes positions (detects cycles) and
+  returns the image; `Gd/imagePngFile` for PNG export.
 
-## Exemple
+## Examples
 
 ```claire
 (let g := Gantt/gGraph(width = 240, height = 100) in
@@ -25,11 +25,11 @@ Génération de diagrammes de Gantt PNG via `Gd`.
      Gd/imagePngFile(im, "/tmp/gantt.png")))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Gantt
 ```
 
-La suite couvre 6 checks : rendu, dimensions, dépendances, tâches positionnées,
-graphe vide et cycles.
+The test suite covers 6 checks: rendering, dimensions, dependencies, positioned
+tasks, empty graphs, and cycles.

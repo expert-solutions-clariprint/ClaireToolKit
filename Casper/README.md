@@ -1,57 +1,56 @@
 # Casper
 
-`Casper` est un serveur HTTP pré-forké pour WebClaire (`Wcl`). Le processus
-parent écoute les connexions, applique un filtrage IP optionnel, gère les
-timeouts et délègue chaque requête à un processus enfant.
+`Casper` is a pre-forking HTTP server for WebClaire (`Wcl`). The parent
+process listens for connections, applies optional IP filtering, manages
+timeouts, and delegates each request to a child process.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `-casper` | Lance la boucle serveur Casper |
-| `-su <user>` | Change les privilèges vers l'utilisateur indiqué |
-| `-allow-ip <mask>` | Filtre les connexions selon un masque d'adresse IP |
-| `-listen <port>` | Port d'écoute (défaut : `10000`) |
-| `-unix-socket <path>` | Écoute sur un socket de domaine UNIX |
-| `-maxchild <n>` | Nombre maximal d'enfants simultanés (`0` = mode debug sans fork) |
-| `-timeout <ms>` | Durée maximale d'une requête avant arrêt de l'enfant (défaut : `30000`) |
-| `-log-file <path>` | Fichier de log |
-| `-pid-file <path>` | Écrit le PID du processus parent dans un fichier |
+| `-casper` | Starts the Casper server loop |
+| `-su <user>` | Changes privileges to the specified user |
+| `-allow-ip <mask>` | Filters connections according to an IP address mask |
+| `-listen <port>` | Listening port (default: `10000`) |
+| `-unix-socket <path>` | Listens on a UNIX domain socket |
+| `-maxchild <n>` | Maximum number of simultaneous child processes (`0` = debug mode without forking) |
+| `-timeout <ms>` | Maximum request duration before stopping the child (default: `30000`) |
+| `-log-file <path>` | Log file |
+| `-pid-file <path>` | Writes the parent process PID to a file |
 
-## Comportement
+## Behavior
 
-- `SIGHUP` et `SIGTERM` arrêtent l'acceptation de nouvelles connexions,
-  attendent la fin des requêtes en cours puis terminent proprement le serveur
-  (code de sortie 0). `SIGTERM` est le signal standard de `kill` et des
-  gestionnaires de services.
-- `SIGINT` tue les enfants et les connexions en attente avant de quitter.
-- Dans un enfant forké, `SIGTERM` reprend son comportement par défaut afin
-  qu'un timeout ou un arrêt du parent termine réellement le worker ; le
-  handler HTTP de `Wcl` n'est pas utilisé dans le processus parent Casper.
-- Le fichier PID est créé au démarrage (hors mode debug), écrasé s'il est
-  obsolète, puis supprimé à l'arrêt de façon idempotente (si un script d'arrêt
-  l'a déjà supprimé, Casper ne lève pas d'erreur).
-- Au démarrage, Casper trace le mode d'écoute : socket UNIX (`UNIX_SOCKET`) ou
-  port TCP (`LISTEN_PORT`).
-- L'environnement envoyé par le client Casper est filtré avant `setenv` :
-  seuls les noms de variables valides sont acceptés et les variables
-  dangereuses (`LD_*`, `DYLD_*`, `BASH_ENV`, `PYTHONPATH`, etc.) sont
-  ignorées. Le nombre de variables et la taille des entrées sont bornés.
+- `SIGHUP` and `SIGTERM` stop accepting new connections, wait for in-progress
+  requests to finish, and then shut down the server cleanly (exit code 0).
+  `SIGTERM` is the standard signal for `kill` and service managers.
+- `SIGINT` kills child processes and pending connections before exiting.
+- In a forked child, `SIGTERM` reverts to its default behavior so that a
+  timeout or parent shutdown actually terminates the worker; the `Wcl` HTTP
+  handler is not used in the Casper parent process.
+- The PID file is created at startup (except in debug mode), overwritten if
+  stale, and then removed idempotently at shutdown (if a shutdown script has
+  already removed it, Casper does not raise an error).
+- At startup, Casper logs the listening mode: UNIX socket (`UNIX_SOCKET`) or
+  TCP port (`LISTEN_PORT`).
+- The environment sent by the Casper client is filtered before `setenv`: only
+  valid variable names are accepted, and dangerous variables (`LD_*`,
+  `DYLD_*`, `BASH_ENV`, `PYTHONPATH`, etc.) are ignored. The number of
+  variables and the size of entries are bounded.
 
-## Build et tests
+## Build and Tests
 
-Depuis le dossier du module :
+From the module directory:
 
 ```sh
 claire -os 3 -cm
 ./Darwin-arm-g++21.0.0/Casper -f tests/test.cl -q
 ```
 
-Les tests vérifient le filtrage de l'environnement distant et la création du
-fichier PID.
+The tests verify filtering of the remote environment and creation of the PID
+file.
 
 ## Notes
 
-- Dépend du module `Wcl`.
-- Cible les systèmes UNIX (utilise `pwd.h`, `fork`, signaux et sockets).
-- `source/server.cl`, ancien doublon mort, a été supprimé.
+- Depends on the `Wcl` module.
+- Targets UNIX systems (uses `pwd.h`, `fork`, signals, and sockets).
+- `source/server.cl`, a former dead-code duplicate, has been removed.

@@ -1,38 +1,38 @@
 # Mail
 
-Création, sérialisation MIME, lecture de messages et envoi SMTP.
+Message creation, MIME serialization, message reading, and sending via SMTP.
 
-## Dépendances
+## Requirements
 
 - `Http`.
 
-## API principale
+## API
 
 - `Mail/email!`, `Mail/email!(from, to)`, `Mail/email!(from, tos)`.
 - `Mail/print_in_email`, `print_in_multipart`, `print_in_related`,
   `print_in_alternative`, `end_of_part`, `add_attachment`.
 - `Mail/set_subject`, `get_subject`, `get_from`, `get_to`, `get_cc`.
-- `Mail/print_email(e, escapedot?)` : sérialisation complète avec dot-stuffing
-  pour SMTP.
-- `Mail/smtp_send(e, server, ...)` : envoi SMTP (AUTH PLAIN et port personnalisé
-  disponibles ; pas de STARTTLS actuellement).
+- `Mail/print_email(e, escapedot?)`: complete serialization with dot-stuffing
+  for SMTP.
+- `Mail/smtp_send(e, server, ...)`: sends via SMTP (AUTH PLAIN and custom ports
+  are supported; STARTTLS is not currently supported).
 
-## Exemple
+## Examples
 
 ```claire
 (let e := Mail/email!("from@example.com", "to@example.com") in
-  (Mail/set_subject(e, "Bonjour"),
+  (Mail/set_subject(e, "Hello"),
    Mail/print_in_email(e, "text/plain", "7bit"),
-   fwrite("Contenu du message", cout()),
+   fwrite("Message content", cout()),
    Mail/end_of_part(e),
    Mail/print_email(e, false)))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Mail
 ```
 
-La suite couvre 16 checks : en-têtes, destinataires multiples, dot-stuffing,
-pièces jointes, dates, parsing MIME et erreurs.
+The test suite covers 16 checks: headers, multiple recipients, dot-stuffing,
+attachments, dates, MIME parsing, and errors.

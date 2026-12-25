@@ -1,22 +1,21 @@
 # Xmlo
 
-Mapping bidirectionnel objet ↔ XML : sérialisation typée, désérialisation,
-namespaces, schéma et mode CSV.
+Bidirectional object ↔ XML mapping: typed serialization, deserialization,
+namespaces, schemas, and CSV mode.
 
-## Dépendances
+## Requirements
 
 - `Sax`, `Iconv`.
 
-## API principale
+## API
 
-- `Xmlo/xmlize(Class)` : enregistre une classe pour le mapping XML.
-- `Xmlo/xml!(objet)` : sérialise en chaîne XML ; `Xmlo/xml!(objet, port)`.
-- `Xmlo/unXml!(xml|port|fichier, charset?)`, `Xmlo/unXmlFile!(filename)`.
+- `Xmlo/xmlize(Class)`: registers a class for XML mapping.
+- `Xmlo/xml!(object)`: serializes to an XML string; `Xmlo/xml!(object, port)`.
+- `Xmlo/unXml!(xml|port|file, charset?)`, `Xmlo/unXmlFile!(filename)`.
 - `Xmlo/context`, `Xmlo/xmlized?`, `Xmlo/schema!`, `Xmlo/objectToEnterTag`,
-  `Xmlo/objectToLeaveTag`, `Xmlo/tagToClass` : points d'extension (utilisés par
-  `Soap`).
+  `Xmlo/objectToLeaveTag`, `Xmlo/tagToClass`: extension points (used by `Soap`).
 
-## Exemple
+## Examples
 
 ```claire
 Item <: object(name:string, count:integer)
@@ -27,11 +26,11 @@ Item <: object(name:string, count:integer)
     printf("~A ~A\n", item.name, item.count))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Xmlo
 ```
 
-La suite couvre 13 checks : round-trip objet, listes, tables, échappement,
-namespaces, erreurs de conversion et mode CSV.
+The test suite covers 13 checks: object round trips, lists, tables, escaping,
+namespaces, conversion errors, and CSV mode.

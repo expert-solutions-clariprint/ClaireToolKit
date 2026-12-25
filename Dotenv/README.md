@@ -1,56 +1,55 @@
 # Dotenv
 
-**Dotenv** lit un fichier `.env` et définit les variables d'environnement
-correspondantes.
+**Dotenv** reads a `.env` file and defines the corresponding environment
+variables.
 
-## Syntaxe supportée
+## Supported Syntax
 
 ```dotenv
-# commentaire
+# comment
 KEY=value
 SPACED = value with spaces
 EMPTY=
 QUOTED="hello\nworld"
 SINGLE='literal value'
 export EXPORTED=value
-INLINE=value # commentaire en fin de ligne
+INLINE=value # inline comment
 ```
 
-- Les espaces autour de `=` sont ignorés.
-- Le préfixe `export` est accepté.
-- Les valeurs entre guillemets doubles gèrent `\n`, `\r`, `\t`, `\"`, `\\`
-  et `\$`.
-- Les valeurs entre guillemets simples sont littérales.
-- Un `#` en début de ligne est un commentaire ; dans une valeur non quotée,
-  `#` précédé d'un espace introduit un commentaire de fin de ligne.
-- Une clé doit commencer par une lettre ou `_`, puis contenir lettres,
-  chiffres, `_`, `.` ou `-`.
-- Un fichier absent ou une ligne invalide déclenche une erreur explicite avec
-  le nom du fichier et le numéro de ligne.
+- Spaces around `=` are ignored.
+- The `export` prefix is accepted.
+- Double-quoted values handle `\n`, `\r`, `\t`, `\"`, `\\`, and `\$`.
+- Single-quoted values are literal.
+- A `#` at the start of a line is a comment; in an unquoted value, a `#`
+  preceded by a space introduces an end-of-line comment.
+- A key must start with a letter or `_`; subsequent characters may be letters,
+  digits, `_`, `.`, or `-`.
+- A missing file or an invalid line triggers an explicit error with the file
+  name and line number.
 
-## Utilisation
+## Usage
 
-### En ligne de commande
+### Command Line
 
-Charger `.env` dans le dossier courant :
+Load `.env` from the current directory:
 
 ```bash
 claire -dotenv
 ```
 
-Charger un fichier précis :
+Load a specific file:
 
 ```bash
 claire -file-env myfile
 ```
 
-Plusieurs fichiers peuvent être chargés successivement :
+Multiple files can be loaded successively:
 
 ```bash
 claire -file-env /etc/project.env -file-env local.env -dotenv
 ```
 
-### Par code
+### From Code
 
 ```claire
 (use_module("Dotenv"))
@@ -58,16 +57,16 @@ claire -file-env /etc/project.env -file-env local.env -dotenv
 (Dotenv/loadenv("config/.env"))
 ```
 
-## Tests
+## Build and Tests
 
-Depuis le dossier du module :
+From the module directory:
 
 ```sh
 claire -os 3 -f tests/test.cl
 ```
 
-Le script vérifie les fixtures `tests/.env` et `tests/syntax.env`, les cas
-d'erreur et retourne un code de sortie non nul en cas d'échec.
+The script verifies the `tests/.env` and `tests/syntax.env` fixtures and error
+cases, and returns a nonzero exit code on failure.
 
 ## License
 

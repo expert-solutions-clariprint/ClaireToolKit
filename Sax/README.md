@@ -1,22 +1,22 @@
 # Sax
 
-Parseur XML SAX événementiel en CLAIRE pur.
+Event-driven SAX XML parser written in pure CLAIRE.
 
-## Dépendances
+## Requirements
 
 - `Core`.
 
-## API principale
+## API
 
-- `Sax/sax(port, xml_begin_element, xml_end_element)` : parse un flux XML avec
-  des handlers déclarés par restrictions (`sax_begin`, `sax_end`, `sax_comment`,
+- `Sax/sax(port, xml_begin_element, xml_end_element)`: parses an XML stream with
+  handlers declared through restrictions (`sax_begin`, `sax_end`, `sax_comment`,
   `sax_cdata`, `sax_doctype`, `sax_decl`).
 - `Sax/sax_parser`, `Sax/set_handler`, `Sax/close`.
 - `Sax/decode_xml_entities`, `Sax/xml_read_upto`, `Sax/parse_one_attr`.
-- Charsets par défaut : `Sax/set_default_core_charset`,
+- Default charsets: `Sax/set_default_core_charset`,
   `Sax/set_default_file_charset`.
 
-## Exemple
+## Examples
 
 ```claire
 [my_begin(parser:Sax/sax_parser, data:list[string], tag:string, attrs:table) : list[string] ->
@@ -30,13 +30,15 @@ Parseur XML SAX événementiel en CLAIRE pur.
    printf("~S\n", Sax/sax(p, my_begin, my_end))))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Sax
 ```
 
-La suite couvre 24 checks : événements, attributs, entités, CDATA, commentaires,
-doctype, handlers, exceptions et erreurs.
+The suite covers 24 checks: events, attributes, entities, CDATA, comments,
+doctype, handlers, exceptions, and errors.
 
-Documentation HTML historique : `archive/legacy-docs/Sax/Sax.html`.
+## Notes
+
+- Historical HTML documentation: `archive/legacy-docs/Sax/Sax.html`.

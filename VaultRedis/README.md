@@ -1,15 +1,14 @@
 # VaultRedis
 
-Adaptateur prévu entre `Vault` et `Redis`.
+Planned adapter between `Vault` and `Redis`.
 
-## État actuel
+## Current Status
 
-Le module déclare le module Claire `VaultRedis` (`uses = list(Core, Vault, Redis)`)
-mais **aucun fichier source n'est présent** dans `source/` : le module ne peut
-pas être construit en l'état. Voir `Vault` et `Redis` pour les briques
-disponibles.
+The module declares the CLAIRE module `VaultRedis` (`uses = list(Core, Vault, Redis)`)
+but **no source files are present** in `source/`: the module cannot be built as-is.
+See `Vault` and `Redis` for the available building blocks.
 
-## Build
+## Build and Tests
 
 ```sh
 cd VaultRedis && claire -os 3 -cm

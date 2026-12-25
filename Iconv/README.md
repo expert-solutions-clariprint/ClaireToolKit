@@ -1,37 +1,38 @@
 # Iconv
 
-Conversion de jeux de caractères via `iconv`, avec filtre de streaming.
+Character set conversion via `iconv`, with a streaming filter.
 
-## Dépendances
+## Requirements
 
-- `Core` et `libiconv` (macOS).
-- Chemins surchargeables avec `ICONV_INCLUDE_DIR` et `ICONV_LIB_DIR` ; sur
-  macOS, `init.cl` déduit le préfixe depuis le binaire `iconv` du `PATH`.
+- `Core` and `libiconv` (macOS).
+- Paths can be overridden with `ICONV_INCLUDE_DIR` and `ICONV_LIB_DIR`; on
+  macOS, `init.cl` infers the prefix from the `iconv` binary in `PATH`.
 
-## API principale
+## API
 
 - `Iconv/iconv(s, to, from)` / `Iconv/iconv_ignore`.
-- `Iconv/utf8?(s)` (validation réelle), `Iconv/utf8!(s, from)`,
+- `Iconv/utf8?(s)` (full validation), `Iconv/utf8!(s, from)`,
   `Iconv/latin!(s)`.
-- `Iconv/converter!(from, to)` : filtre de streaming utilisable avec
-  `filter!`, `write_port`/`read_port`.
-- Exceptions typées (`iconv_open_error`, `iconv_error`).
+- `Iconv/converter!(from, to)`: streaming filter usable with `filter!`,
+  `write_port`/`read_port`.
+- Typed exceptions (`iconv_open_error`, `iconv_error`).
 
-## Exemple
+## Examples
 
 ```claire
 (let utf8 := Iconv/utf8!("caf\xe9", "ISO-8859-1") in
   printf("~S\n", utf8))
 ```
 
-(En pratique le littéral Latin-1 doit être construit avec `char!` ou lu depuis
-un fichier ; voir `tests/test.cl`.)
+In practice, the Latin-1 literal must be constructed with `char!` or read from
+a file; see `tests/test.cl`.
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Iconv
 ```
 
-La suite couvre 15 checks : conversions aller-retour, validation UTF-8, entrée
-vide, streaming avec frontières de buffers, séquences incomplètes et erreurs.
+The test suite covers 15 checks: round-trip conversions, UTF-8 validation,
+empty input, streaming across buffer boundaries, incomplete sequences, and
+errors.

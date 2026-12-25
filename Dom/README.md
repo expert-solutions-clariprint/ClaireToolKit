@@ -1,22 +1,22 @@
 # Dom
 
-DOM XML minimal en CLAIRE : arbre de nœuds, sérialisation, décodage/échappement
-des entités XML et XPath simplifié.
+Minimal XML DOM in CLAIRE: node tree, serialization, XML entity
+decoding/escaping, and simplified XPath.
 
-## Dépendances
+## Requirements
 
 - `Sax`.
 
-## API principale
+## API
 
-- `Dom/makeXMLDoc(xml:string)` / `Dom/makeXMLDocFromFile(path:string)` : parse un
-  document XML en arbre DOM.
-- `Dom/save(doc)` / `Dom/save(doc, filename)` : sérialisation XML échappée.
+- `Dom/makeXMLDoc(xml:string)` / `Dom/makeXMLDocFromFile(path:string)`: parse
+  an XML document into a DOM tree.
+- `Dom/save(doc)` / `Dom/save(doc, filename)`: escaped XML serialization.
 - `Dom/children`, `Dom/nth`, `Dom/count`, `Dom/subNodeOfName`.
-- `Dom/xpath_query(doc, "root/child[name='value']")` : interrogation XPath simple.
-- Types `XMLDoc`, `XMLNode`/nœuds du modèle DOM.
+- `Dom/xpath_query(doc, "root/child[name='value']")`: simple XPath querying.
+- Types `XMLDoc`, `XMLNode`, and nodes in the DOM model.
 
-## Exemple
+## Examples
 
 ```claire
 (let d := Dom/makeXMLDoc("<root a='1'><child>text &amp; more</child></root>") in
@@ -24,11 +24,11 @@ des entités XML et XPath simplifié.
    printf("~A\n", Dom/nth(Dom/children(d)[1], "a"))))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Dom
 ```
 
-La suite couvre 20 checks : parsing, entités, échappement, sauvegarde fichier,
-round-trip, XPath et erreurs.
+The suite covers 20 checks: parsing, entities, escaping, file saving,
+round-trip, XPath, and errors.

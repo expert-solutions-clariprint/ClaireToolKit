@@ -1,24 +1,24 @@
 # Postal
 
-Adresses postales, référentiel ISO 3166 (pays, régions, zones), persistance Dbo
-et formulaires web WclSite.
+Postal addresses, ISO 3166 reference data (countries, regions, zones), Dbo
+persistence, and WclSite web forms.
 
-## Dépendances
+## Requirements
 
-- `Core`, `Sax`, `WclSite` (donc `Dbo`, `Db`, ...).
+- `Core`, `Sax`, `WclSite` (and therefore `Dbo`, `Db`, ...).
 
-## API principale
+## API
 
 - `Postal/address!`, `address_serialize`, `address_unserialize`.
 - `Postal/get_world`, `get_countries`, `get_country`, `get_regions`, `get_zone`.
-- Classes d'adresses et d'intégration WclSite : `postal_address`,
-  `WebAdressBook`, `WebAdress`, `WebAdressFlag`.
-- Migration/initialisation Dbo : `Postal/db_update_model`.
+- Address and WclSite integration classes: `postal_address`, `WebAdressBook`,
+  `WebAdress`, `WebAdressFlag`.
+- Dbo migration/initialization: `Postal/db_update_model`.
 
-## Build et tests
+## Build and Tests
 
 ```sh
 cd Postal && claire -os 3 -cm
 ```
 
-Pas de tests dédiés actuellement.
+There are currently no dedicated tests.

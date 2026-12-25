@@ -1,31 +1,31 @@
 # Regex
 
-Wrapper CLAIRE des expressions régulières POSIX (`<regex.h>`).
+CLAIRE wrapper for POSIX regular expressions (`<regex.h>`).
 
-## Dépendances
+## Requirements
 
-- `Core` et la libc POSIX (`regex.h`).
+- `Core` and the POSIX libc (`regex.h`).
 
-## API principale
+## API
 
 - `Regex/regular_expression!(pattern:string) : regular_expression`.
-- `Regex/regexec(re, s:string) : list[string]` : renvoie les correspondances
-  (groupe complet puis groupes parenthésés).
-- `Regex/matches(s:string, pattern:string) : list[string]` : raccourci
-  compilation + exécution.
-- Exception `regex_error` et `free!` pour libérer le motif.
+- `Regex/regexec(re, s:string) : list[string]`: returns the matches (full match,
+  then parenthesized groups).
+- `Regex/matches(s:string, pattern:string) : list[string]`: shortcut for
+  compilation and execution.
+- The `regex_error` exception and `free!` to release the pattern.
 
-## Exemple
+## Examples
 
 ```claire
 (let groups := Regex/matches("abc123", "[0-9]+") in
   for g in groups printf("~S\n", g))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 cd Regex && claire -os 3 -cm
 ```
 
-Pas de tests dédiés actuellement.
+There are currently no dedicated tests.

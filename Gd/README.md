@@ -1,24 +1,24 @@
 # Gd
 
-Binding CLAIRE de `libgd` : création d'images, couleurs, primitives, texte,
-polices, import/export PNG/JPEG et transformations.
+CLAIRE binding for `libgd`: image creation, colors, primitives, text, fonts,
+PNG/JPEG import and export, and transformations.
 
-## Dépendances
+## Requirements
 
-- `Core` et `libgd`.
-- `init.cl` interroge `pkg-config gdlib` ; surcharge possible avec
-  `GD_INCLUDE_DIR` et `GD_LIB_DIR`.
+- `Core` and `libgd`.
+- `init.cl` queries `pkg-config gdlib`; the paths can be overridden with
+  `GD_INCLUDE_DIR` and `GD_LIB_DIR`.
 
-## API principale
+## API
 
 - `Gd/imageCreate(w, h)`, `Gd/imageDestroy(im)`.
 - `Gd/imageColorAllocate`, `Gd/imageColorResolve`, `imageGetPixel`/`imageSetPixel`.
 - `Gd/imageFilledRectangle`, `imageFilledSmoothRectangle`, `imageArc`, `imageLine`.
 - `Gd/imageStringFT`, `Gd/imageChar`, `Gd/imagePngFile`,
   `Gd/imageCreateFromPng`, `Gd/imageCreateFromJpeg`.
-- Transformations : `imageRotate90+`, `imageFlipHorizontal`, etc.
+- Transformations: `imageRotate90+`, `imageFlipHorizontal`, etc.
 
-## Exemple
+## Examples
 
 ```claire
 (let im := Gd/imageCreate(100, 40) in
@@ -28,11 +28,11 @@ polices, import/export PNG/JPEG et transformations.
    Gd/imageDestroy(im)))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh Gd
 ```
 
-La suite couvre 9 checks : dimensions, couleurs, rectangles, pixels, PNG,
-rechargement, rotation et erreurs de fichier.
+The test suite covers 9 checks: dimensions, colors, rectangles, pixels, PNG,
+reloading, rotation, and file errors.

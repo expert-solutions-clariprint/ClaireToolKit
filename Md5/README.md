@@ -1,25 +1,25 @@
 # Md5
 
-`Md5` fournit des fonctions de hachage MD5 pour les chaînes et les fichiers.
+`Md5` provides MD5 hashing functions for strings and files.
 
-> **Avertissement sécurité** : MD5 est cryptographiquement cassé et ne doit
-> pas être utilisé pour des mots de passe, signatures ou intégrité de données
-> sensibles. Le module est conservé pour compatibilité et sommes de contrôle.
+> **Security warning**: MD5 is cryptographically broken and must not be used
+> for passwords, signatures, or the integrity of sensitive data. The module is
+> retained for compatibility and checksums.
 
 ## API
 
 ```claire
-Md5/md5(s:string) : string            // empreinte hexadécimale (32 caractères)
-Md5/md5_digest(s:string) : string     // digest brut (16 octets)
+Md5/md5(s:string) : string            // hexadecimal digest (32 characters)
+Md5/md5_digest(s:string) : string     // raw digest (16 bytes)
 Md5/md5_file(filename:string) : string
 Md5/md5_file_digest(filename:string) : string
 ```
 
-Les fonctions `md5_file` et `md5_file_digest` lisent les fichiers par blocs
-de 4096 octets et ferment toujours le descripteur, y compris en cas d'erreur.
-Un fichier absent déclenche une erreur explicite.
+The `md5_file` and `md5_file_digest` functions read files in 4096-byte blocks
+and always close the descriptor, including when an error occurs. A missing file
+raises an explicit error.
 
-## Exemple
+## Examples
 
 ```claire
 (use_module("Md5"))
@@ -28,17 +28,17 @@ Un fichier absent déclenche une erreur explicite.
 // 900150983cd24fb0d6963f7d28e17f72
 ```
 
-## Tests
+## Build and Tests
 
-Depuis le dossier du module :
+From the module directory:
 
 ```sh
 claire -os 3 -cm
 ./Darwin-arm-g++21.0.0/Md5 -f tests/test.cl -q
 ```
 
-Les tests vérifient les vecteurs RFC 1321, le hachage de fichiers (fixture et
-fichier multi-blocs) et les cas d'erreur.
+The tests verify RFC 1321 vectors, file hashing (fixture and multi-block file),
+and error cases.
 
 ## License
 

@@ -1,41 +1,40 @@
-# Postgresql (module Claire)
+# Postgresql
 
-Driver PostgreSQL natif pour l'interface `Db`, basé sur `libpq`.
-Il fournit `Db/pg!`, `Db/connect!`, l'exécution de requêtes, le parcours des
-résultats, les transactions, l'inspection des tables/colonnes, l'échappement
-SQL/`bytea`, les transactions et les hooks de dump de `Db`.
+Native PostgreSQL driver for the `Db` interface, based on `libpq`.
+It provides `Db/pg!`, `Db/connect!`, query execution, result iteration,
+transactions, table/column inspection, SQL/`bytea` escaping, and `Db` dump
+hooks.
 
-## Prérequis
+## Requirements
 
-- `libpq` (PostgreSQL client library) et `pg_config` dans le `PATH`.
-- L'`init.cl` interroge `pg_config --includedir --libdir` pour les options
-  `-I`, `-L`, `-Wl,-rpath` et `-lpq` (surcharge possible via les options
-  `compiler.options` / `compiler.libraries` de Claire).
+- `libpq` (PostgreSQL client library) and `pg_config` in the `PATH`.
+- The `init.cl` file queries `pg_config --includedir --libdir` for the `-I`,
+  `-L`, `-Wl,-rpath`, and `-lpq` options (overrides are possible via CLAIRE's
+  `compiler.options` / `compiler.libraries` options).
 
-## Connexion
+## Connection
 
 ```claire
-// Adresse avec port optionnel : "hôte" ou "hôte:port"
-(let db := Db/pg!("ma_base", "127.0.0.1:5432", "mon_user", "mon_pass") in
+// Address with optional port: "host" or "host:port"
+(let db := Db/pg!("my_database", "127.0.0.1:5432", "my_user", "my_password") in
   (Db/execute(db, "SELECT 1"),
    while Db/fetch(db) printf("~A\n", Db/row(db)),
    Db/disconnect(db)))
 ```
 
-La connexion par chaîne de configuration `Db/connect!` est également
-disponible :
+Connection using a configuration string with `Db/connect!` is also available:
 
 ```claire
-(Db/connect!("Postgresql:127.0.0.1:ma_base:mon_user:mon_pass"))
+(Db/connect!("Postgresql:127.0.0.1:my_database:my_user:my_password"))
 ```
 
-Le port peut être fourni dans l'adresse `Db/pg!` (`hôte:port`) ou via les
-variables d'environnement standard de `libpq` (`PGHOST`, `PGPORT`, etc.).
+The port can be provided in the `Db/pg!` address (`host:port`) or via the
+standard `libpq` environment variables (`PGHOST`, `PGPORT`, etc.).
 
-## Build et tests
+## Build and Tests
 
-La compilation nécessite `libpq` ; les tests utilisent un serveur PostgreSQL
-jetable sur `127.0.0.1:55433` :
+Building requires `libpq`; the tests use a disposable PostgreSQL server on
+`127.0.0.1:55433`:
 
 ```sh
 claire -s 7 7 -os 3 -cm
@@ -49,7 +48,7 @@ createdb -h 127.0.0.1 -p 55433 -U postgres testdb
 pg_ctl -D /tmp/claire_pg_test_data stop
 ```
 
-Les tests couvrent connexion, DDL, catalogue (`Db/tables`, `Db/columns`),
-types, clés primaires/serial, valeurs NULL, `bytea`, échappement SQL,
-transactions, récupération après erreur SQL, dump, duplication de connexion,
-création de base et encodage client.
+The tests cover connections, DDL, the catalog (`Db/tables`, `Db/columns`),
+types, primary keys and serial columns, NULL values, `bytea`, SQL escaping,
+transactions, recovery after SQL errors, dumps, connection duplication,
+database creation, and client encoding.

@@ -1,37 +1,37 @@
 # LibLocale
 
-Moteur de localisation : langues, contextes, termes applicables, chargement et
-sauvegarde XML, sérialisation binaire et JSON, options de génération CLI.
+Localization engine: languages, contexts, applicable terms, XML loading and
+saving, binary and JSON serialization, and CLI generation options.
 
-## Dépendances
+## Requirements
 
 - `Core`, `Language`, `Sax`.
-- Variables d'environnement : `WCL_LOCALE_PATH`, `WCL_LOCALE_USER_PATH`,
-  `DOCUMENT_ROOT`, `HTTP_HOST` (résolution des chemins de locales).
+- Environment variables: `WCL_LOCALE_PATH`, `WCL_LOCALE_USER_PATH`,
+  `DOCUMENT_ROOT`, `HTTP_HOST` (locale path resolution).
 
-## API principale
+## API
 
 - `LibLocale/locale_context!`, `use_locale`, `context_from_file`.
-- `LibLocale/translate(ref)` et `applicable_translate(app, ref)`.
+- `LibLocale/translate(ref)` and `applicable_translate(app, ref)`.
 - `LibLocale/insert_term`, `get_term`, `delete_term`, `known_term?`,
   `get_best_term`, `get_translated_terms`.
 - `LibLocale/load_xml`, `save_xml`, `load_serialized`, `save_serialized`,
   `save_json`, `reset_locale`, `merge_locale_with_xml_file`.
-- Options CLI : `-buildlocales`, `-locales2json`.
+- CLI options: `-buildlocales`, `-locales2json`.
 
-## Exemple
+## Examples
 
 ```claire
-(let ctx := LibLocale/locale_context!("/chemin/vers/locale") in
+(let ctx := LibLocale/locale_context!("/path/to/locale") in
   (LibLocale/load_xml(ctx),
    printf("~A\n", LibLocale/translate(ctx, "Hello"))))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 ./scripts/run-tests.sh LibLocale
 ```
 
-La suite couvre 17 checks : chargements XML, traductions, contextes, JSON
-échappé, sérialisation portable, verrouillage et erreurs.
+The test suite covers 17 checks: XML loading, translations, contexts, escaped
+JSON, portable serialization, locking, and errors.

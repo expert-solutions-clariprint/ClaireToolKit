@@ -1,50 +1,56 @@
 # Openssl
 
-`Openssl` est un wrapper CLAIRE autour des API OpenSSL (OpenSSL 1.1+/3.x).
-Il est principalement utilisé avec le module `Http` pour la connectivité HTTPS.
+`Openssl` is a CLAIRE wrapper around the OpenSSL APIs (OpenSSL 1.1+/3.x). It is
+primarily used with the `Http` module for HTTPS connectivity.
 
-## Fonctions principales
+## API
 
 ### `sclient!(addr:string, p:integer) : ssl_socket`
-Crée un socket TLS connecté à `addr` sur le port `p`. La vérification de la
-chaîne de certificats et du nom d'hôte est activée (`SSL_VERIFY_PEER`,
-`SSL_set1_host`), avec TLS 1.2 minimum et ALPN HTTP/1.1.
 
-`sclient!(addr, p, ca_file)` utilise `ca_file` comme bundle de CA de confiance
-à la place des autorités système.
+Creates a TLS socket connected to `addr` on port `p`. Certificate chain and
+hostname verification are enabled (`SSL_VERIFY_PEER`, `SSL_set1_host`), with TLS
+1.2 minimum and HTTP/1.1 ALPN.
+
+`sclient!(addr, p, ca_file)` uses `ca_file` as the trusted CA bundle instead of
+the system authorities.
 
 ### `ssl_context!(cert_file:string, key_file:string) : ssl_context`
-Crée le contexte serveur TLS 1.2+ à partir d'une chaîne de certificats PEM et
-d'une clé privée PEM. `ssl_accept(socket, ctx)` effectue la poignée de main
-côté serveur sur une connexion acceptée et retourne un `ssl_socket`.
+
+Creates the TLS 1.2+ server context from a PEM certificate chain and a PEM
+private key. `ssl_accept(socket, ctx)` performs the server-side handshake on an
+accepted connection and returns an `ssl_socket`.
 
 ### `hmac(algo:DIGEST_ALGORYTHMS, secret:string, data:string) : string`
-Calcule un HMAC brut (octets) avec l'algorithme de digest demandé
-(`"sha256"`, etc.).
+
+Computes a raw HMAC (bytes) using the requested digest algorithm (`"sha256"`,
+etc.).
 
 ### `aes_encrypt(input:port, out:port, key:string) : port`
-Chiffre le contenu de `input` en AES-256-GCM et écrit dans `out` :
-`IV (16 octets) || ciphertext || tag GCM (16 octets)`.
-La clé doit faire **exactement 32 octets**.
+
+Encrypts the contents of `input` using AES-256-GCM and writes to `out`:
+`IV (16 bytes) || ciphertext || GCM tag (16 bytes)`. The key must be **exactly 32
+bytes**.
 
 ### `aes_decrypt(input:port, out:port, key:string) : port`
-Déchiffre le format produit par `aes_encrypt`, vérifie le tag GCM avant
-d'écrire le clair dans `out`, et échoue si la clé ou les données sont altérées.
 
-## Exemple AES
+Decrypts the format produced by `aes_encrypt`, verifies the GCM tag before
+writing the plaintext to `out`, and fails if the key or data has been tampered
+with.
 
-Voir `tests/aes.cl` pour un exemple complet de round-trip chiffrement/déchiffrement.
+## Examples
 
-## Build et tests
+See `tests/aes.cl` for a complete encryption/decryption round-trip example.
 
-Depuis la racine du dépôt (recommandé, le runner détecte la plateforme et
-recompile le module) :
+## Build and Tests
+
+From the repository root (recommended; the runner detects the platform and
+recompiles the module):
 
 ```sh
 ./scripts/run-tests.sh Openssl
 ```
 
-Ou depuis le dossier du module :
+Or from the module directory:
 
 ```sh
 claire -os 3 -cm
@@ -52,24 +58,24 @@ claire -os 3 -cm
 ./Darwin-*/Openssl -f tests/core.cl -q
 ```
 
-Le dossier de plateforme créé par Claire dépend de la machine
-(`Darwin-arm-g++…`, `Linux-x86_64-…`, etc.) ; adapter le motif `Darwin-*` à la
-plateforme courante.
+The platform directory created by CLAIRE depends on the machine
+(`Darwin-arm-g++…`, `Linux-x86_64-…`, etc.); adapt the `Darwin-*` pattern to the
+current platform.
 
-Les tests couvrent :
+The tests cover:
 
-- `tests/aes.cl` : AES-256-GCM (round-trip, clé invalide, altération IV/chiffré/tag,
-  données tronquées, données volumineuses) ;
-- `tests/core.cl` : digests, HMAC-SHA256, RSA, PEM/DER, X509, PKCS#8, PKCS#12 et PKCS#7.
+- `tests/aes.cl`: AES-256-GCM (round trip, invalid key, IV/ciphertext/tag
+  tampering, truncated data, large data);
+- `tests/core.cl`: digests, HMAC-SHA256, RSA, PEM/DER, X509, PKCS#8, PKCS#12, and
+  PKCS#7.
 
 ## Notes
 
-- Les sources sont dans `source/`.
-- Les fichiers C++ générés sont dans `csrc/`.
-- La documentation HTML historique est archivée dans
-  `archive/legacy-docs/Openssl/Openssl.html` ; ce README et les commentaires
-  `@doc` des sources sont la référence actuelle.
-- Les bibliothèques `-lssl -lcrypto` sont ajoutées par `init.cl`. Les chemins
-  peuvent être surchargés avec `OPENSSL_INCLUDE_DIR` / `OPENSSL_LIB_DIR`
-  (ou `OPENSSL_PREFIX`) ; sinon `pkg-config` est interrogé, puis les chemins
-  système par défaut du compilateur.
+- The sources are in `source/`.
+- The generated C++ files are in `csrc/`.
+- Historical HTML documentation is archived in
+  `archive/legacy-docs/Openssl/Openssl.html`; this README and the `@doc` comments
+  in the sources are the current reference.
+- The `-lssl -lcrypto` libraries are added by `init.cl`. Paths can be overridden
+  with `OPENSSL_INCLUDE_DIR` / `OPENSSL_LIB_DIR` (or `OPENSSL_PREFIX`); otherwise
+  `pkg-config` is queried, followed by the compiler's default system paths.

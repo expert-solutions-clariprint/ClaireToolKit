@@ -1,60 +1,60 @@
 # Mysql
 
-`Mysql` est le driver MySQL/MariaDB du module `Db`. Il expose l'API `Db`
-(`mySql!`, `connect!`, requêtes, transactions, tables, colonnes) au-dessus de
+`Mysql` is the MySQL/MariaDB driver for the `Db` module. It exposes the `Db`
+API (`mySql!`, `connect!`, queries, transactions, tables, columns) on top of
 `libmysqlclient`.
 
 ## Configuration
 
-`init.cl` interroge `mysql_config --include --libs` pour obtenir les chemins
-d'inclusion et de liaison, sans écrire de fichier dans le dépôt :
+`init.cl` queries `mysql_config --include --libs` to obtain the include and
+linker paths without writing any files to the repository:
 
-- les options `-I` sont ajoutées aux options de compilation du module ;
-- les options `-L` / `-l` sont ajoutées aux bibliothèques de liaison ;
-- un chemin `-L.../lib/...` ajoute aussi `-L.../lib` pour les dépendances
-  (par exemple `libzstd`).
+- `-I` options are added to the module's compiler options;
+- `-L` / `-l` options are added to the link libraries;
+- a `-L.../lib/...` path also adds `-L.../lib` for dependencies
+  (for example, `libzstd`).
 
-En l'absence de `mysql_config`, un fallback utilise `/usr/include/mysql` et
+If `mysql_config` is unavailable, a fallback uses `/usr/include/mysql` and
 `-lmysqlclient -lz -lpthread -ldl`.
 
-## API principale
+## API
 
 ```claire
 (use_module("Db/v1.0.0"))
 (use_module("Mysql"))
 
-// Connexion
-let db := Db/mySql!("base", "hote", "utilisateur", "motdepasse") in
+// Connection
+let db := Db/mySql!("database", "host", "user", "password") in
   (Db/tables(db),
-   Db/columns(db, "ma_table"),
+   Db/columns(db, "my_table"),
    Db/disconnect(db))
 ```
 
-Le module implémente notamment :
+The module implements, among other things:
 
-- `dbConnect` / `dbDisconnect` / `close` (fermeture propre du handle MySQL) ;
-- `dbExecute` / `dbFetch` / `dbFree` / `dbCloseCursor` avec libération des
-  résultats MySQL et remise à `NULL` ;
-- `dbTables` via `SHOW TABLES` (compatible MySQL 8, sans `mysql_list_tables`) ;
-- `dbColumns` avec mapping étendu des types MySQL (`mysql_sql_type`) ;
-- `dbTableInfo` (`SHOW TABLE STATUS LIKE ...`) et `dbIndexExists?` ;
-- transactions (`START TRANSACTION`, `COMMIT`, `ROLLBACK`), escaping et blobs.
+- `dbConnect` / `dbDisconnect` / `close` (properly closing the MySQL handle);
+- `dbExecute` / `dbFetch` / `dbFree` / `dbCloseCursor`, including freeing MySQL
+  results and resetting them to `NULL`;
+- `dbTables` via `SHOW TABLES` (compatible with MySQL 8, without
+  `mysql_list_tables`);
+- `dbColumns` with extended mapping of MySQL types (`mysql_sql_type`);
+- `dbTableInfo` (`SHOW TABLE STATUS LIKE ...`) and `dbIndexExists?`;
+- transactions (`START TRANSACTION`, `COMMIT`, `ROLLBACK`), escaping, and blobs.
 
-## Tests
+## Build and Tests
 
-Depuis le dossier du module :
+From the module directory:
 
 ```sh
 claire -os 3 -cm
 ./Darwin-arm-g++21.0.0/Mysql -f tests/test.cl -q
 ```
 
-Les tests vérifient le mapping des types MySQL vers les types SQL `Db`
-(une connexion à un serveur MySQL réel reste nécessaire pour les tests
-d'intégration).
+The tests verify the mapping of MySQL types to `Db` SQL types (a connection to
+a real MySQL server is still required for integration tests).
 
 ## Notes
 
-- Dépend de `Db/v1.0.0` et de `libmysqlclient`.
-- L'ancien driver C++ `source/mysqldriver.cpp` / `include/mysqldriver.h`,
-  jamais compilé, a été supprimé.
+- Depends on `Db/v1.0.0` and `libmysqlclient`.
+- The old C++ driver `source/mysqldriver.cpp` / `include/mysqldriver.h`,
+  which was never compiled, has been removed.

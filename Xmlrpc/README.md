@@ -1,30 +1,29 @@
 # Xmlrpc
 
-Client XML-RPC minimal : construction des appels, sérialisation des valeurs et
-parsing des réponses.
+Minimal XML-RPC client: call construction, value serialization, and response parsing.
 
-## Dépendances
+## Requirements
 
 - `Core`, `Dom3`, `Http`.
 
-## API principale
+## API
 
-- `Xmlrpc/methodCall(methodName, params)` : objet d'appel.
+- `Xmlrpc/methodCall(methodName, params)`: call object.
 - `Xmlrpc/callMethod(url:string, method:string, params:list[any]) : list[any]`.
-- `Xmlrpc/printValue`, `Xmlrpc/parseResponse` : sérialisation/désérialisation des
-  valeurs XML-RPC (int, double, string, boolean, base64, array, struct).
+- `Xmlrpc/printValue`, `Xmlrpc/parseResponse`: XML-RPC value
+  serialization/deserialization (int, double, string, boolean, base64, array, struct).
 
-## Exemple
+## Examples
 
 ```claire
-(let res := Xmlrpc/callMethod("http://serveur/rpc", "ping", list()) in
+(let res := Xmlrpc/callMethod("http://server/rpc", "ping", list()) in
   for v in res printf("~S\n", v))
 ```
 
-## Build et tests
+## Build and Tests
 
 ```sh
 cd Xmlrpc && claire -os 3 -cm
 ```
 
-Pas de tests dédiés actuellement.
+There are currently no dedicated tests.

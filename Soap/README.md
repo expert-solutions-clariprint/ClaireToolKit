@@ -1,25 +1,25 @@
 # Soap
 
-Services et clients SOAP/WSDL construits sur `Wcl`, `Xmlo` et `Openssl`.
+SOAP/WSDL services and clients built on `Wcl`, `Xmlo`, and `Openssl`.
 
-## Dépendances
+## Requirements
 
 - `Wcl`, `Xmlo`, `Openssl`.
 
-## API principale
+## API
 
-- Service : `Soap/wsdl!`, `Soap/service_name`, `Soap/set_service_name`,
+- Service: `Soap/wsdl!`, `Soap/service_name`, `Soap/set_service_name`,
   `Soap/service_url`, `Soap/handleSoapMessage`, `Soap/makeSoapCall`,
   `Soap/schema!`.
-- Sécurité : `Soap/security_context`, `Soap/handleSigned`, signature XML.
-- Client : `Soap/makeSoapCall`, parsing des réponses et fautes SOAP
+- Security: `Soap/security_context`, `Soap/handleSigned`, XML signatures.
+- Client: `Soap/makeSoapCall`, SOAP response and fault parsing
   (`response_parse.cl`, `soap_call.cl`, `soap_scall.cl`).
-- Intégration WCL : chargement `*.wsdl` (`claire/load_wcl`).
+- WCL integration: loading `*.wsdl` (`claire/load_wcl`).
 
-## Build et tests
+## Build and Tests
 
 ```sh
 cd Soap && claire -os 3 -cm
 ```
 
-Pas de tests dédiés actuellement.
+There are currently no dedicated tests.

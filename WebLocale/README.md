@@ -1,23 +1,23 @@
 # WebLocale
 
-Outil d'administration WclSite pour traduire les libellés via `LibLocale`, et
-startup item enregistrant les termes non traduits en session.
+WclSite administration tool for translating labels via `LibLocale`, and a startup
+item that records untranslated terms in the session.
 
-## Dépendances
+## Requirements
 
 - `Core`, `LibLocale`, `WclSite`.
 
-## API principale
+## API
 
-- `WebLocale/WEB_LOCALE_TOOL` : menu outil de traduction.
-- `WebLocale/load_wcl` : charge le formulaire de traduction.
-- `WebLocale/WEB_LOCALE_STARTUP_ITEM` : startup item WclSite.
-- `WebLocale/sortref`, `html_escape` (échappement des valeurs affichées).
+- `WebLocale/WEB_LOCALE_TOOL`: translation tool menu.
+- `WebLocale/load_wcl`: loads the translation form.
+- `WebLocale/WEB_LOCALE_STARTUP_ITEM`: WclSite startup item.
+- `WebLocale/sortref`, `html_escape` (escaping displayed values).
 
-## Build et tests
+## Build and Tests
 
 ```sh
 cd WebLocale && claire -os 3 -cm
 ```
 
-Pas de tests dédiés actuellement.
+There are currently no dedicated tests.

@@ -1,13 +1,18 @@
 # ClaireToolKit
 
-**ClaireToolKit** is a collection of reusable **CLAIRE / xlClaire** modules
-bundled in one public repository. Each top-level folder is a standalone Claire
-module you can build and publish independently, or build together via the root
-build script.
+**ClaireToolKit** is a collection of **CLAIRE / xlClaire** modules bundled in
+one public repository. It contains both reusable modules and legacy application
+modules; their CLAIRE 4 status is distinguished in the catalogs below. Each
+top-level folder is a standalone Claire module you can build and publish
+independently, or build together via the root build script.
 
 Module-specific documentation lives in each module's `README.md`; sources and
 inline `@doc` comments are the reference when a README and historical HTML doc
 differ.
+
+> **CLAIRE 4 status:** The main catalog lists reusable modules. Legacy
+> application modules that will not be ported to CLAIRE 4 are listed separately
+> under [Legacy application modules](#legacy-application-modules).
 
 ---
 
@@ -121,12 +126,11 @@ tests through `docker/docker-compose.yml`. See [`docker/README.md`](docker/READM
 
 ## Encoding
 
-Most historical sources and the main application still use **ISO-8859-1**, and
-WclSite HTML pages (including the login page) explicitly declare
-`charset=iso-8859-1`. The migration of sources/data to UTF-8 is intentionally
-deferred (see P2 in `AUDIT_QUALITE_MAINTENABILITE.md`). Before migrating, all
-browser-visible output must be safely escaped/encoded (HTML entities or an
-explicit UTF-8 pipeline); do not convert individual modules to UTF-8 in
+Most historical sources and legacy CLAIRE 3 application data still use
+**ISO-8859-1**. Their migration to UTF-8 is intentionally deferred (see P2 in
+`AUDIT_QUALITE_MAINTENABILITE.md`). Before migrating an existing application,
+all browser-visible output must be safely escaped/encoded (HTML entities or an
+explicit UTF-8 pipeline); do not convert individual legacy modules to UTF-8 in
 isolation.
 
 ---
@@ -139,59 +143,54 @@ isolation.
 
 ---
 
-## Modules catalog
+## Reusable modules catalog
 
-### Web / HTTP / servers
+### Web / HTTP
 
-- [`Http`](Http/README.md) — low-level HTTP filters, headers, forms, uploads and client helpers.
-- [`Wcl`](Wcl/README.md) — WebClaire runtime: CGI/WCL handling, sessions, tracing and debug error pages.
-- [`WclSite`](WclSite/README.md) — web application framework on Wcl/Dbo: users, permissions, menus, sessions, forms, i18n.
-- [`WebLocale`](WebLocale/README.md) — WclSite translation admin tool backed by LibLocale.
-- `Harbor` — HTTP API server with authentication modes (see `Harbor/README.md`).
-- `Casper` — pre-forked HTTP/CGI server wrapping Wcl handlers (see `Casper/README.md`).
-- `Soap` — SOAP/WSDL services and clients on Wcl/Xmlo/Openssl.
-- `Xmlrpc` — minimal XML-RPC client.
-- `Postal` — postal addresses, ISO 3166 data and WclSite/Dbo forms.
-- `Pier` — application module built on Harbor/Dbo/Mysql/Json.
+- [`Http`](Http/README.md) — low-level HTTP filters, headers, forms, uploads, and
+  client helpers.
+- [`Xmlrpc`](Xmlrpc/README.md) — minimal XML-RPC client.
 
 ### Databases
 
-- [`Db`](Db/README.md) — abstract database/query layer, SQL types, transactions, dump/copy.
-- [`Dbo`](Dbo/README.md) — ORM over Db: class/property mapping, CRUD, relations, migrations.
-- [`Mysql`](Mysql/README.md) — MySQL/MariaDB driver for Db.
-- [`Postgresql`](Postgresql/README.md) — native PostgreSQL driver (libpq) for Db (remplace `Pgsql`, supprimé).
-- [`Redis`](Redis/README.md) — Redis RESP client with locks and TTL helpers.
+- [`Db`](Db/README.md) — abstract database/query layer, SQL types, transactions,
+  and dump/copy helpers.
+- [`Mysql`](Mysql/README.md) — MySQL/MariaDB driver for `Db`.
+- [`Postgresql`](Postgresql/README.md) — native PostgreSQL driver (libpq) for
+  `Db` (replaces the removed `Pgsql` module).
+- [`Redis`](Redis/readme.md) — Redis RESP client with locks and TTL helpers.
 
 ### Data formats / XML / parsing
 
 - [`Json`](Json/README.md) — RFC 8259 JSON decoder/encoder.
-- [`Sax`](Sax/README.md) — event-driven XML parser in pure Claire.
-- [`Dom`](Dom/README.md) — compact XML DOM tree, escaping and simple XPath.
-- [`Dom3`](Dom3/README.md) — DOM Level 3 style API with XML read/write and XPath.
-- [`Xmlo`](Xmlo/README.md) — bidirectional object/XML mapping, namespaces, schema and CSV.
-- `Regex` — POSIX regular expression wrapper.
-- `Jdf` — JDF/JMF printing workflow helpers and JMF server.
+- [`Sax`](Sax/README.md) — event-driven XML parser in pure CLAIRE.
+- [`Dom`](Dom/README.md) — compact XML DOM tree, escaping, and simple XPath.
+- [`Dom3`](Dom3/README.md) — DOM Level 3-style API with XML read/write and XPath.
+- [`Regex`](Regex/README.md) — POSIX regular expression wrapper.
 
 ### Documents / imaging / rendering
 
 - [`Pdf`](Pdf/README.md) — PDF 1.4 generation/reading and HTML/CSS layout.
-- [`Gd`](Gd/README.md) — libgd binding for images, fonts and PNG/JPEG.
-- [`Gantt`](Gantt/README.md) — Gantt chart rendering through Gd.
+- [`Gd`](Gd/README.md) — libgd binding for images, fonts, and PNG/JPEG.
+- [`Gantt`](Gantt/README.md) — Gantt chart rendering through `Gd`.
 
 ### System / encoding / utilities
 
 - [`Sys`](Sys/README.md) — syslog port and trace integration.
 - [`Dotenv`](Dotenv/README.md) — `.env` parser with validation and tests.
 - [`Dns`](Dns/README.md) — DNS resolver wrapper.
-- [`Iconv`](Iconv/README.md) — iconv conversions, UTF-8 validation and streaming filters.
-- [`LibLocale`](LibLocale/README.md) — localization engine (terms, contexts, XML/serialized/JSON locales).
+- [`Iconv`](Iconv/README.md) — iconv conversions, UTF-8 validation, and streaming
+  filters.
 - [`Zlib`](Zlib/README.md) — deflate/gzip filter ports.
-- `Scache` — incomplete cache-client sketch (not production ready).
-- `VaultRedis` — empty Vault/Redis adapter skeleton (no source).
+- [`Scache`](Scache/README.md) — incomplete cache-client sketch (not production
+  ready).
+- [`VaultRedis`](VaultRedis/README.md) — empty Vault/Redis adapter skeleton (no
+  source).
 
 ### Security / crypto
 
-- [`Openssl`](Openssl/README.md) — OpenSSL bridge: AES-GCM, digests, RSA/DSA, X509, PKCS, TLS client.
+- [`Openssl`](Openssl/README.md) — OpenSSL bridge: AES-GCM, digests, RSA/DSA,
+  X509, PKCS, and TLS client.
 - [`Md5`](Md5/README.md) — MD5 hashing helpers (legacy compatibility use).
 
 ### Messaging
@@ -202,6 +201,37 @@ isolation.
 
 - `choco` — Choco constraint programming solver module.
 - `michoco` — auxiliary wrapper around `choco`.
+
+---
+
+## Legacy application modules
+
+> **Deprecated — not planned for CLAIRE 4.** These application-specific modules
+> are retained for existing CLAIRE 3 applications. They are excluded from the
+> reusable modules catalog above and should not be selected for new CLAIRE 4
+> development.
+
+- [`Wcl`](Wcl/README.md) — WebClaire runtime: CGI/WCL handling, sessions, tracing,
+  and debug error pages.
+- [`WclSite`](WclSite/README.md) — web application framework on `Wcl`/`Dbo`:
+  users, permissions, menus, sessions, forms, and i18n.
+- [`LibLocale`](LibLocale/README.md) — localization engine (terms, contexts, and
+  XML/serialized/JSON locales).
+- [`WebLocale`](WebLocale/README.md) — `WclSite` translation administration tool
+  backed by `LibLocale`.
+- [`Dbo`](Dbo/README.md) — ORM over `Db`: class/property mapping, CRUD, relations,
+  and migrations.
+- [`Xmlo`](Xmlo/README.md) — bidirectional object/XML mapping, namespaces,
+  schemas, and CSV.
+- [`Postal`](Postal/README.md) — postal addresses, ISO 3166 data, and
+  `WclSite`/`Dbo` forms.
+- [`Casper`](Casper/README.md) — pre-forked HTTP/CGI server wrapping `Wcl`
+  handlers.
+- [`Harbor`](Harbor/README.md) — HTTP API server with authentication modes.
+- [`Soap`](Soap/README.md) — SOAP/WSDL services and clients on
+  `Wcl`/`Xmlo`/`Openssl`.
+- [`Jdf`](Jdf/README.md) — JDF/JMF printing workflow helpers and JMF server.
+- `Pier` — application module built on `Harbor`/`Dbo`/`Mysql`/`Json`.
 
 ---
 
