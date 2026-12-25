@@ -94,3 +94,5 @@ WclSite/csrc/*
 /Json/csrc
 Db/csrc
 /Postgresql/csrc
+/Dotenv/include
+/Pier/include
