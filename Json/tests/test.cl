@@ -179,6 +179,15 @@ json_node <: object(name:string = "n", next:any = unknown)
 (check_eq("qualified class name", encode_to_string(json_user), "\"claire:json_user\""))
 (check_eq("qualified property name", encode_to_string(isa), "\"claire:isa\""))
 (check_eq("qualified symbol name", encode_to_string(json_user.name), "\"claire:json_user\""))
+(check_eq("jsonKey integer", Json/jsonKey(1), "1"))
+(check_eq("jsonKey tuple", Json/jsonKey(tuple(1,2)), "[1,2]"))
+(let t := make_table(any,any,unknown),
+	tupleKey := tuple(1,2)
+in (t[1] := "one",
+	t[tupleKey] := "tuple",
+	let decoded := Json/decode(encode_to_string(t))
+	in (check_eq("encode integer key", decoded["1"], "one"),
+		check_eq("encode tuple key", decoded["[1,2]"], "tuple"))))
 (check_eq("encode char", encode_to_string('a'), "\"a\""))
 (check_eq("encode single element set", encode_to_string(set(1)), "[1]"))
 (let o := json_user(), path := "/tmp/claire_json_obj_test.json" in

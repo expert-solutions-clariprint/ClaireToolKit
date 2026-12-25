@@ -327,6 +327,31 @@ CUR_DEPTH:integer := 0
 
 [encode(self:boolean) : boolean -> if self princ("true") else princ("false"), true]
 
+// Convert a table key to the string required by JSON object syntax.
+// Applications can specialize jsonKey for their own key types.
+[jsonKey(key:string) : string -> key]
+[jsonKey(key:integer) : string -> string!(key)]
+[jsonKey(key:float) : string -> string!(key)]
+[jsonKey(key:boolean) : string -> if key "true" else "false"]
+[jsonKey(key:char) : string -> string!(key)]
+[jsonKey(key:symbol) : string -> qualifiedName(key)]
+[jsonKey(key:class) : string -> qualifiedName(key)]
+[jsonKey(key:property) : string -> qualifiedName(key)]
+[jsonKey(key:module) : string -> qualifiedName(key)]
+[private/jsonKeyList(values:bag) : string
+->	let result := "[",
+		first? := true
+	in (for value in values
+			(if first? first? := false else result :/+ ",",
+			result :/+ jsonKey(value)),
+		result /+ "]")]
+[jsonKey(key:tuple) : string -> jsonKeyList(key)]
+[jsonKey(key:bag) : string -> jsonKeyList(key)]
+[jsonKey(key:any) : string ->
+	try string!(key)
+	catch any (error("JSON: unsupported object key type ~S", owner(key)), "")]
+(open(jsonKey) := 3)
+
 [encode(self:table) : boolean ->
 	if (CUR_DEPTH > MAX_DEPTH | self % ENCODE_OBJ)
 		(princ("null"), true)
@@ -340,9 +365,7 @@ CUR_DEPTH:integer := 0
 					_value := _graph[2 * i]
 				in (if (known?(key))
 						(if first? first? := false else princ(","),
-						if (key % string)
-							encode_string(key as string)
-						else error("JSON: object keys must be strings"),
+						encode_string(jsonKey(key)),
 						princ(":"),
 						CUR_DEPTH :+ 1,
 						encode(_value),
