@@ -125,6 +125,7 @@ for mod in "${MODULES[@]}"; do
 			rc=$?
 			if [ "$rc" -ne 0 ] || grep -q '^FAIL' "$log"; then
 				echo "-- FAIL $mod ($tf, rc=$rc)"
+				grep '^FAIL' "$log" | sed 's/^/   /'
 				tail -n 25 "$log" | sed 's/^/   /'
 				module_ok=0
 			else
@@ -164,6 +165,7 @@ for mod in "${MODULES[@]}"; do
 				rc=$?
 				if [ "$rc" -ne 0 ] || grep -q '^FAIL' "$log"; then
 					echo "-- FAIL $mod ($tf, rc=$rc)"
+					grep '^FAIL' "$log" | sed 's/^/   /'
 					tail -n 25 "$log" | sed 's/^/   /'
 					module_ok=0
 				else
