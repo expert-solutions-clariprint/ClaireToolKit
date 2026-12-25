@@ -107,6 +107,13 @@ TEST_TMP:string := ""
 			(if isfile?(path) ok? := true else sleep(10)),
 		ok?)]
 
+[wait_file_value(path:string, expected:string, timeout_ms:integer) : boolean ->
+	let start := timer!(),
+		ok? := false
+	in (while (not(ok?) & elapsed(start) < timeout_ms)
+			(if (trim(read_file(path)) = expected) ok? := true else sleep(10)),
+		ok?)]
+
 [connect_wait(srv_port:integer, timeout_ms:integer) : boolean ->
 	let start := timer!(),
 		ok? := false
@@ -500,7 +507,7 @@ TEST_TMP:string := ""
 		srv := (configure_server(srv_port, 4, 300, "allow-all", logf, pidf, 2),
 				spawn_server())
 	in (check("main server accepts connections", connect_wait(srv_port, 3000)),
-		check("main pid file exists", wait_file(pidf, 1500)),
+		check("main pid file ready", wait_file_value(pidf, string!(srv), 1500)),
 		check_eq("main pid file value", trim(read_file(pidf)), string!(srv)),
 		let resp := get_request(srv_port, "/ping")
 		in (check_eq("GET /ping status", string!(response_status(resp)), "200"),
