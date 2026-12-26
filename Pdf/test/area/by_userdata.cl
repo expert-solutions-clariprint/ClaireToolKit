@@ -7,14 +7,14 @@ fill_area(self:pdf_document, data:my_class, w:float, h:float) : tuple(float, flo
 	tuple(100., 100.))
 
 ( ?>
-direct in the text	<area userdata=<? print(Core/Oid(my_class(w% = 50.))) ?>> voili voilou
+direct in the text	<area userdata=<? printf("~A", Core/Oid(my_class(w% = 50.))) ?>> voili voilou
 <table>
 	<? (for row in (1 .. 3)
 		?><tr><?
 			(for col in (1 .. 3)
 				(if (row = 2 & col = 2)
 					( ?><td>
-						<area userdata=<? print(Core/Oid(my_class(w% = 50.))) ?>><? )
+						<area userdata=<? printf("~A", Core/Oid(my_class(w% = 50.))) ?>><? )
 				else
 					?><td>cell
 						<?== row ?>,

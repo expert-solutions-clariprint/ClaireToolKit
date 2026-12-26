@@ -31,34 +31,24 @@ int QueryPort::puts(void* data, int ssize)
 
 
 void QueryPort::increaseBuffer() {
-  if(chunck == -1) { // first alllcation
-  	chunck = 8192;
-  	size = 8192;
-  	index = 0;
-  	mSqlQuery = (char*)malloc(chunck*sizeof(char)); }
+  int newSize;
+  char *newBuffer;
+  if(chunck == -1) { // first allocation
+  	newSize = 8192;
+  	newBuffer = (char*)malloc(newSize*sizeof(char)); }
   else {
-  	mSqlQuery = (char*)realloc(mSqlQuery, size + chunck*sizeof(char));
-  	size += chunck; }
+  	newSize = size + chunck;
+  	newBuffer = (char*)realloc(mSqlQuery, newSize*sizeof(char)); }
+  if (newBuffer == NULL) {
+  	Cerror(36,_string_("query port (buffer allocation failed)"),0);
+  	return; }
+  if(chunck == -1) {
+  	chunck = 8192;
+  	index = 0; }
+  mSqlQuery = newBuffer;
+  size = newSize;
   if(chunck < 524288) chunck *= 4; // maximum chunck size
-  if (mSqlQuery == NULL) 
-	  { //delete this;
-	   list *l = Kernel._freeable_object->instances;
- 		int i, len = l->length;
-		 for (i = 4;i <= len;i++)
-    	{OID n = (*l)[i];
-    	if (INHERIT(OWNER(n),Kernel._port)) //<sb> mark all ports for the moment...
-		{
-			 PortObject *po = OBJECT(PortObject, n);
-			 ClairePort *p = po->pimported;
-			 if (p) {
-			 	printf("fclose not called on ");
-			 	p->debugSee();
-			 }
-		}
-		}
-
-	  Cerror(36,_string_("query port (buffer allocation failed)"),0);
-	  } }
+ }
 
 void QueryPort::resetQueryBuffer()
 { 
@@ -81,7 +71,7 @@ char* QueryPort::newCursorName()
 #ifdef CLPC
 	strcat(mSqlCursorName, _itoa(mCursorId++, buf, 10));
 #else
-	sprintf(buf,"%d",mCursorId++);
+	snprintf(buf, sizeof(buf), "%d", mCursorId++);
 	strcat(mSqlCursorName, buf);
 #endif
 	return mSqlCursorName;
@@ -89,7 +79,7 @@ char* QueryPort::newCursorName()
 
 
 char *getSqlData(Db_Query *self) {
-	QueryPort* p = (QueryPort*)self->dbPort->imported();
+	QueryPort* p = (QueryPort*)self->dbPort;
 	return copy_string1(p->mSqlQuery, p->SqlLength());
 }
 

@@ -1,0 +1,10 @@
+{
+  "name": "claire-json",
+  "version": 1.1,
+  "enabled": true,
+  "extra": null,
+  "tags": ["json", "test"],
+  "nested": {
+    "items": [1, 2.5, false, null]
+  }
+}

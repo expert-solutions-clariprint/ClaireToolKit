@@ -25,6 +25,7 @@ WclSite :: module(
 	made_of = list( "model.cl",
 					"langue.cl",
 					"user.cl",
+					"permissions.cl",
 					"certificat.cl", //<sb> add
 					"accueil.cl",
 					"html.cl",
@@ -41,9 +42,10 @@ WclSite :: module(
 					"session.cl",
 					"tickets.cl",
 					"dbupdate.cl",
+					"dbupdate_v2.cl",
 					"install_update.cl"),
 	source = "source",
-	version = "v2.0.0") // put your version here
+	version = "v2.0.0")
 
 // (add_wcl(WclSite,"source","*.wcl","administration"))
 

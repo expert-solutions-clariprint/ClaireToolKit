@@ -1,65 +1,39 @@
-
 // init file for module Iconv
-// created Wed Jun  2 14:40:36 2004 by claire v3.3.33
-
+//
+// libiconv paths can be overridden with ICONV_INCLUDE_DIR and ICONV_LIB_DIR.
+// On macOS, when ICONV_LIB_DIR is unset, the libdir is derived from the
+// `iconv` binary found in PATH.
 
 Iconv :: module(
 	uses = list(Core),
 	made_of = list("model.cl", "utf8_core.h", "<iconv.h>"),
 	source = "source",
-	version = "v0.0.0") // put your version here
-
+	version = "v1.1.0")
 
 (load(Iconv))
 
-
-// Here you can customize the C++ compiler.
-// You can uncomment and set any of the following option :
-
 // ==== external libraries needed at link time ====
-(if (find(compiler.env,"Darwin") > 0) (
-	(compiler.libraries :add " -liconv  -I/opt/local/include -L/opt/local/lib")))
+(if (find(compiler.env,"Darwin") > 0)
+	(let inc_dir := getenv("ICONV_INCLUDE_DIR"),
+		lib_dir := getenv("ICONV_LIB_DIR")
+	in (if (isenv?("ICONV_INCLUDE_DIR") & length(inc_dir) > 0)
+			(compiler.options[1] :/+ " -I" /+ inc_dir,
+			 compiler.options[2] :/+ " -I" /+ inc_dir,
+			 compiler.options[3] :/+ " -I" /+ inc_dir),
+		if (isenv?("ICONV_LIB_DIR") & length(lib_dir) > 0)
+			(compiler.libraries :add ("-L" /+ lib_dir))
+		else
+			(let flagfile := "/tmp/claire_iconv_flags_" /+ string!(getpid())
+			in (shell("dirname $(dirname $(command -v iconv)) > " /+ flagfile /+ " 2>/dev/null"),
+				if isfile?(flagfile)
+					(let f := fopen(flagfile, "r"),
+						prefix := trim(freadline(f))
+					in (fclose(f),
+						if (length(prefix) > 0 & isdir?(prefix /+ "/lib"))
+							(compiler.libraries :add ("-L" /+ prefix /+ "/lib")))),
+				if isfile?(flagfile) shell("rm -f " /+ flagfile))),
+		compiler.libraries :add "-liconv")))
 
-// ==== C++ compiler options ====
-;(compiler.options[1] :/+ "-a_cpp_option") // Optimize mode (-O)
-;(compiler.options[2] :/+ "-a_cpp_option") // Debug mode (-D)
-;(compiler.options[3] :/+ "-a_cpp_option") // Release mode
-
-
-// Here you can customize the CLAIRE compiler.
-// You can uncomment and set any of the following option :
-
-// ==== compiler safety ====
-// 0 -> super safe
-// 1 -> safe
-// 2 -> trust explicit types & super
-// 3 -> no overflow checking
-// 4 -> assumes no selector or range error
-// 5 -> assume no type errors of any kind
-;(compiler.safety := 1)
-
-// ==== compiler naming convention ====
-// 0 -> long & explicit names
-// 1 -> shorter names
-// 2 -> protected names
-;(compiler.naming := 0)
-
-// ==== compiler inline flag ====
-// set it to true if you want to include inline definitions in the generated library
-;(compiler.inline? := false)
-
-// ==== compiler overflow flag ====
-// set it to true to produce safe code with respect to owerflow
-;(compiler.overflow? := false)
-
-// ==== fast dispatch flag ====
-;(Compile/FCALLSTINKS := false)
-
-
-// Here you can customize the CLAIRE code generator.
-// Some symbol may be reserved in the target language,
-// for such symbol you have to define a translation :
-
+// Avoid a header name clash with the system <iconv.h> on case-insensitive filesystems.
 (Generate/C++PRODUCER.Generate/bad_names :add Iconv.name)
 (Generate/C++PRODUCER.Generate/good_names :add symbol!("clIconv"))
-

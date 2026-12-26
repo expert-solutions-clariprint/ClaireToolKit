@@ -2,18 +2,18 @@
 SYSLOG_KERN :: 0 //	kern	kernel messages
 SYSLOG_USER :: 1 //	user	user-level messages
 SYSLOG_MAIL :: 2 //	mail	mail system
-SYSLOG_DEAMON :: 3 //	daemon	system daemons
+SYSLOG_DAEMON :: 3 //	daemon	system daemons
 SYSLOG_AUTH :: 4 //	auth	security/authorization messages
 SYSLOG_SYSLOG :: 5 //	syslog	messages generated internally by syslogd
 SYSLOG_LPR :: 6 //	lpr	line printer subsystem
 SYSLOG_NEWS :: 7 //	news	network news subsystem
 SYSLOG_UUCP :: 8 //	uucp	UUCP subsystem
 SYSLOG_CLOCK :: 9 // clock daemon
-SYSLOG_AUTH :: 10 // authpriv	security/authorization messages
+SYSLOG_AUTHPRIV :: 10 // authpriv	security/authorization messages
 SYSLOG_FTP :: 11 // ftp	FTP daemon
 SYSLOG_NTP :: 12 // NTP subsystem
-SYSLOG_AUSIT :: 13 // log audit
-SYSLOG_ALERT :: 14 // log alert
+SYSLOG_AUDIT :: 13 // log audit
+SYSLOG_FACILITY_ALERT :: 14 // log alert
 SYSLOG_CRON :: 15 // cron	clock daemon
 SYSLOG_LOCAL0 :: 16 //	local0	local use 0 (local0)
 SYSLOG_LOCAL1 :: 17 //	local1	local use 1 (local1)
@@ -56,12 +56,17 @@ syslogport <: device(
 		),
 	if (len > 0) (
 		externC("char* m = (char*)malloc(len + 1);"),
+		if (externC("(m == NULL ? CTRUE : CFALSE)", boolean))
+			error("Sys: cannot allocate syslog buffer"),
 		externC("strncpy(m, buf, len);"),
 		externC("m[len] = '\\0';"),
-		externC("syslog(0,\"%s\",m);")),
+		externC("syslog(self->level,\"%s\",m);"),
+		externC("free(m);")),
 	len]
 
-[close_port(self:syslogport) : void -> externC("closelog()")]
+[close_port(self:syslogport) : void ->
+	(externC("closelog()"),
+	 self.isopen? := false)]
 
 [claire/option_respond(self:{"-syslog"}, l:list) : void -> 
 	let p := syslogport() in (
@@ -73,7 +78,7 @@ syslogport <: device(
 		"-dynload <options>",
 		"options : usual syslog options, if unreconize, use as log name. ex : -syslog daemon alert pid nowait mydaemon")]
 
-[syslogport!(opts:string) : port -> line_buffer!(check_options(opts,syslogport()))]
+[syslogport!(opts:string) : port -> line_buffer!(check_options(syslogport(), opts))]
 
 [check_options(self:syslogport,opts:string) : syslogport -> check_options(self,explode(opts," "))]
 [check_options(self:syslogport,opts:list[string]) : syslogport -> for opt in opts check_option(opt,self),self]
@@ -84,18 +89,18 @@ syslogport <: device(
 			{"kern"} self.facility := 0, //	kern	kernel messages
 			{"user"} self.facility := 1, //	user	user-level messages
 			{"mail"} self.facility := 2, //	mail	mail system
-			{"deamon"} self.facility := 3, //	daemon	system daemons
+			{"daemon"} self.facility := 3, //	daemon	system daemons
 			{"auth"} self.facility := 4, //	auth	security/authorization messages
 			{"syslog"} self.facility := 5, //	syslog	messages generated internally by syslogd
 			{"lpr"} self.facility := 6, //	lpr	line printer subsystem
 			{"news"} self.facility := 7, //	news	network news subsystem
 			{"uucp"} self.facility := 8, //	uucp	UUCP subsystem
 			{"clock"} self.facility := 9, //		clock daemon
-			{"auth"} self.facility := 10, //	authpriv	security/authorization messages
+			{"authpriv"} self.facility := 10, //	authpriv	security/authorization messages
 			{"ftp"} self.facility := 11, //	ftp	FTP daemon
 			{"ntp"} self.facility := 12, //	-	NTP subsystem
-			{"ausit"} self.facility := 13, //	-	log audit
-			{"alert"} self.facility := 14, //	-	log alert
+			{"audit"} self.facility := 13, //	-	log audit
+			{"logalert"} self.facility := 14, //	-	log alert
 			{"cron"} self.facility := 15, //	cron	clock daemon
 			{"local0"} self.facility := 16, //	local0	local use 0 (local0)
 			{"local1"} self.facility := 17, //	local1	local use 1 (local1)

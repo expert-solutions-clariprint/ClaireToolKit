@@ -63,6 +63,7 @@
 /**  Copyright (C) 2004 xl, Sylvain Benilan. All Rights Reserved.           **/
 /*****************************************************************************/
 
+#include <stdint.h>
 #include "apr.h"
 #include "apr_strings.h"
 #include "apr_thread_proc.h"    /* for RLIMIT stuff */
@@ -76,7 +77,6 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#define X64
 #endif
 
 
@@ -101,6 +101,10 @@
 #ifndef CLPC
 #include <sys/un.h>
 #include <netdb.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #endif
 
 #define MOD_WCL_VERSION "v1.1.0"
@@ -129,21 +133,12 @@ module AP_MODULE_DECLARE_DATA wcl_module;
 
 #ifdef DEBUG_WCL
 	FILE *dbg = NULL;
-	#ifdef X64
 	#define PRINT_DEBUG(args) { \
 			if(dbg == NULL) dbg = fopen(DEBUG_FILE, "a"); \
 			if(dbg) { \
-					fprintf(dbg, "[%ld]", getpid()); \
+					fprintf(dbg, "[%ld]", (long)getpid()); \
 				fprintf args ; \
 				fflush(dbg); } }
-	#else
-	#define PRINT_DEBUG(args) { \
-			if(dbg == NULL) dbg = fopen(DEBUG_FILE, "a"); \
-			if(dbg) { \
-					fprintf(dbg, "[%d]", getpid()); \
-				fprintf args ; \
-				fflush(dbg); } }
-	#endif
 #else
 	#define PRINT_DEBUG(args)
 #endif
@@ -222,11 +217,7 @@ static void *merge_wcl_config(apr_pool_t *p, void *base, void *overrides) {
     wcl_per_dir_conf *parent = base;
 	wcl_per_dir_conf *child = overrides;
 	PRINT_DEBUG((dbg,"merge_wcl_config [%s] with [%s]\n", parent->confdir, child->confdir))
-	#ifdef X64
-	PRINT_DEBUG((dbg,"                 [%lu] with [%lx]\n",(unsigned long) parent, (unsigned long)child))
-	#else
-	PRINT_DEBUG((dbg,"                 [%lu] with [%x]\n",(unsigned long) parent, (unsigned long)child))
-	#endif
+	PRINT_DEBUG((dbg,"                 [%p] with [%p]\n",(void*) parent, (void*)child))
 	
 	c->userenv = apr_table_overlay(p, parent->userenv, child->userenv);
 	MERGE_STRING(command)
@@ -444,33 +435,36 @@ static const command_rec wcl_cmds[] = {
 	AP_INIT_TAKE1("WclSessionPath", set_wclsessionpath, NULL, OR_ALL,
 				"The path where session files are saved"),
 	AP_INIT_TAKE1("WclSessionName", set_wclsessionname, NULL, OR_ALL,
-				"The used for session (i.e. cookie name)"),
+				"The name used for session (i.e. cookie name)"),
 	AP_INIT_TAKE1("WclUploadPath", set_wcluploadpath, NULL, OR_ALL,
 				"The path where upload files are saved"),
 	AP_INIT_TAKE1("WclMaxPost", set_wclmaxpost, NULL, OR_ALL,
 				"POST limit in Mo"),
 	AP_INIT_TAKE1("WclTimeout", set_wcltimeout, NULL, OR_ALL,
-				"Maximum exectution time in second of the WCL child process"),
+				"Maximum execution time in seconds of the WCL child process"),
 	AP_INIT_TAKE1("WclSoapServer", set_wclsoapserver, NULL, OR_ALL,
-				"The path to the log file used by the WCL module"),
+				"Enable SOAP server mode for the WCL module"),
 	AP_INIT_TAKE1("WclAutoGzip", set_wclautogzip, NULL, OR_ALL,
 				"Enables Gzip compression on the fly (either default or an integer in the range 1-9)"),
 	AP_INIT_TAKE1("WclCasperIp", set_wclcasperip, NULL, OR_ALL,
-				"CASPER server host (may be the path of an UNIX domain socket)"),
+				"CASPER server address (IP, hostname or UNIX socket path)"),
 	AP_INIT_TAKE1("WclCasperHost", set_wclcasperip, NULL, OR_ALL,
-				"CASPER server host"),
+				"CASPER server hostname (IP, hostname or UNIX socket path)"),
 	AP_INIT_TAKE1("WclCasperPort", set_wclcasperport, NULL, OR_ALL,
 				"Port of a CASPER server"),
 	AP_INIT_TAKE2("WclUserEnv", set_wcluserenv, NULL, OR_ALL,
-				"Specify an additionnal environment variable"),
+				"Specify an additional environment variable"),
 	AP_INIT_TAKE1("WclDefaultIndex", set_wclindex, NULL, OR_ALL,
-				"Specify an additionnal environment variable"),
+				"Specify the default index file name"),
 	{NULL}};
 
 
 /*****************************************************************************/
 /**   3. Tools                                                              **/
 /*****************************************************************************/
+
+static apr_size_t format_chunk_header(char *buf, apr_size_t buflen, apr_size_t len) {
+	return (apr_size_t)apr_snprintf(buf, buflen, "%lx\r\n", (unsigned long)len); }
 
 #define RETURN_WCL_ERROR(r, msg) return misconfigured(r, "WCL", msg);
 
@@ -848,13 +842,9 @@ static int process_wcl(request_rec *r, wcl_per_dir_conf *conf) {
             // Keep writing data to the child until done or too much time elapses with no progress or an error occurs.
 			if(ischunked) {
 				//<sb> re-chunk !
-				char chunksizestr[10];
-            	apr_size_t chunksize; 
-	#ifdef X64
-            	chunksize = apr_snprintf(chunksizestr, 10, "%lx\r\n", len);
-	#else
-            	chunksize = apr_snprintf(chunksizestr, 10, "%x\r\n", len);
-	#endif
+				char chunksizestr[32];
+				apr_size_t chunksize;
+				chunksize = format_chunk_header(chunksizestr, sizeof(chunksizestr), len);
             	if (apr_file_write_full(script_out, chunksizestr, chunksize, NULL) != APR_SUCCESS ||
             		apr_file_write_full(script_out, data, len, NULL) != APR_SUCCESS ||
             		apr_file_write_full(script_out, "\r\n", 2, NULL) != APR_SUCCESS)
@@ -983,7 +973,7 @@ static int casper_recv(int fd, const char *data, int len) {
 }
 
 static int send_a_var(void *a, const char *key, const char *value) {
-	int s = (int)a;
+	int s = (int)(intptr_t)a;
 	if(casper_send(s, key, strlen(key)) < 0 ||
 		casper_send(s, "=", 1) < 0 ||
 		casper_send(s, value, strlen(value) + 1) < 0)
@@ -999,7 +989,9 @@ int casper_connect(wcl_per_dir_conf *conf) {
 	    struct sockaddr_un unix_addr;
 		memset(&unix_addr, 0, sizeof(struct sockaddr_un));
 		unix_addr.sun_family = AF_UNIX;
-		strcpy(unix_addr.sun_path, addr);
+		if (strlen(addr) >= sizeof(unix_addr.sun_path))
+			return -1;
+		memcpy(unix_addr.sun_path, addr, strlen(addr) + 1);
 		fd = socket(AF_UNIX, SOCK_STREAM, 0);
 		if (fd < 0)
 			return -1;
@@ -1007,6 +999,8 @@ int casper_connect(wcl_per_dir_conf *conf) {
 			close(fd);
 			return -1;
 		}
+	#else
+		return -1;
 	#endif
     } else {
     	struct sockaddr_in in_addr;
@@ -1044,7 +1038,7 @@ void casper_close(int fd) {
 // as argument - fill w with a line read from the socket
 static int getsfunc_CASPER(char *w, int len, void *psock)
 {
-	int fd = (int)psock;
+	int fd = (int)(intptr_t)psock;
 	int n = 0;
 	do {
 		if (casper_recv(fd, w, 1) != 1)
@@ -1084,7 +1078,7 @@ static int process_casper(request_rec *r, wcl_per_dir_conf *conf) {
 		return casper_error(r, "Failed to connect CASPER on %s", conf->casperip);
     
     //<sb> send an header with CASPER environment "v1=a1\0v2=a2\0 ... \0"
-    if(apr_table_do(send_a_var, (void*)sock, r->subprocess_env, NULL) == FALSE ||
+    if(apr_table_do(send_a_var, (void*)(intptr_t)sock, r->subprocess_env, NULL) == FALSE ||
     		casper_send(sock, "\0", 1) < 0) {
 		casper_close(sock);
 		return casper_error(r, "Failed to send CASPER environment");
@@ -1121,16 +1115,16 @@ static int process_casper(request_rec *r, wcl_per_dir_conf *conf) {
             PRINT_DEBUG_POST(data, len)
             totallen += len;
 			if(conf->havemaxpost && totallen > conf->maxpost) {
-				ap_log_rerror(APLOG_MARK, APLOG_ERR, rv, r, "CASPER: Request entity too large %d bytes [URI: %s]", totallen, r->uri);
+				ap_log_rerror(APLOG_MARK, APLOG_ERR, rv, r, "CASPER: Request entity too large %lu bytes [URI: %s]", (unsigned long)totallen, r->uri);
 				PRINT_DEBUG((dbg,"CASPER: HTTP_REQUEST_ENTITY_TOO_LARGE(1)\n"))
 				casper_close(sock);
 				return HTTP_REQUEST_ENTITY_TOO_LARGE; }
             // Keep writing data to the child until done or too much time elapses with no progress or an error occurs.
 			if(ischunked) {
 				//<sb> re-chunk !
-				char chunksizestr[10];
-            	apr_size_t chunksize;
-            	chunksize = apr_snprintf(chunksizestr, 10, "%x\r\n", len);
+				char chunksizestr[32];
+				apr_size_t chunksize;
+				chunksize = format_chunk_header(chunksizestr, sizeof(chunksizestr), len);
             	if (casper_send(sock, chunksizestr, chunksize) < 0 ||
             		casper_send(sock, data, len) < 0 ||
             		casper_send(sock, "\r\n", 2) < 0)
@@ -1151,7 +1145,7 @@ static int process_casper(request_rec *r, wcl_per_dir_conf *conf) {
 		PRINT_DEBUG((dbg,"CASPER: handle script return\n"))
 		
 		
-		if ((ret = ap_scan_script_header_err_core(r, NULL, getsfunc_CASPER, (void*)sock))) {
+		if ((ret = ap_scan_script_header_err_core(r, NULL, getsfunc_CASPER, (void*)(intptr_t)sock))) {
 			casper_close(sock);
 			return casper_error(r, "CASPER returned an invalid HTTP header");
 		}
@@ -1270,7 +1264,7 @@ static int wcl_translate(request_rec *r) {
     conf = ap_get_module_config(r->per_dir_config, &wcl_module);
 	if (conf && conf->filefilter)
 		{PRINT_DEBUG((dbg,"wcl_translate: <Location %s> test uri %s with filter %s\n", conf->confdir, r->uri, conf->filefilter))}
- 	else
+	else
 		{PRINT_DEBUG((dbg,"wcl_translate: no conf or filefilter!\n"))}
 	//<sb> check wheither the default index should be appended
 	test_uri = apr_pstrdup(p, r->uri);
@@ -1314,7 +1308,7 @@ apr_status_t stop_casper_server(void *casper_conf) {
 	return OK;
 }
 
-static int start_casper_servers(apr_pool_t *pconf, apr_pool_t *plog, apr_pool_t *ptemp, server_rec *s) {
+static int start_casper_servers(apr_pool_t *pconf, ap_scoreboard_e sb_type) {
 	PRINT_DEBUG((dbg,"start_casper_servers...\n"))
 	wcl_per_dir_conf *aconf = first_wcl_config;
 	//<sb> walk through configs and start casper service if needed
@@ -1329,22 +1323,22 @@ static int start_casper_servers(apr_pool_t *pconf, apr_pool_t *plog, apr_pool_t 
     		apr_status_t rc = APR_SUCCESS;
 			if ((rc = apr_tokenize_to_argv(aconf->command, &argv, pconf)) != APR_SUCCESS) {
 		        PRINT_DEBUG((dbg,"CASPER: Invalid command line [%s]\n", aconf->command))
-		        ap_log_perror(APLOG_MARK, APLOG_ERR, rc, plog, "CASPER: Invalid command line [%s]", aconf->command);
+		        ap_log_perror(APLOG_MARK, APLOG_ERR, rc, pconf, "CASPER: Invalid command line [%s]", aconf->command);
 				aconf->misconfigured_casper = "Invalid command line";
 		    } else if (((rc = apr_procattr_create(&procattr, pconf)) != APR_SUCCESS) ||
 				((rc = apr_procattr_io_set(procattr, APR_NO_PIPE, APR_FULL_NONBLOCK, APR_NO_PIPE)) != APR_SUCCESS) ||
 		        ((rc = apr_procattr_cmdtype_set(procattr, APR_PROGRAM_ENV)) != APR_SUCCESS) ||
 		        ((rc = apr_procattr_error_check_set(procattr, 1)) != APR_SUCCESS)) {
 		        PRINT_DEBUG((dbg,"CASPER: Invalid command line [%s]\n", aconf->command))
-		        ap_log_perror(APLOG_MARK, APLOG_ERR, rc, plog, "CASPER: Invalid command line [%s]", aconf->command);
+		        ap_log_perror(APLOG_MARK, APLOG_ERR, rc, pconf, "CASPER: Invalid command line [%s]", aconf->command);
 				aconf->misconfigured_casper = "Invalid command line";
 		    } else {
 		        aconf->casper_proc = apr_pcalloc(pconf, sizeof(apr_proc_t));
-		        if ((rc = apr_proc_create(aconf->casper_proc, argv[0], argv, NULL, procattr, pconf)) != APR_SUCCESS) {
+		        if ((rc = apr_proc_create(aconf->casper_proc, argv[0], (const char * const *)argv, NULL, procattr, pconf)) != APR_SUCCESS) {
 					aconf->casper_proc = NULL;
 					aconf->misconfigured_casper = "Could not create CASPER daemon process (file not found?)";
 		        	PRINT_DEBUG((dbg,"CASPER: Invalid command line [%s] [%d]\n", aconf->command, rc))
-		        	ap_log_perror(APLOG_MARK, APLOG_ERR, rc, plog, "CASPER: failed to start daemon [%s]", aconf->command);
+				ap_log_perror(APLOG_MARK, APLOG_ERR, rc, pconf, "CASPER: failed to start daemon [%s]", aconf->command);
 				}
 			}
 		}
@@ -1373,11 +1367,7 @@ static int start_casper_servers(apr_pool_t *pconf, apr_pool_t *plog, apr_pool_t 
 				// casper service when the config is freed
 				apr_pool_t *cleanup;
 				apr_pool_create(&cleanup, aconf->pool);
-	#ifdef X64
-				char *key = apr_psprintf(aconf->pool, "CASPER-CLEANUP-CONF(%lx)", aconf);
-	#else
-				char *key = apr_psprintf(aconf->pool, "CASPER-CLEANUP-CONF(%x)", aconf);
-	#endif
+				char *key = apr_psprintf(aconf->pool, "CASPER-CLEANUP-CONF(%p)", (void*)aconf);
 				apr_pool_userdata_set(aconf, key, stop_casper_server, cleanup);
 				PRINT_DEBUG((dbg,"Casper service started pid %d\n", aconf->casper_proc->pid))
 			}

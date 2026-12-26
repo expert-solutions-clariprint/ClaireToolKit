@@ -45,7 +45,7 @@ DB_CLASS_NAME[self:class] : (string U {unknown}) := unknown
 [dbAllProperties(self:class) : list[dbProperty] -> 
 	list{p.selector|p in list{p in self.slots|p.selector % dbProperty}} as list[dbProperty]]
 
-[dbAllProperties(self:object) : list[dbProperty] -> dbProperties(owner(self))]
+[dbAllProperties(self:object) : list[dbProperty] -> dbAllProperties(owner(self))]
 
 
 [dbProperties(self:class) : list[dbProperty] ->
@@ -352,17 +352,19 @@ get_dbUpdate_version(r:method) : integer ->
 										string!(current_version) /+ ", '" /+ modname /+ "', " /+ date_value /+ ")")),
 					//<sb> perform sequential updates from current to top version
 					if (current_version = top_version)
-						//[-100] == db_update_model(~S) => module ~S up to date (version ~S) // self, m, current_version,
-					for v in (current_version + 1 .. top_version)
-						for r in rs
-							let vr := get_dbUpdate_version(r)
-							in (if (v = vr)
-									(//[-100] == db_update_model(~S) => update module ~S to version ~S // self, m, v,
-									apply(r, list(self, cat, v)),
-									execute(self, "UPDATE t_db_version set " /+
-												"version = " /+ string!(v) /+
-												", last_update = " /+ date_value /+
-												" where module = '" /+ modname /+ "'")))))]
+						(//[-100] == db_update_model(~S) => module ~S up to date (version ~S) // self, m, current_version,
+						none)
+					else
+						(for v in (current_version + 1 .. top_version)
+							for r in rs
+								let vr := get_dbUpdate_version(r)
+								in (if (v = vr)
+										(//[-100] == db_update_model(~S) => update module ~S to version ~S // self, m, v,
+										apply(r, list(self, cat, v)),
+										execute(self, "UPDATE t_db_version set " /+
+													"version = " /+ string!(v) /+
+													", last_update = " /+ date_value /+
+													" where module = '" /+ modname /+ "'"))))))]
 
 
 // Verification de l'existance d'une table

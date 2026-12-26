@@ -19,22 +19,26 @@
    abartlet@samba.org Jun 2001 */
 
 #include <claire.h>
+#include <string.h>
 #include "cmd5.h"
 
 static void MD5Transform(unsigned buf[4], unsigned const in[16]);
 
 /*
- * Note: this code is harmless on little-endian machines.
+ * Convert 32-bit words to the little-endian byte order expected by
+ * MD5Transform. This is a no-op on little-endian hosts and byte-swaps on
+ * big-endian hosts.
  */
 static void byteReverse(unsigned char *buf, unsigned longs)
 {
-    unsigned t;
-    do {
-        t = (unsigned) ((unsigned) buf[3] << 8 | buf[2]) << 16 |
-            ((unsigned) buf[1] << 8 | buf[0]);
-        *(unsigned *) buf = t;
+    while (longs--) {
+        unsigned t = (unsigned) buf[0] |
+                     ((unsigned) buf[1] << 8) |
+                     ((unsigned) buf[2] << 16) |
+                     ((unsigned) buf[3] << 24);
+        memcpy(buf, &t, 4);
         buf += 4;
-    } while (--longs);
+    }
 }
 
 /*
@@ -58,7 +62,7 @@ void MD5Init(struct CLMD5Context *ctx)
  */
 void MD5Update(struct CLMD5Context *ctx, unsigned char const *buf, unsigned len)
 {
-    register unsigned t;
+    unsigned t;
 
     /* Update bitcount */
 
@@ -142,7 +146,7 @@ void MD5Final(unsigned char digest[16], struct CLMD5Context *ctx)
     MD5Transform(ctx->buf, (unsigned *) ctx->in);
     byteReverse((unsigned char *) ctx->buf, 4);
     memmove(digest, ctx->buf, 16);
-    memset(ctx, 0, sizeof(ctx));        /* In case it's sensitive */
+    memset(ctx, 0, sizeof(*ctx));        /* In case it's sensitive */
 }
 
 /* The four core functions - F1 is optimized somewhat */
@@ -164,7 +168,7 @@ void MD5Final(unsigned char digest[16], struct CLMD5Context *ctx)
  */
 static void MD5Transform(unsigned buf[4], unsigned const in[16])
 {
-    register unsigned a, b, c, d;
+    unsigned a, b, c, d;
 
     a = buf[0];
     b = buf[1];

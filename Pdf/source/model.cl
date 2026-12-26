@@ -367,12 +367,19 @@ pdf_image <: pdf_resource(
 	imwidth:float,
 	imheight:float)
 
+	pdf_image_alpha <: pdf_object(
+		alphadata:string,
+		imwidth:float,
+		imheight:float,
+		bitdepth:integer)
+
 	pdf_png <: pdf_image(
 		pngdata:string,
 		bitdepth:integer,
 		colortype:integer,
 		ncolor:integer,
 		colorspace:pdf_image_colorspace,
+		smask:pdf_image_alpha,
 		// methods
 		m_compression:integer,
 		m_filter:integer,
@@ -557,9 +564,22 @@ pdf_signature_field <: pdf_object(
 	signer:string = "unknown signer",
 	contact_info:string = "unknown contact info",
 	sig_format:SIGNATURE_FORMAT = "x509.rsa_sha1",
-	private_key:Openssl/key,
-	certificate:Openssl/X509,
-	cert_chain:list[Openssl/X509])
+	private_key:any,
+	certificate:any,
+	cert_chain:list)
+
+// Optional OpenSSL bridge: Pdf core does not link Openssl by default.
+[private/openssl_property(name:string) : property ->
+	let m := get_value("Openssl") in
+	(if not(known?(m) & (m % module))
+		error("Pdf: digital signatures require the Openssl module"),
+	 when p := get_value(m as module, name) in
+		(if (p % property) p as property
+		 else error("Pdf: Openssl/~A is not a property", name))
+	 else error("Pdf: Openssl/~A is not available", name))]
+
+[private/openssl_call(name:string, args:list) : any ->
+	apply(openssl_property(name), args)]
 
 
 pdf_annot <: pdf_object(

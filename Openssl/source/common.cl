@@ -30,10 +30,7 @@
 key <: freeable_object
 
 (#if compiler.loading?
-	let r := uid(), d := now()
-	in (externC("OpenSSL_add_all_algorithms()"),
-		externC("ERR_load_crypto_strings()"),
-		externC("RAND_add(r,26,d)")))
+	externC("OPENSSL_init_crypto(OPENSSL_INIT_LOAD_CRYPTO_STRINGS | OPENSSL_INIT_ADD_ALL_CIPHERS | OPENSSL_INIT_ADD_ALL_DIGESTS, NULL)"))
 
 // *********************************************************************
 // *   Part 2: errors                                                  *
@@ -44,17 +41,14 @@ openssl_error <: exception(errs:list[string])
 [openssl_error!() : void ->
 	let l := list<string>()
 	in (externC("unsigned long code"),
-		externC("SSL_load_error_strings()"),
 		while (externC("((code = ERR_get_error()) != 0)", integer) = 1)
 			(print_in_string(),
 			externC("
 				char buff[256];
-				int bufflen;
-				ERR_error_string_n(code, buff, 256);
-				buff[bufflen] = '\\0';"),
+				ERR_error_string_n(code, buff, sizeof(buff));"),
 			printf("[~A]:[~A]:[~A]",
 				externC("(char*)(ERR_lib_error_string(code)?ERR_lib_error_string(code):\"unknown\")", string),
-				externC("(char*)&buff", string),
+				externC("(char*)buff", string),
 				externC("(char*)(ERR_reason_error_string(code)?ERR_reason_error_string(code):\"unknown\")", string)),
 			l :add end_of_string()),
 		openssl_error(errs = l))]
@@ -77,7 +71,8 @@ openssl_error <: exception(errs:list[string])
 // @doc Algorithms
 // DIGEST_ALGORYTHMS contains the names of valid algorithms used for digest and
 // digital signature calculations.
-DIGEST_ALGORYTHMS :: {"null", "md2", "md5", "sha", "sha1", "dss", "dss1", "mdc2", "ripemd160"}
+DIGEST_ALGORYTHMS :: {"null", "md2", "md5", "sha", "sha1", "dss", "dss1", "mdc2", "ripemd160",
+	"sha224", "sha256", "sha384", "sha512", "sha3-224", "sha3-256", "sha3-384", "sha3-512"}
 
 // @doc Algorithms
 // CYPHERS contains the names of valid algorithms used for encryption.
@@ -131,11 +126,19 @@ CYPHERS :: {
            // tively. This is a variable key length cipher.
 
        "rc5-32-12-16-cbc", "rc5-32-12-16-ecb",
-       "rc5-32-12-16-cfb", "rc5-32-12-16-ofb"
+       "rc5-32-12-16-cfb", "rc5-32-12-16-ofb",
            // RC5 encryption algorithm in CBC, ECB, CFB and OFB modes respec-
            // tively. This is a variable key length cipher with an additional
            // "number of rounds" parameter. By default the key length is set to
            // 128 bits and 12 rounds.
+
+       "aes-128-cbc", "aes-192-cbc", "aes-256-cbc",
+       "aes-128-ecb", "aes-192-ecb", "aes-256-ecb",
+       "aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
+       "aes-128-ofb", "aes-192-ofb", "aes-256-ofb",
+       "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
+       "chacha20-poly1305"
+           // Modern AES and ChaCha20-Poly1305 ciphers (OpenSSL 1.1+).
 		}
 
 // *********************************************************************
@@ -199,23 +202,34 @@ CYPHERS :: {
 
 
 [i2d_octet_string(self:string) : string ->
-	let len := length(self),
-		olen := len + 50
+	let len := length(self)
 	in (externC("ASN1_OCTET_STRING* asn1 = ASN1_OCTET_STRING_new()"),
-		externC("ASN1_OCTET_STRING_set(asn1, (unsigned char*)self, len)"),
-		externC("ClEnv->bufferStart()"),
-		externC("ClEnv->pushAttempt(olen)"),
-		externC("unsigned char *buf = (unsigned char *)ClEnv->buffer"),
-		externC("i2d_ASN1_OCTET_STRING(asn1, &buf)"),
-		externC("ASN1_OCTET_STRING_free(asn1)"),
-		copy(externC("ClEnv->buffer", string), externC("(buf - (unsigned char *)ClEnv->buffer)", integer)))]
+		if (externC("(asn1 == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
+		if (externC("(ASN1_OCTET_STRING_set(asn1, (unsigned char*)self, len) == 0 ? CTRUE : CFALSE)", boolean))
+			(externC("ASN1_OCTET_STRING_free(asn1)"),
+			openssl_error!()),
+		let olen := externC("i2d_ASN1_OCTET_STRING(asn1, NULL)", integer)
+		in (if (olen <= 0)
+				(externC("ASN1_OCTET_STRING_free(asn1)"),
+				openssl_error!()),
+			externC("ClEnv->bufferStart()"),
+			externC("ClEnv->pushAttempt(olen)"),
+			externC("unsigned char *buf = (unsigned char *)ClEnv->buffer"),
+			externC("i2d_ASN1_OCTET_STRING(asn1, &buf)"),
+			externC("ASN1_OCTET_STRING_free(asn1)"),
+			copy(externC("ClEnv->buffer", string), olen)))]
 
 
 [d2i_octet_string(self:string) : string ->
 	let len := length(self)
 	in (externC("ASN1_OCTET_STRING* asn1 = ASN1_OCTET_STRING_new()"),
+		if (externC("(asn1 == NULL ? CTRUE : CFALSE)", boolean))
+			openssl_error!(),
 		externC("const unsigned char *buf = (unsigned char*)self"),
-		externC("d2i_ASN1_OCTET_STRING(&asn1, &buf, len)"),
+		if (externC("(d2i_ASN1_OCTET_STRING(&asn1, &buf, len) == NULL ? CTRUE : CFALSE)", boolean))
+			(externC("ASN1_OCTET_STRING_free(asn1)"),
+			openssl_error!()),
 		let res := copy(externC("(char*)asn1->data", string), externC("asn1->length", integer))
 		in (externC("ASN1_OCTET_STRING_free(asn1)"),
 			res))]

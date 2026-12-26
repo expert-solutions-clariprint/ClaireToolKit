@@ -144,7 +144,7 @@ DUMP_OUTPUT_CLASS:class := unknown
 ->	let outpath := (if isenv?("WCLSITE_BACKUP_PATH") getenv("WCLSITE_BACKUP_PATH") else "."),
 		fname := outpath / strftime("%Y_%m_%d_%H_%M",now()) /+ "_" /+ Db/getDbName(db) /+ Db/getDbFileExt(db)
 	in (Db/dump(db,fname,owner(db),false,false,false),
-		shell("gzip " /+ fname))]
+		shell("gzip -- " /+ shell_quote(fname)))]
 
 // *********************************************************************
 // *   Part 6: dump command line options                               *

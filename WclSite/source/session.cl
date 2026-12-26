@@ -207,11 +207,23 @@ AND <?= Dbo/dbName(sess_id) ?> !=  <? (Dbo/dbPrintValue(USER_DATABASE,but_sessio
 [private/session_close() : void
 -> session_close(getenv("WCL_SESSION"))]
 
+[shell_quote(s:string) : string ->
+	let res := "'"
+	in (for i in (1 .. length(s))
+			(if (s[i] = '\'')
+				res :/+ "'\\''"
+			else res :/+ string!(s[i])),
+		res /+ "'")]
+
 [private/session_clean_files(session_id:string)
 ->	if not(isenv?("WCLSITE_NOT_CLEAN_SESSION_FILES"))
 		(//[-100] session_clean_files(~S) // session_id,
-		when path := getenv("WCL_SESSION_PATH")
-			in (shell("rm -rf " /+ path /+ "/*" /+ session_id /+ "*.session")))]
+		if (length(session_id) = 26 & digit?(session_id))
+			(when path := getenv("WCL_SESSION_PATH")
+				in (shell("find " /+ shell_quote(path) /+
+						" -maxdepth 1 -type f -name " /+
+						shell_quote("*" /+ session_id /+ "*.session") /+
+						" -delete"))))]
 
 
 [check_session_validity() : boolean

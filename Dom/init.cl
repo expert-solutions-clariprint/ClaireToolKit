@@ -9,7 +9,7 @@ Dom :: module(
 	uses = list(Sax),
 	made_of = list("model.cl", "xpath.cl"),
 	source = "source",
-	version = "v0.0.0") // put your version here
+	version = "v1.0.0")
 
 
 (load(Dom))

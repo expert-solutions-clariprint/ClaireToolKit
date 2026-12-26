@@ -8,7 +8,7 @@
 		height-1 := height - 1,
 		newIm := imageCreate(height,width)
 	in (
-		for i in (0 .. imageColorsTotal(im))
+		for i in (0 .. imageColorsTotal(im) - 1)
 			imageColorAllocate(newIm,
 								imageRed(im,i),
 								imageGreen(im,i),
@@ -17,7 +17,7 @@
 		for x in (0 .. width-1)
 			for y in (0 .. height-1)
 				let color 	:= imageGetPixel(im,x,y)
-				in (if (color > 0) imageSetPixel(newIm,y,width-1 - x ,color)),
+				in (if (color >= 0) imageSetPixel(newIm,y,width-1 - x ,color)),
 				
 		newIm)]
 
@@ -31,7 +31,7 @@
 		height-1 := height - 1,
 		newIm := imageCreate(height,width)
 	in (
-		for i in (0 .. imageColorsTotal(im))
+		for i in (0 .. imageColorsTotal(im) - 1)
 			imageColorAllocate(newIm,
 								imageRed(im,i),
 								imageGreen(im,i),
@@ -40,7 +40,7 @@
 		for x in (0 .. width-1)
 			for y in (0 .. height-1)
 				let color 	:= imageGetPixel(im,x,y)
-				in (if (color > 0) imageSetPixel(newIm,height-1 - y, x ,color)),
+				in (if (color >= 0) imageSetPixel(newIm,height-1 - y, x ,color)),
 				
 		newIm)]
 
@@ -54,7 +54,7 @@
 		height-1 := height - 1,
 		newIm := imageCreate(width,height)
 	in (
-		for i in (0 .. imageColorsTotal(im))
+		for i in (0 .. imageColorsTotal(im) - 1)
 			imageColorAllocate(newIm,
 								imageRed(im,i),
 								imageGreen(im,i),
@@ -63,7 +63,7 @@
 		for x in (0 .. width-1)
 			for y in (0 .. height-1)
 				let color 	:= imageGetPixel(im,x,y)
-				in (if (color > 0) imageSetPixel(newIm,x, height-1 - y,color)),
+				in (if (color >= 0) imageSetPixel(newIm,x, height-1 - y,color)),
 				
 		newIm)]
 
@@ -76,7 +76,7 @@
 		height-1 := height - 1,
 		newIm := imageCreate(width,height)
 	in (
-		for i in (0 .. imageColorsTotal(im))
+		for i in (0 .. imageColorsTotal(im) - 1)
 			imageColorAllocate(newIm,
 								imageRed(im,i),
 								imageGreen(im,i),
@@ -85,7 +85,7 @@
 		for x in (0 .. width-1)
 			for y in (0 .. height-1)
 				let color 	:= imageGetPixel(im,x,y)
-				in (if (color > 0) imageSetPixel(newIm,width-1 - x,y,color)),
+				in (if (color >= 0) imageSetPixel(newIm,width-1 - x,y,color)),
 				
 		newIm)]
 

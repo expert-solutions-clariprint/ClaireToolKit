@@ -337,6 +337,7 @@ private/LOGIN_URL:string := "default"
 	?><!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html class="WebLogin">
 <head>
+	<meta http-equiv="content-type" content="text/html; <?= translate("charset=iso-8859-1") ?>" />
 	<title><?= self.siteFullName ?></title>
 	<? ,
 	for  h in html_headers() printf("~A\n",h), 
@@ -421,6 +422,31 @@ private/BASE_HTML_HEADERS:list[string] := list<string>()
 CURRENT_MENU_ENV_VAR :: "WCL_URL_VAR2"
 LAST_MENU_ENV_VAR :: "WCL_URL_VAR1"
 
+[private/safe_menu_name?(name:string) : boolean ->
+	if (length(name) = 0)
+		false
+	else
+		let code0 := integer!(name[1]),
+			ok? := ((code0 >= 65 & code0 <= 90) | (code0 >= 97 & code0 <= 122) | code0 = 95)
+		in (if (length(name) > 1)
+				(for i in (2 .. length(name))
+					(let code := integer!(name[i])
+					in (if not((code >= 48 & code <= 57) | (code >= 65 & code <= 90) |
+								(code >= 97 & code <= 122) | code = 95)
+							ok? := false))),
+			ok?)]
+
+[private/menu_from_env() : (WebMenu U {unknown}) ->
+	let name := getenv(CURRENT_MENU_ENV_VAR)
+	in (if not(safe_menu_name?(name))
+			unknown
+		else
+			let sym := get_value(name)
+			in (if known?(sym)
+					let value := eval(sym)
+					in (if (known?(value) & value % WebMenu) value as WebMenu else unknown)
+				else unknown))]
+
 [save_env_vars() : void ->
 	let f := fopen(getenv("WCL_UPLOAD_FOLDER") /+ "/env.cl","w")
 	in (for i in (1 .. maxenv())
@@ -438,7 +464,7 @@ WLC_USE_SESSION:boolean := true
 	if $["logout"] logout( $["logout"]),
 	
 	if (isenv?(LAST_MENU_ENV_VAR) & isenv?(CURRENT_MENU_ENV_VAR)) (
-		when current := eval(get_value(getenv(CURRENT_MENU_ENV_VAR)))
+		when current := menu_from_env()
 		in (CURRENT_MENU := current, menu_global_init(current))
 		else (CURRENT_MENU := webapp(), menu_global_init(webapp())))
 	else (CURRENT_MENU := webapp(), menu_global_init(webapp())),
@@ -501,7 +527,7 @@ WLC_USE_SESSION:boolean := true
 	dispatch_shutdown_on_startupitem(),
 	webapp_global_setdown(),
 	if (isenv?(LAST_MENU_ENV_VAR) & isenv?(CURRENT_MENU_ENV_VAR)) (
-		when current := eval(get_value(getenv(CURRENT_MENU_ENV_VAR)))
+		when current := menu_from_env()
 		in menu_global_close(current)
 		else menu_global_close(webapp()))
 	else menu_global_close(webapp()))]

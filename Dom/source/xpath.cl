@@ -52,11 +52,14 @@ list_handler(data:list[XMLNode], e:XMLNode) : void -> (data add e)
 // 		"company/employee[name='sb']"
 // 		"company/*"
 [xpath_query(self:(XMLDoc U XMLNode), xpath:string, handler:property, data:any) : void ->
+	if (length(trim(xpath)) = 0)
+		error("Dom: empty XPath query"),
 	let p := port!(xpath),
 		query := list<any>()
 	in (fill_xpath_query(p, query),
 		fclose(p),
-		xpath_query_internal(self, query, 1, handler, data))]
+		if (length(query) > 0)
+			xpath_query_internal(self, query, 1, handler, data))]
 
 
 //<sb> process an xpath query and returns matching elements.

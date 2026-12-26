@@ -4,6 +4,7 @@ CLMODULES=(
 #------- Building System Tools ----"
 	"Zlib"
 	"Sys"
+	"Dotenv"
 	"Redis"
 	"Md5"
 	"Iconv"
@@ -31,7 +32,7 @@ CLMODULES=(
 	 # ------- 	ing Database Tools ----"
 	 "Db"
 	 "Mysql"
-#	 "Postgresql"
+	 "Postgresql"
 	 "Dbo"
 
 	 #------- 	ing Graphic Tools ----"

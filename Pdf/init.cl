@@ -4,22 +4,23 @@
 
 
 (use_module("Zlib"))
-(use_module("Openssl"))
 
 Pdf :: module(
-	uses = list(Serialize, Reader, Openssl, Zlib),
+	uses = list(Core, Serialize, Language, Zlib),
 	made_of = list("<math.h>",
 					"model.cl",
 					"tool.cl",
 					"font.cl",
 					"css.cl",
 					"html.cl",
+					"html_layout.cl",
+					"html_flow.cl",
 					"png.cl", 
 					"reader.cl",
 					"writer.cl",
 					"api.cl"),
 	source = "source",
-	version = "v1.0.0")
+	version = "v1.1.0")
 
 
 (load(Pdf))

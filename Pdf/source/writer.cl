@@ -208,8 +208,6 @@ self_float(f:float) : void ->
 	self.streamoldport := use_as_output(self.streamport)]
 
 [end_stream(self:pdf_document) : void ->
-	if self.deflate?
-		Zlib/finish(self.streamport),
 	use_as_output(self.streamoldport),
 	if self.deflate?
 		fclose(self.streamport),
@@ -218,8 +216,7 @@ self_float(f:float) : void ->
 		length(self.streambuf)),
 	printf(">>\nstream\n~I", freadwrite(self.streambuf, cout())),
 	princ("\nendstream"),
-	fclose(self.streamport)]
-
+	fclose(self.streambuf)]
 [self_pdf(self:pdf_content) : void ->
 	printf("\n~S 0 obj\n<<~I~I~I\nendobj",
 		self.id,
@@ -576,9 +573,21 @@ self_float(f:float) : void ->
 					printf("/Mask [~S ~S]", self.t_data, self.t_data))
 			else printf("/ColorSpace/~A", self.colorspace.space)),
 		printf("/BitsPerComponent ~A", self.bitdepth),
+		if known?(smask, self)
+			printf("/SMask ~S 0 R", self.smask.id),
 		printf("/Length ~S>>", length(self.pngdata)),
 		printf("\nstream\n~A\nendstream\nendobj", self.pngdata)
 	)]
+
+[self_pdf(self:pdf_image_alpha) : void ->
+	printf("\n~S 0 obj\n<</Type/XObject/Subtype/Image", self.id),
+	printf("/Filter/FlateDecode"),
+	printf("/Width ~S/Height ~S", integer!(self.imwidth), integer!(self.imheight)),
+	printf("/ColorSpace/DeviceGray/BitsPerComponent ~A", self.bitdepth),
+	printf("/DecodeParms <</Predictor 15/Colors 1/Columns ~S/BitsPerComponent ~A>>",
+			integer!(self.imwidth), self.bitdepth),
+	printf("/Length ~S>>", length(self.alphadata)),
+	printf("\nstream\n~A\nendstream\nendobj", self.alphadata)]
 
 [self_pdf(self:pdf_image_show) : void ->
 	printf(" q ~S 0 0 ~S ~S ~S cm /Im~S Do Q ",
@@ -627,7 +636,7 @@ self_float(f:float) : void ->
 	in (printf("\n~S 0 obj\n<<", self.id),
 		printf("/Type/Sig"),
 		//<sb> the name is the common name of signer's certificate
-		printf("/Name (~I)", filter_pdf_string(Openssl/get_subject_entry(self.certificate, "CN"))),
+		printf("/Name (~I)", filter_pdf_string((openssl_call("get_subject_entry", list(self.certificate, "CN")) as string))),
 		printf("/Reason (~I)", filter_pdf_string(self.reason)),
 		printf("/Location (~I)", filter_pdf_string(self.siglocation)),
 		printf("/ContactInfo (~I)", filter_pdf_string(self.contact_info)),
@@ -637,14 +646,14 @@ self_float(f:float) : void ->
 			({"x509.rsa_sha1"}
 				(printf("/SubFilter/adbe.x509.rsa_sha1"),
 				printf("\n/Cert [(~I)~I]",
-						filter_pdf_string(Openssl/i2d(self.certificate)),
+						filter_pdf_string((openssl_call("i2d", list(self.certificate)) as string)),
 						(for c in self.cert_chain
-							printf(" (~I)", filter_pdf_string(Openssl/i2d(c))))),
+							printf(" (~I)", filter_pdf_string((openssl_call("i2d", list(c)) as string))))),
 				printf("\n/Contents "),
 				let n := written_bytes(bc)
 				in (fclose(bc),
 					use_as_output(old),
-					n + Openssl/key_size(self.private_key) * 2 + 8 + 49 + 10 + 2)),
+					n + (openssl_call("key_size", list(self.private_key)) as integer) * 2 + 8 + 49 + 10 + 2)),
 			any // "pkcs7.sha1"
 				(printf("/SubFilter/adbe.pkcs7.sha1"),
 				printf("\n/Contents "),
@@ -665,10 +674,10 @@ self_float(f:float) : void ->
 		old := use_as_output(bytes_range),
 		contents_padding := 7000,
 		bytes_range_padding := 49, //<sb> length of "\n/ByteRange [xxxxxxxx xxxxxxxx xxxxxxxx xxxxxxxx]"
-		p7 := Openssl/PKCS7!(self.certificate, self.private_key), //<sb> the PKCS#7 object used for signing
-		ctx := Openssl/digest_context!("sha1")
+		p7 := openssl_call("PKCS7!", list(self.certificate, self.private_key)), //<sb> the PKCS#7 object used for signing
+		ctx := openssl_call("digest_context!", list("sha1"))
 	in (for x in self.cert_chain
-			Openssl/add_certificate(p7, x),
+			openssl_call("add_certificate", list(p7, x)),
 		//<sb> process the range on which the digest is performed
 		printf("\n/ByteRange [0 ~S ~S ~S]",
 					length(before_sig),
@@ -679,22 +688,22 @@ self_float(f:float) : void ->
 		in for i in (1 .. remain) princ(" "), //<sb> pads byte range
 		printf("\n>>\nendobj"),
 		//<sb> process sha1 document digest
-		Openssl/digest_init(ctx),
+		openssl_call("digest_init", list(ctx)),
 		let s := make_string(1024, ' ')
-		in while (fread(before_sig, s) > 0) Openssl/digest_update(ctx, s),
+		in while (fread(before_sig, s) > 0) openssl_call("digest_update", list(ctx, s)),
 		let s := make_string(1024, ' ')
-		in while (fread(bytes_range, s) > 0) Openssl/digest_update(ctx, s),
+		in while (fread(bytes_range, s) > 0) openssl_call("digest_update", list(ctx, s)),
 		let s := make_string(1024, ' ')
-		in while (fread(after_sig, s) > 0) Openssl/digest_update(ctx, s),
+		in while (fread(after_sig, s) > 0) openssl_call("digest_update", list(ctx, s)),
 		//<sb> sign our digest into the PKCS#7 object
-		Openssl/sign(p7, Openssl/digest_final(ctx)),
+		openssl_call("sign", list(p7, openssl_call("digest_final", list(ctx)))),
 		//<sb> flush what is before signature
 		use_as_output(old),
 		set_index(before_sig, 0),
 		freadwrite(before_sig, old),
 		//<sb> flush signature (hex encoded binary PKCS#7 object with sha1 signed digest data)
 		printf("<~I>", 
-			(let sig := Openssl/string2hex(Openssl/i2d(p7))
+			(let sig := (openssl_call("string2hex", list(openssl_call("i2d", list(p7)))) as string)
 			in (princ(sig),
 				let remain := contents_padding - length(sig)
 				in for i in (1 .. remain) princ('0')))),
@@ -708,9 +717,9 @@ self_float(f:float) : void ->
 [sign_pdf_x509_rsa_sha1(self:pdf_signature_field, before_sig:port, after_sig:port) : void ->
 	let bytes_range := port!(),
 		old := use_as_output(bytes_range),
-		contents_padding := Openssl/key_size(self.private_key) * 2 + 8, //<sb> hex encoding signature length
+		contents_padding := (openssl_call("key_size", list(self.private_key)) as integer) * 2 + 8, //<sb> hex encoding signature length
 		bytes_range_padding := 49, //<sb> length of "\n/ByteRange [xxxxxxxx xxxxxxxx xxxxxxxx xxxxxxxx]"
-		ctx := Openssl/digest_context!("sha1")
+		ctx := openssl_call("digest_context!", list("sha1"))
 	in (//<sb> process the range on which the digest is performed
 		printf("\n/ByteRange [0 ~S ~S ~S]",
 					length(before_sig),
@@ -721,21 +730,21 @@ self_float(f:float) : void ->
 		in for i in (1 .. remain) princ(" "), //<sb> pads byte range
 		printf("\n>>\nendobj"),
 		//<sb> process sha1 document digest
-		Openssl/sign_init(ctx),
+		openssl_call("sign_init", list(ctx)),
 		let s := make_string(1024, ' ')
-		in while (fread(before_sig, s) > 0) Openssl/sign_update(ctx, s),
+		in while (fread(before_sig, s) > 0) openssl_call("sign_update", list(ctx, s)),
 		let s := make_string(1024, ' ')
-		in while (fread(bytes_range, s) > 0) Openssl/sign_update(ctx, s),
+		in while (fread(bytes_range, s) > 0) openssl_call("sign_update", list(ctx, s)),
 		let s := make_string(1024, ' ')
-		in while (fread(after_sig, s) > 0) Openssl/sign_update(ctx, s),
+		in while (fread(after_sig, s) > 0) openssl_call("sign_update", list(ctx, s)),
 		//<sb> flush what is before signature
 		use_as_output(old),
 		set_index(before_sig, 0),
 		freadwrite(before_sig, old),
 		//<sb> flush signature (sha1 digest signed with an RSA private key)
 		printf("<~I>", //<sb> BER encoding of our signature 
-			(let sig := Openssl/sign_final(ctx, self.private_key),
-					digest := Openssl/string2hex(Openssl/i2d_octet_string(sig))
+			(let sig := openssl_call("sign_final", list(ctx, self.private_key)),
+					digest := (openssl_call("string2hex", list(openssl_call("i2d_octet_string", list(sig)))) as string)
 			in (princ(digest),
 				let remain := contents_padding - length(digest)
 				in for i in (1 .. remain) princ('0')))),

@@ -36,8 +36,9 @@ redis_client <: ephemeral_object(
 // @doc
 // disconnect a redis server
 [disconnect(self:redis_client) : boolean
-->	close(self.iosock),
-	erase(iosock,self),
+->	if known?(iosock,self)
+		(close(self.iosock),
+		erase(iosock,self)),
 	true]
 
 // @doc
@@ -46,21 +47,23 @@ DEFAULT_SERVER:redis_client := unknown
 
 // @doc
 // connect to the default redis server
-[connect() : boolean -> 
-	DEFAULT_SERVER := redis_client(),
-	if (isenv?("REDIS_SERVER_HOST")) DEFAULT_SERVER.tcp_host := getenv("REDIS_SERVER_HOST"),
-	if (isenv?("REDIS_SERVER_PORT")) DEFAULT_SERVER.tcp_port := integer!(getenv("REDIS_SERVER_PORT")),
-	if (connect(DEFAULT_SERVER))
-		(if (isenv?("REDIS_SERVER_LOGIN") & isenv?("REDIS_SERVER_PASSWORD"))
-			(auth(getenv("REDIS_SERVER_LOGIN"),
-				getenv("REDIS_SERVER_PASSWORD")) = "OK"))
-	else false]
+[connect() : boolean ->
+	let c := redis_client() in
+	(if (isenv?("REDIS_SERVER_HOST")) c.tcp_host := getenv("REDIS_SERVER_HOST"),
+	if (isenv?("REDIS_SERVER_PORT")) c.tcp_port := integer!(getenv("REDIS_SERVER_PORT")),
+	if not(connect(c))
+		false
+	else (DEFAULT_SERVER := c,
+		if (isenv?("REDIS_SERVER_LOGIN") & isenv?("REDIS_SERVER_PASSWORD"))
+			(auth(getenv("REDIS_SERVER_LOGIN"), getenv("REDIS_SERVER_PASSWORD")) = "OK")
+		else true))]
 
 // @doc
 // disconnect from the default redis server
-[disconnect() : boolean -> 
-	if (unknown?(DEFAULT_SERVER)) DEFAULT_SERVER := redis_client(),
-	connect(DEFAULT_SERVER)]
+[disconnect() : boolean ->
+	if unknown?(DEFAULT_SERVER)
+		true
+	else (let ok? := disconnect(DEFAULT_SERVER) in (DEFAULT_SERVER := unknown, ok?))]
 
 
 // @doc API
@@ -102,43 +105,67 @@ redis_write(self:redis_client, p:port) : void ->
 
 // @doc 
 // parse a reply from the redis server
-[parse(self:redis_client) : any
--> if (not(eof_port?(self.iosock)))
-	let ctr := getc(self.iosock)
-	in (//[2] getc(~S) // ctr,
-		case (ctr) (
+[private/parse_collection(self:redis_client, len:integer) : any ->
+	if (len < 0)
+		unknown
+	else
+		let res := list<any>()
+		in (while (len > 0)
+				(res :add parse(self),
+				len :- 1),
+			res)]
 
-		{'+'} freadline(self.iosock),
-		{'%'} freadline(self.iosock),
-		{'#'} (freadline(self.iosock) = "t"), // bool
-		{',','('} float!(freadline(self.iosock)),
-		{'`'} freadline(self.iosock), //Attributes
-		{'~'} freadline(self.iosock), // sets
-		{'>'} freadline(self.iosock), // push ??
-		{'-'} (let x := freadline(self.iosock) in (error(x),false)),
-		{'$'} (//[2] read string,
-				let len := integer!(freadline(self.iosock)), 
-					__tem := (//[2] len : ~S // len,
-							len),
-					str := (if (len > 0) fread(self.iosock,len) else "")
-				in (if (len >= 0) (fread(self.iosock,2), str) else unknown)),
-		{'='} (let len := integer!(freadline(self.iosock)), 
-					encoding := (fread(self.iosock,2),fread(self.iosock,3)),
-					str := (fread(self.iosock,1), if (len > 0) fread(self.iosock,len) else "")
-				in (fread(self.iosock,2), strdecode(encoding,str))),
-		{':'} (let x := freadline(self.iosock) in integer!(x)),
-		{'*'} (let x := list<any>(),
-					len := integer!(freadline(self.iosock))
-				in (while (len > 0) (x :add parse(self), len :- 1),
-					x)),
-		any unknown)) else unknown]
+[private/parse_map(self:redis_client, len:integer) : any ->
+	if (len < 0)
+		unknown
+	else
+		let res := list<any>()
+		in (while (len > 0)
+				(res :add tuple(parse(self), parse(self)),
+				len :- 1),
+			res)]
+
+// @doc
+// parse a reply from the redis server (RESP2 and common RESP3 types)
+[parse(self:redis_client) : any
+-> if (eof?(self.iosock))
+		unknown
+	else
+		let ctr := getc(self.iosock)
+		in (case (ctr) (
+			{'+'} freadline(self.iosock),
+			{'_'} (freadline(self.iosock), unknown),
+			{'#'} (freadline(self.iosock) = "t"),
+			{',','('} float!(freadline(self.iosock)),
+			{'-'} (let x := freadline(self.iosock) in error("Redis error: ~A", x)),
+			{'$'} (let len := integer!(freadline(self.iosock)) in
+					(if (len < 0)
+						unknown
+					 else let str := (if (len > 0) fread(self.iosock, len) else "")
+					 in (fread(self.iosock, 2), str))),
+			{'='} (let len := integer!(freadline(self.iosock)) in
+					(if (len < 0)
+						unknown
+					 else let str := (if (len > 0) fread(self.iosock, len) else "")
+					 in (fread(self.iosock, 2),
+						if (len >= 4 & substring(str, 1, 4) = "txt:")
+							substring(str, 5, length(str))
+						else str))),
+			{':'} integer!(freadline(self.iosock)),
+			{'~','>'} parse_collection(self, integer!(freadline(self.iosock))),
+			{'*'} parse_collection(self, integer!(freadline(self.iosock))),
+			{'%'} parse_map(self, integer!(freadline(self.iosock))),
+			{'`'} freadline(self.iosock),
+			any unknown))]
 
 // @doc
 // send a command
 [query(self:redis_client,cmd:string) : any
--> fwrite(cmd, self.iosock),
-	fwrite("\r\n", self.iosock),
-	parse(self)]
+-> let oldp := use_as_output(self.iosock),
+		parts := list{ p in explode(trim(cmd), " ") | length(p) > 0 }
+	in (resp(parts),
+		use_as_output(oldp),
+		parse(self))]
 
 // @doc
 // send a command to default server
@@ -148,8 +175,10 @@ redis_write(self:redis_client, p:port) : void ->
 // @doc
 // get a value from the redis server
 [get(self:redis_client,key:string) : any
-->	fwrite("GET \"" /+ key /+ "\"\r\n", self.iosock),
-	parse(self)]
+->	let oldp := use_as_output(self.iosock)
+	in (resp(list("GET", key)),
+		use_as_output(oldp),
+		parse(self))]
 
 // @doc
 // get a value from the default redis server
@@ -189,21 +218,20 @@ redis_write(self:redis_client, p:port) : void ->
 	for i in arr resp(i)]
 
 [resp(val:string) : void
-->	//[2] resp(string) size(~S:~S) // length(val),val,
-	printf("$~A\r\n~A\r\n", length(val), val)]
+->	printf("$~A\r\n", length(val)),
+	princ(val),
+	princ("\r\n")]
 
 [resp(val:port) : void
-->	//[2] resp(port) size : ~S // length(val),
-	printf("$~A\r\n~I\r\n", length(val), freadwrite(val,cout(),length(val)))]
+->	printf("$~A\r\n", length(val)),
+	freadwrite(val, cout(), length(val)),
+	princ("\r\n")]
 
-[resp(val:integer ) : void
-->	printf(":~A\r\n", val)]
+[resp(val:integer) : void -> resp(string!(val))]
 
-[resp(val:float ) : void
--> 	printf(",~A\r\n", val)]
+[resp(val:float) : void -> resp(string!(val))]
 
-[resp(val:boolean ) : void
-->	if (val) printf("#t\r\n") else printf("#f\r\n")]
+[resp(val:boolean) : void -> resp((if val "true" else "false"))]
 
 
 // @doc
@@ -255,7 +283,7 @@ redis_write(self:redis_client, p:port) : void ->
 // delete a value from the redis server
 [forgot(self:redis_client, key:string) : any
 -> let oldp := use_as_output(self.iosock)
-	in (printf("DEL ~A\r\n", key),
+	in (resp(list("DEL", key)),
 		use_as_output(oldp),
 		parse(self))]
 
@@ -268,8 +296,10 @@ redis_write(self:redis_client, p:port) : void ->
 // @doc
 // delete multiple values from the redis server
 [forgot(self:redis_client, keys:list[string]) : any
--> let oldp := use_as_output(self.iosock)
-	in (printf("DEL ~I\r\n", for k in keys printf("~A ", k)),
+-> let oldp := use_as_output(self.iosock),
+		args := list<string>("DEL")
+	in (for k in keys args :add k,
+		resp(args),
 		use_as_output(oldp),
 		parse(self))]
 
@@ -283,7 +313,7 @@ redis_write(self:redis_client, p:port) : void ->
 // authenticate to the redis server
 [auth(self:redis_client, login:string,pass:string) : any
 -> let oldp := use_as_output(self.iosock)
-	in (printf("AUTH ~S ~S \r\n", login, pass),
+	in (resp(list("AUTH", login, pass)),
 		use_as_output(oldp),
 		parse(self))]
 
@@ -294,25 +324,25 @@ redis_write(self:redis_client, p:port) : void ->
 // @doc
 // a simple lock implementation using redis SET command with NX and EX options
 LOCK_TIMEOUT_S:integer :=  60
+LOCK_WAIT_MS:integer := 30000
 LOCK_RETRY_MS:integer := 100
 
 // @doc
 // a simple lock implementation using redis SET command with NX and EX options
 [lock(self:redis_client, key:string) : boolean
 -> let oldp := use_as_output(self.iosock)
-	in (// printf("SET ~A ~S NX EX ~A\r\n", key, getpid(),LOCK_TIMEOUT_S),
-		resp(list("SET", key, string!(getpid()), "NX", "EX", string!(LOCK_TIMEOUT_S))),
+	in (resp(list("SET", key, string!(getpid()), "NX", "EX", string!(LOCK_TIMEOUT_S))),
 		use_as_output(oldp),
 		parse(self) = "OK")]
 
 // @doc
-// a simple lock implementation using redis SET command with NX and EX options
+// atomic unlock: only deletes the key if it still holds our process token
 [unlock(self:redis_client, key:string) : boolean
--> let oldp := use_as_output(self.iosock)
-	in (printf("DEL ~A \r\n", key),
-		//resp(list("DEL", key)),
+-> let oldp := use_as_output(self.iosock),
+		script := "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end"
+	in (resp(list("EVAL", script, "1", key, string!(getpid()))),
 		use_as_output(oldp),
-		parse(self) = "OK")]
+		parse(self) = 1)]
 
 // @doc
 // a simple lock implementation using redis SET command with NX and EX options
@@ -326,12 +356,16 @@ LOCK_RETRY_MS:integer := 100
 // @doc
 // a simple lock implementation
 [lock!(self:redis_client, key:string, retry_ms:integer) : boolean
-->	while not(lock(self,key)) sleep(retry_ms),
-	true]
+->	let deadline := now() + (float!(LOCK_WAIT_MS) / 1000.0)
+	in (while not(lock(self,key))
+			(if (now() > deadline)
+				error("Redis: timeout acquiring lock ~A", key),
+			sleep(retry_ms)),
+		true)]
 
 // @doc
 // a simple lock implementation
-[lock!(self:redis_client, key:string) : boolean -> lock!(DEFAULT_SERVER, key, LOCK_RETRY_MS)]
+[lock!(self:redis_client, key:string) : boolean -> lock!(self, key, LOCK_RETRY_MS)]
 
 // @doc
 // a simple lock implementation

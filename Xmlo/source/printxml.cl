@@ -9,18 +9,15 @@
 		(string princ(url_encode(self)),
 		char princ(url_encode(make_string(1, self))),
 		blob (encode64(self,cout(),64),
-			//[-100] printing blob,
 			set_index(self,0)),
-		port (//[-100] Warning : printing a port cannot be node many times, 
+		port (
 			encode64(self,cout(),64)),
 		(integer U boolean U float) print(self))]
 
 
-[printXmlOneKey(ctx:context, p:property, self:(string U char U boolean U integer U float), indent:integer, key:any) : void ->
-	//[V_XMLOBJECTS] ~AprintXmlOneKey(property = ~S, simple = ~S, key = ~S) // make_string(2 * indent, ' '), p, self,key,
+[printXmlOneKey(ctx:context, p:property, self:(string U char U boolean U integer U float), key:any) : void ->
 	let pnm! := p.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~IEntry ~Ikey=\"~I\">~I</~I:~IEntry>", 
-				printIndent(indent),
+		(printf("<~I:~IEntry ~Ikey=\"~I\">~I</~I:~IEntry>", 
 				printXmlName(pnm!),
 				printXmlName(p),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf("xmlns:~I=~S ",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -30,11 +27,9 @@
 				printXmlName(p)),
 		if addns? ctx.xmlns?[pnm!] := false)]
 
-[printXmlTwoKey(ctx:context, p:property, self:(string U char U boolean U integer U float), indent:integer, key1:any, key2:any) : void ->
-	//[V_XMLOBJECTS] ~AprintXmlTwoKey(property = ~S, simple = ~S, key1 = ~S, key2 = ~S) // make_string(2 * indent, ' '), p, self,key1,key2,
+[printXmlTwoKey(ctx:context, p:property, self:(string U char U boolean U integer U float), key1:any, key2:any) : void ->
 	let pnm! := p.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~IEntry ~Ikeys=\"~I,~I\">~I</~I:~IEntry>",
-				printIndent(indent), 
+		(printf("<~I:~IEntry ~Ikeys=\"~I,~I\">~I</~I:~IEntry>",
 				printXmlName(pnm!),
 				printXmlName(p),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf("xmlns:~I=~S ",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -45,33 +40,27 @@
 				printXmlName(p)),
 		if addns? ctx.xmlns?[pnm!] := false)]
 
-[printXmlOneKey(ctx:context, p:property, self:bag, indent:integer, key:any) : void ->
-	//[V_XMLOBJECTS] ~AprintXmlOneKey(property = ~S, bag = ~S, key = ~S) // make_string(2 * indent, ' '), p, self,key,
+[printXmlOneKey(ctx:context, p:property, self:bag, key:any) : void ->
 	let pnm! := p.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~IEntry ~Ikey=\"~I\">~I~I</~I:~IEntry>", 
-			printIndent(indent),
+		(printf("<~I:~IEntry ~Ikey=\"~I\">~I</~I:~IEntry>", 
 			printXmlName(pnm!),
 			printXmlName(p),
 			printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf("xmlns:~I=~S ",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
 			printSimple(ctx,key),
-			(for i in self printXml(ctx, i, indent + 1)),
-			printIndent(indent),
+			(for i in self printXml(ctx, i)),
 			printXmlName(pnm!),
 			printXmlName(p)),
 		if addns? ctx.xmlns?[pnm!] := false)]
 
-[printXmlTwoKey(ctx:context, p:property, self:bag, indent:integer, key1:any, key2:any) : void ->
-	//[V_XMLOBJECTS] ~AprintXmlTwoKey(property = ~S, bag = ~S, key1 = ~S, key2 = ~S) // make_string(2 * indent, ' '), p, self,key1,key2,
+[printXmlTwoKey(ctx:context, p:property, self:bag, key1:any, key2:any) : void ->
 	let pnm! := p.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~IEntry ~Ikeys=\"~I,~I\">~I~I</~I:~IEntry>", 
-			printIndent(indent),
+		(printf("<~I:~IEntry ~Ikeys=\"~I,~I\">~I</~I:~IEntry>", 
 			printXmlName(pnm!),
 			printXmlName(p),
 			printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf("xmlns:~I=~S ",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
 			printSimple(ctx,key1),
 			printSimple(ctx,key2),
-			(for i in self printXml(ctx, i, indent + 1)),
-			printIndent(indent),
+			(for i in self printXml(ctx, i)),
 			printXmlName(pnm!),
 			printXmlName(p)),
 		if addns? ctx.xmlns?[pnm!] := false)]
@@ -79,11 +68,9 @@
 
 
 
-[printXml(ctx:context, self:property, val:(integer U float U boolean), indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S, intUfloatUbool = ~S) // make_string(2 * indent, ' '), self, val,
+[printXml(ctx:context, self:property, val:(integer U float U boolean)) : void ->	
 	let pnm! := self.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~I~I>~S</~I:~I>",
-				printIndent(indent), 
+		(printf("<~I:~I~I>~S</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -92,11 +79,9 @@
 				printXmlName(self)),
 		if addns? ctx.xmlns?[pnm!] := false)]
 
-[printXml(ctx:context, self:property, val:(string U char), indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S, stringUchar = ~S) // make_string(2 * indent, ' '), self, val,
+[printXml(ctx:context, self:property, val:(string U char)) : void ->	
 	let pnm! := self.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~I~I>~A</~I:~I>",
-				printIndent(indent),
+		(printf("<~I:~I~I>~A</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -106,27 +91,22 @@
 				printXmlName(self)),
 		if addns? ctx.xmlns?[pnm!] := false)]
 
-[printXml(ctx:context, self:property, val:port, indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S, port = ~S) // make_string(2 * indent, ' '), self, val,
+[printXml(ctx:context, self:property, val:port) : void ->	
 	let pnm! := self.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~I~I>~I</~I:~I>",
-				printIndent(indent),
+		(printf("<~I:~I~I>~I</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
-				(encode64(val,cout(),76), if (val % blob) set_index(val,0) else //[0] Warning : printing a port will work one time
-				),
+				(encode64(val,cout(),76), if (val % blob) set_index(val,0)),
 				printXmlName(pnm!),
 				printXmlName(self)),
 		if addns? ctx.xmlns?[pnm!] := false)]
 
 
 
-[printXml(ctx:context, self:(string U char U boolean U integer U float U port), indent:integer) : void ->
-	//[V_XMLOBJECTS] ~AprintXml(simple = ~S) // make_string(2 * indent, ' '), self,
+[printXml(ctx:context, self:(string U char U boolean U integer U float U port)) : void ->
 	let own := owner(self), pnm! := own.name.module!, addns? := not(ctx.xmlns?[pnm!]) in
-		(printf("~I<~I:~I~I>~I</~I:~I>", 
-				printIndent(indent),
+		(printf("<~I:~I~I>~I</~I:~I>", 
 				printXmlName(pnm!),
 				printXmlName(own),
 				printNamespaces(ctx), //  (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S ",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -156,40 +136,32 @@ objectToLeaveTag :: property(open = 3)
 		true)]
 
 
-[printXml(ctx:context, self:any, indent:integer) : void ->
-	//[V_XMLOBJECTS] ~AprintXml(ctx=~S, any = ~S) // make_string(2 * indent, ' '), ctx, self,
+[printXml(ctx:context, self:any) : void ->
 	let own := owner(self),
 		allProps := xmlizedTree?(ctx,own)
-	in printf("~I<~I>~I~I</~I>", 
-				printIndent(indent),
+	in printf("<~I>~I</~I>", 
 				(objectToEnterTag(ctx,self) as boolean),
 				(for i in {s in (own.slots but (isa @ object)) |
 							(allProps & not(xmlized?(ctx,i.selector,own))) |
 							xmlized?(ctx,i.selector,own)}
-					printXml(ctx, i.selector, get(i.selector, self), indent + 1)),
-				printIndent(indent),
+					printXml(ctx, i.selector, get(i.selector, self))),
 				objectToLeaveTag(ctx,self))]
 
 
-[printXml(ctx:context,self:list, indent:integer) : void ->
-	//[V_XMLOBJECTS] ~AprintXml(tuple = ~S) // make_string(2 * indent, ' '), self,
-	printf("~I<claire:list~I~I>~I</claire:list>", 
-			printIndent(indent),
+[printXml(ctx:context,self:list) : void ->
+	printf("<claire:list~I~I>~I</claire:list>", 
 			(if of(self) printf(" of=\"~I/~I\"",printXmlName(of(self).name.module!),printXmlName(of(self)))),
 			printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := false, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
-			(let subindent := indent + 1 in for i in self printXml(ctx,i, subindent)))]
+			for i in self printXml(ctx,i))]
 	
-[printXml(ctx:context,self:tuple, indent:integer) : void ->
-	//[V_XMLOBJECTS] ~AprintXml(tuple = ~S) // make_string(2 * indent, ' '), self,
-	for i in self printXml(ctx,i, indent)]
+[printXml(ctx:context,self:tuple) : void ->
+	for i in self printXml(ctx,i)]
 
-[printXml(ctx:context,self:property, val:table, indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S,table = ~S) // make_string(2 * indent, ' '),self, val,
+[printXml(ctx:context,self:property, val:table) : void ->	
 	let pnm! := self.name.module!,
 		addns?:boolean := not(ctx.xmlns?[pnm!])
 	in
-		(printf("~I<~I:~I~I>~I~I</~I:~I>",
-				printIndent(indent),
+		(printf("<~I:~I~I>~I</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := false, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -197,28 +169,22 @@ objectToLeaveTag :: property(open = 3)
 					(if (((i + 2) mod 2) = 1 & known?(val.mClaire/graph[i]))
 						(if (domain(val) % tuple)
 							printXmlTwoKey(ctx,self,val.mClaire/graph[i + 1],
-											indent + 1,
 											val.mClaire/graph[i][1],
 											val.mClaire/graph[i][2])
 						else printXmlOneKey(ctx,self,val.mClaire/graph[i + 1],
-											indent + 1,
 											val.mClaire/graph[i])))),
-				printIndent(indent),
 				printXmlName(pnm!),
 				printXmlName(self)),
 		if addns? ctx.xmlns?[pnm!] := false)]		
 
-[printXml(ctx:context,self:property, val:bag, indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S,bag = ~S) // make_string(2 * indent, ' '),self, val,
+[printXml(ctx:context,self:property, val:bag) : void ->	
 	let pnm! := self.name.module!,
 		addns?:boolean := not(ctx.xmlns?[pnm!])
-	in (printf("~I<~I:~I~I>~I~I</~I:~I>",
-			printIndent(indent),
+	in (printf("<~I:~I~I>~I</~I:~I>",
 			printXmlName(pnm!),
 			printXmlName(self),
 			printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
-			(for i in val printXml(ctx,i, indent + 1)),
-			printIndent(indent),
+			(for i in val printXml(ctx,i)),
 			printXmlName(pnm!),
 			printXmlName(self)),
 		if addns? ctx.xmlns?[pnm!] := false)]
@@ -245,13 +211,11 @@ objectToLeaveTag :: property(open = 3)
 
 
 
-[printXmlCsv(ctx:context,self:property, val:bag, indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S,bag = ~S) // make_string(2 * indent, ' '),self, val,
+[printXmlCsv(ctx:context,self:property, val:bag) : void ->	
 	if (length(val) > 0)
 		let pnm! := self.name.module!,
 			addns?:boolean := not(ctx.xmlns?[pnm!])
-		in (printf("~I<~I:~I~I>~I==\n</Xmlo:CsvList></~I:~I>",
-				printIndent(indent),
+		in (printf("<~I:~I~I>~I==\n</Xmlo:CsvList></~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
@@ -283,37 +247,22 @@ objectToLeaveTag :: property(open = 3)
 
 
 
-[printXml(ctx:context,self:property, val:list[(integer U string U integer U float U port U boolean U char)], indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S, set[simple] = ~S) // make_string(2 * indent, ' '),self, val,
+[printXml(ctx:context,self:property, val:list[(integer U string U integer U float U port U boolean U char)]) : void ->	
 	let pnm! := self.name.module!,
 		addns?:boolean := not(ctx.xmlns?[pnm!])
-	in (printf("~I<~I:~I~I>~I~I</~I:~I>",
-				printIndent(indent),
+	in (printf("<~I:~I~I>~I</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
 				(for i in val (
 					if known?(i)
-					printf("~I<~I>~I</~I>",
-						printIndent(indent + 1),
+					printf("<~I>~I</~I>",
 						printBaseType(ctx,i),
 						printSimple(ctx,i),
 						printBaseType(ctx,i)))),
-				printIndent(indent),
 				printXmlName(pnm!),
 				printXmlName(self)),
 		if (addns?) ctx.xmlns?[pnm!] := false)]
-
-
-[attribute!(ctx:context,self:property, val:any, indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S,any = ~S) // make_string(2 * indent, ' '),self, val,
-	let pnm! := self.name.module! in
-		(if known?(val)
-			printf(" ~I:~I=~I ",
-					 printXmlName(pnm!),
-						printXmlName(self),
-							printXml(ctx,val,0)
-				))]
 
 
 [printBaseType(ctx:context,x:integer) : void -> printf("claire:integer")]
@@ -323,23 +272,19 @@ objectToLeaveTag :: property(open = 3)
 [printBaseType(ctx:context,x:boolean) : void -> printf("claire:boolean")]
 [printBaseType(ctx:context,x:char) : void -> printf("claire:integer")]
 
-[printXml(ctx:context,self:property, val:set[(integer U string U float U port U boolean U char)], indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(property = ~S, set[simple] = ~S) // make_string(2 * indent, ' '),self, val,
+[printXml(ctx:context,self:property, val:set[(integer U string U float U port U boolean U char)]) : void ->	
 	let pnm! := self.name.module!,
 		addns?:boolean := not(ctx.xmlns?[pnm!])
-	in (printf("~I<~I:~I~I>~I~I</~I:~I>",
-				printIndent(indent),
+	in (printf("<~I:~I~I>~I</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx), // (if addns? (ctx.xmlns?[pnm!] := true, printf(" xmlns:~I=~S",printXmlName(pnm!),nsurl!(ctx,pnm!)))),
 				(for i in val (
 					if known?(i)
-					printf("~I<~I>~I</~I>",
-						printIndent(indent + 1),
+					printf("<~I>~I</~I>",
 						printBaseType(ctx,i),
 						printSimple(ctx,i),
 						printBaseType(ctx,i)))),
-				printIndent(indent),
 				printXmlName(pnm!),
 				printXmlName(self)),
 			
@@ -347,26 +292,22 @@ objectToLeaveTag :: property(open = 3)
 
 
 [printNamespaces(ctx:context) : void
--> (if not(ctx.xmlns?[claire]) (
-					for m in {module!(name(x)) | x in { x in Xmlo/XML_PROPERTIES?.mClaire/graph | x % property }}
-						(if not(ctx.xmlns?[m]) (
-							ctx.xmlns?[m] := true,
-							printf(" xmlns:~I=~S",printXmlName(m),nsurl!(ctx,m))))))]
+-> (if not(ctx.xmlns?[claire])
+        (ctx.xmlns?[claire] := true,
+         for m in XML_MODULES
+            (if not(ctx.xmlns?[m])
+                (ctx.xmlns?[m] := true,
+                 printf(" xmlns:~I=~S", printXmlName(m), nsurl!(ctx,m))))))]
 
-
-
-[printXml(ctx:context,self:property, val:any, indent:integer) : void ->	
-	//[V_XMLOBJECTS] ~AprintXml(ctx:~S, property = ~S,any = ~S) // make_string(2 * indent, ' '),ctx, self, val,
+[printXml(ctx:context,self:property, val:any) : void ->	
 	let pnm! := self.name.module!
 	 in (if known?(val)
 			let addns?:boolean := not(ctx.xmlns?[pnm!]) in (
-			printf("~I<~I:~I~I>~I~I</~I:~I>",
-				printIndent(indent),
+			printf("<~I:~I~I>~I</~I:~I>",
 				printXmlName(pnm!),
 				printXmlName(self),
 				printNamespaces(ctx),
-				printXml(ctx,val, indent + 1),
-				printIndent(indent),
+				printXml(ctx,val),
 				printXmlName(pnm!),
 				printXmlName(self)),
 				if addns? ctx.xmlns?[pnm!] := false))]
@@ -374,16 +315,18 @@ objectToLeaveTag :: property(open = 3)
 [xml!(self:object, p:port) : void -> 
 	let ctx := context(),
 		old := use_as_output(p)
-	in (printXml(ctx,self, 0),
-		use_as_output(old))]
+	in (try (printXml(ctx,self), use_as_output(old))
+		catch any (use_as_output(old), close(exception!())))]
 
 [xmlInFile!(path:string, self:any) : void ->
 	let f:port := fopen(path, "w")
-	in (xml!(self,f), fclose(f))]
+	in (try (xml!(self,f), fclose(f))
+		catch any (fclose(f), close(exception!())))]
 
 [xml!(self:any) : string ->
 	let p:port := port!(),
 		op:port := use_as_output(p),
-		res := (xml!(self,p),string!(p))
+		res := (try xml!(self,p)
+			   catch any (use_as_output(op), fclose(p), close(exception!())),
+			   string!(p))
 	in (use_as_output(op),fclose(p), res)]
-

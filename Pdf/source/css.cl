@@ -303,7 +303,7 @@ PRINTED_LOCATION:any := unknown
 			({"import"}
 				let (st, dum) := freadline(p, {'\n', '\t', ' ', '\r'})
 				in (try
-						let f := fopen_source(st)
+						let f := fopen(trim(st), "r")
 						in (CURRENT_LOCATION := nil,
 							read_css(self, f),
 							fclose(f))
@@ -1366,7 +1366,7 @@ CORE_STYLE_SHEET :: css_style_sheet()
 	load_css(self.style_sheet, path)]
 
 [load_css(self:css_style_sheet, path:string) : void ->
-	let f := fopen_source(path)
+	let f := fopen(path, "r")
 	in (CURRENT_LOCATION := nil,
 		read_css(self, f),
 		fclose(f))]

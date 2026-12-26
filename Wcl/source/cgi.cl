@@ -111,7 +111,9 @@
 // *   Part 1: wcl_handler                                             *
 // *   Part 2: environment substitution                                *
 // *   Part 3: cmdline option                                          *
-// *   Part 4: session id managment                                    *
+// *   Part 4: session id management                                   *
+// *   Part 5: trace file support                                      *
+// *   Part 6: wcl fork interface                                      *
 // *********************************************************************
 
 
@@ -135,6 +137,7 @@ wcl_handler <: Http/http_handler(
 					session_id:string = "",
 					claire/session_url?:boolean = false,
 					claire/session_started?:boolean = false,
+					session_auto_save?:boolean = true,
 					session_locked?:boolean = false,
 					session_locked_file:port = stdout,
 					cookie_path:string = "/",
@@ -208,63 +211,29 @@ have_http_header_in?(self:string) : boolean ->
 	Http/have_http_header_in?(wcl_handler_instance, self)
 
 
-[apply_wcl_callback(self:method, val:any) : boolean ->
-	let e := get(exception!,system)
+[private/apply_wcl_callback_list(self:any, vals:list, sel:any, missing_ok?:boolean) : boolean ->
+	let e := get(exception!, system)
 	in (try
 			try
-				(//[-100] == Apply WCL callback ~S(~S) // self, val,
-				apply(self, list(val)),
-				//[-100] == WCL callback ~S(~S) applied // self, val,
+				(apply(self, vals),
 				put(exception!, system, e),
 				true)
-			catch selector_error[selector = self.selector]
-				(//[-100] == WCL callback ~S(~S) undefined // self, val,
-				put(exception!, system, e),
-				true)
+			catch selector_error[selector = sel]
+				(put(exception!, system, e),
+				missing_ok?)
 		catch any
-			(//[-100] == WCL callback ~S(~S) failed:\n~S // self, val, exception!(),
-			if isenv?("WCL_DEBUG") close(exception!()),
+			(if isenv?("WCL_DEBUG") close(exception!()),
 			put(exception!, system, e),
 			false))]
 
+[apply_wcl_callback(self:method, val:any) : boolean ->
+	apply_wcl_callback_list(self, list(val), self.selector, true)]
 
 [apply_wcl_callback(self:property, val:any) : boolean ->
-	let e := get(exception!,system)
-	in (try
-			try
-				(//[-100] == Apply WCL callback ~S(~S) // self, val,
-				apply(self, list(val)),
-				//[-100] == WCL callback ~S(~S) applied // self, val,
-				put(exception!, system, e),
-				true)
-			catch selector_error[selector = self]
-				(//[-100] == WCL callback ~S(~S) undefined // self, val,
-				put(exception!, system, e),
-				false)
-		catch any
-			(//[-100] == WCL callback ~S(~S) failed:\n~S // self, val, exception!(),
-			if isenv?("WCL_DEBUG") close(exception!()),
-			put(exception!, system, e),
-			false))]
+	apply_wcl_callback_list(self, list(val), self, false)]
 
 [apply_wcl_callback(self:property, val1:any, val2:any) : boolean ->
-	let e := get(exception!,system)
-	in (try
-			try
-				(//[-100] == Apply WCL callback ~S(~S, ~S) // self, val1, val2,
-				apply(self, list(val1, val2)),
-				//[-100] == WCL callback ~S(~S, ~S) applied // self, val1, val2,
-				put(exception!, system, e),
-				true)
-			catch selector_error[selector = self]
-				(//[-100] == WCL callback ~S(~S, ~S) undefined // self, val1, val2,
-				put(exception!, system, e),
-				false)
-		catch any
-			(//[-100] == WCL callback ~S(~S, ~S) failed:\n~S // self, val1, val2, exception!(),
-			if isenv?("WCL_DEBUG") close(exception!()),
-			put(exception!, system, e),
-			false))]
+	apply_wcl_callback_list(self, list(val1, val2), self, false)]
 
 
 // *********************************************************************
@@ -292,7 +261,7 @@ have_http_header_in?(self:string) : boolean ->
 
 
 [option_usage(opt:{"-wcl"}) : tuple(string, string, string) ->
-	tuple("Wcl srcipt",
+	tuple("Wcl script",
 			"-wcl [<file:path>]",
 			"Load the requested wcl file. One may test a single wcl file " /+
 			"by specifying a <file> argument unless PATH_TRANSLATED is defined " /+
@@ -312,10 +281,11 @@ have_http_header_in?(self:string) : boolean ->
 			setenv("WCL_AVOID_GZIP=1"))
 	else ctrace() := null!(),
 	try
-		wcl_main()
+		(wcl_main(),
+		exit(0))
 	catch any
-		printf("BAD: ~S\n", exception!()),
-	exit(1)]
+		(printf("BAD: ~S\n", exception!()),
+		exit(1))]
 
 
 [option_usage(opt:{"-xwcl", "-xwcl?-?"}) : tuple(string, string, string) ->
@@ -324,7 +294,7 @@ have_http_header_in?(self:string) : boolean ->
 			"Load the wcl script <file>. A (unix) file may have execution rights and one " /+
 			"can make a wcl script by adding as the first line of the script something like :\n" /+
 			"  #!/usr/local/bin/claire -xwcl\n" /+
-			"When <S> and <W> are specified they are used to inititalize CLAIRE memory (see option -s).")]
+			"When <S> and <W> are specified they are used to initialize CLAIRE memory (see option -s).")]
 
 [option_respond(opt:{"-xwcl", "-xwcl?-?"}, l:list) : void ->
 	if (upper(getenv("HTTP_METHOD")) = "HEAD")
@@ -338,7 +308,7 @@ have_http_header_in?(self:string) : boolean ->
 		wcl_main())]  //<sb> no return
 
 // *********************************************************************
-// *   Part 4: session id managment                                    *
+// *   Part 4: session id management                                   *
 // *********************************************************************
 
 
@@ -364,19 +334,23 @@ have_http_header_in?(self:string) : boolean ->
 						true))
 				else let cookies := explode(getenv("HTTP_COOKIE"), ";")
 					in (for c in cookies //<sb> look for a session id in HTTP cookies
-							let t := explode(trim(c),"=")
-							in (if (length(t) = 2 & t[1] = getenv("WCL_SESSION_NAME"))
-									(setenv("WCL_SESSION=" /+ t[2]),
-									self.session_url? := false,
-									self.session_id := t[2])))))]
+							let item := trim(c),
+								eqpos := find(item, "=")
+							in (if (eqpos > 1)
+									(let cname := trim(substring(item, 1, eqpos - 1)),
+										cval := trim(substring(item, eqpos + 1, length(item)))
+									in (if (cname = getenv("WCL_SESSION_NAME"))
+											(setenv("WCL_SESSION=" /+ cval),
+											self.session_url? := false,
+											self.session_id := cval)))))))]
 
 
 // *********************************************************************
-// *   Part 7: trace file support                                      *
+// *   Part 5: trace file support                                      *
 // *********************************************************************
 
 
-//<sb> @doc Misceleanous
+//<sb> @doc Miscellaneous
 // die() properly aborts the execution of the script and exits. If a session
 // has been started and no error where issued by the script then the session
 // is saved.
@@ -511,7 +485,7 @@ claire/soap_finish :: property(open = 3)
 // reload a page that is often dirty during live edition
 // Then close properly the trace file
 [terminate_wcl_response(self:wcl_handler) : void ->
-	if self.session_started?
+	if (self.session_started? & self.session_auto_save?)
 		(if (self.script_error_count > 0)
 			//[-100] == Session variable not saved due to script error(s)
 		else claire/session_save()),
@@ -524,7 +498,7 @@ claire/soap_finish :: property(open = 3)
 //		- applies the matching load_wcl restriction which can be :
 //			- a compiled restriction chosen with wildcard matching on the path info
 //				(see look_for_compiled_include)
-//			- the generic handler which attempt to load a file on disk by script name mathing
+//			- the generic handler which attempt to load a file on disk by script name matching
 //				(see bellow)
 [handle_wcl_message(self:wcl_handler) : void ->
 	for r in list{r in wcl_startup_completed.restrictions|length(r.domain) = 1 & r.domain[1] = void}
@@ -541,7 +515,7 @@ script_loader(self:string) : void => none
 
 (inlineok?(script_loader @ string, "lambda[(self:string),none]"))
 
-//<sb> load a srcipt in the same way as load @ string but unlike the
+//<sb> load a script in the same way as load @ string but unlike the
 // standard claire load, load_wcl handles all errors internaly. In other
 // words local errors are supported which is kind for HTML dev in the sense
 // that element completions have a chance to occur.

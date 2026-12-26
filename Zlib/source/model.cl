@@ -141,7 +141,7 @@ close_port(self:deflater) : void ->
 		case self (gziper add_footer(self)),
 		externC("deflateEnd(self->zout)")),
 	if self.in_init?
-		externC("deflateEnd(self->zin)"),
+		externC("inflateEnd(self->zin)"),
 	externC("if (self->zin) free(self->zin)"),
 	externC("if (self->data) free(self->data)"),
 	externC("if (self->zout) free(self->zout)"),

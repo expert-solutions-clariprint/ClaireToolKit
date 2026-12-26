@@ -19,7 +19,7 @@ void gdImagePngPort(gdImagePtr im, PortObject* p)
 	sk.context = p;
 	gdIOCtx *out = gdNewSSCtx(NULL, &sk);
 	gdImagePngCtx(im, out);
-	free(out);
+	gdFree(out);
 }
 
 void gdImageJpegPort(gdImagePtr im, PortObject* p, int qual)
@@ -29,5 +29,5 @@ void gdImageJpegPort(gdImagePtr im, PortObject* p, int qual)
 	sk.context = p;
 	gdIOCtx *out = gdNewSSCtx(NULL, &sk);
 	gdImageJpegCtx(im, out, qual);
-	free(out);
+	gdFree(out);
 }

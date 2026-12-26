@@ -1,8 +1,7 @@
 //*********************************************************************
-//* Mysql                                             Sylvain Benilan *
-//* Copyright (C) 2000 - 2003 xl. All Rights Reserved                 *
+//* Postgresql                                         Sylvain Benilan *
+//* Copyright (C) 2005 xl. All Rights Reserved                        *
 //*********************************************************************
-
 
 #include <claire.h>
 #include <Kernel.h>
@@ -10,83 +9,76 @@
 #include <Db.h>
 #include <Postgresql.h>
 #include <pgdriver.h>
+#include <string.h>
 
-
-/******************* ADAPTED FROM pg src *************************/
-
-#define ISFIRSTOCTDIGIT(CH) ((CH) >= '0' && (CH) <= '3')
-#define ISOCTDIGIT(CH) ((CH) >= '0' && (CH) <= '7')
-#define OCTVAL(CH) ((CH) - '0')
-
-/*
- *		PQunescapeBytea - converts the null terminated string representation
- *		of a bytea, strtext, into binary, filling a buffer. It returns a
- *		pointer to the buffer (or NULL on error), and the size of the
- *		buffer in retbuflen. The pointer may subsequently be used as an
- *		argument to the function free(3). It is the reverse of PQescapeBytea.
- *
- *		The following transformations are made:
- *		\\	 == ASCII 92 == \
- *		\ooo == a byte whose value = ooo (ooo is an octal number)
- *		\x	 == x (x is any character not matched by the above transformations)
- */
-void PQunescapeBytea_mem(blob* p, const unsigned char *strtext, size_t maxlen)
+// Connect using keyword/value arrays so that user, password, host and dbname
+// values never need to be concatenated into a connection string.
+extern "C" PGconn* pg_connect_params(const char* dbname, const char* host,
+                                     const char* user, const char* password)
 {
-	unsigned char buffer[256];
-	size_t i,j;
-
-
-	/*
-	 * Length of input is max length of output, but add one to avoid
-	 * unportable malloc(0) if input is zero-length.
-	 */
-
-	for (i = j = 0; i < maxlen;)
-	{
-		switch (strtext[i])
-		{
-			case '\\':
-				i++;
-				if (strtext[i] == '\\')
-					buffer[j++] = strtext[i++];
-				else
-				{
-					if ((ISFIRSTOCTDIGIT(strtext[i])) &&
-						(ISOCTDIGIT(strtext[i + 1])) &&
-						(ISOCTDIGIT(strtext[i + 2])))
-					{
-						int byte;
-
-						byte = OCTVAL(strtext[i++]);
-						byte = (byte << 3) + OCTVAL(strtext[i++]);
-						byte = (byte << 3) + OCTVAL(strtext[i++]);
-						buffer[j++] = byte;
-					}
-					else {
-						Ctracef("Postgresql: strange escape sequence found\n");
-					}
-				}
-
-				/*
-				 * Note: if we see '\' followed by something that isn't a
-				 * recognized escape sequence, we loop around having done
-				 * nothing except advance i.  Therefore the something will
-				 * be emitted as ordinary data on the next cycle. Corner
-				 * case: '\' at end of string will just be discarded.
-				 */
-				break;
-
-			default:
-				buffer[j++] = strtext[i++];
-				break;
-		}
-		
-		if (j + 4 >= 256) {
-			Core.write_port->fcall((int)p, (int)buffer, (int)j);
-			j = 0;
+	const char* keywords[8];
+	const char* values[8];
+	char hostbuf[256];
+	const char* hostpart = host;
+	const char* portpart = NULL;
+	int i = 0;
+	if (host && *host) {
+		const char* colon = strrchr(host, ':');
+		if (colon != NULL && strchr(host, ':') == colon) {
+			size_t hl = (size_t)(colon - host);
+			if (hl > 0 && hl < sizeof(hostbuf)) {
+				memcpy(hostbuf, host, hl);
+				hostbuf[hl] = 0;
+				hostpart = hostbuf;
+				portpart = colon + 1;
+			}
 		}
 	}
-	if (j > 0) Core.write_port->fcall((int)p, (int)buffer, (int)j);
+	keywords[i] = "dbname"; values[i++] = dbname;
+	if (hostpart && *hostpart) { keywords[i] = "host"; values[i++] = hostpart; }
+	if (portpart && *portpart) { keywords[i] = "port"; values[i++] = portpart; }
+	if (user && *user) { keywords[i] = "user"; values[i++] = user; }
+	if (password && *password) { keywords[i] = "password"; values[i++] = password; }
+	keywords[i] = "connect_timeout"; values[i++] = "2";
+	keywords[i] = NULL; values[i] = NULL;
+	return PQconnectdbParams(keywords, values, 0);
 }
 
+// Escape a chunk with the connection encoding/standard_conforming_strings
+// aware libpq routine. The caller owns the returned buffer and must free it.
+extern "C" int pg_escape_string_alloc(PGconn* conn, const char* input, int len,
+                                      char** output)
+{
+	*output = NULL;
+	if (len <= 0)
+		return 0;
+	if (conn == NULL)
+		return -1;
+	char* escaped = (char*)malloc((size_t)len * 2 + 1);
+	if (escaped == NULL)
+		return -1;
+	int error = 0;
+	size_t outlen = PQescapeStringConn(conn, escaped, input, (size_t)len, &error);
+	if (error) {
+		free(escaped);
+		return -1;
+	}
+	*output = escaped;
+	return (int)outlen;
+}
 
+// Decode PostgreSQL bytea text (hex or escape format) into a blob port
+// using libpq's official allocator-aware routine.
+extern "C" void pg_unescape_bytea_to_blob(const char* input, blob* target)
+{
+	if (target == NULL || input == NULL)
+		return;
+	size_t outlen = 0;
+	unsigned char* decoded = PQunescapeBytea((const unsigned char*)input, &outlen);
+	if (decoded == NULL) {
+		Ctracef("Postgresql: invalid bytea value\n");
+		return;
+	}
+	target->puts((void*)decoded, (CL_INT)outlen);
+	PQfreemem(decoded);
+}
