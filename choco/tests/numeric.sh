@@ -1,0 +1,25 @@
+# Sourced by run.sh --numeric. Expectations are exact, including known failures.
+check_model 'numericWidth(0,99999997)' 'tuple(99999998, true, true, true)'
+check_model 'numericWidth(0,99999998)' 'tuple(99999999, true, true, true)'
+check_model 'numericWidth(0,99999999)' 'tuple(100000000, true, true, true)'
+check_model 'numericWidth(-99999999,99999999)' 'tuple(199999999, true, true, true)'
+check_model 'numericEdge(-99999999)' 'tuple(-99999999, -99999997, 2, true, 2)'
+check_model 'numericEdge(99999997)' 'tuple(99999997, 99999999, 2, true, 2)'
+for n in 29 30 31 59 60 61 63 64 65; do
+    check_model "numericSet($n)" "tuple(true, 0, $n)"
+done
+check_model 'numericLinear(90000)' 'tuple(1, 1, true, 3)'
+check_model 'numericLinear(-90000)' 'tuple(1, 1, true, 3)'
+check_model 'numericDivision(7,3)' 'tuple(2, 3)'
+check_model 'numericDivision(-7,3)' 'tuple(-3, -2)'
+check_model 'numericDivision(7,-3)' 'tuple(-3, -2)'
+check_model 'numericDivision(-7,-3)' 'tuple(2, 3)'
+check_model 'numericDivision(-6,3)' 'tuple(-2, -2)'
+check_model 'numericProduct(65536)' 'tuple(true, 4294967296, 65536)'
+check_model 'numericProduct(99999999)' 'tuple(true, 9999999800000001, 99999999)'
+check_model 'numericExtrema(99999998)' 'tuple(99999998, -99999998)'
+check_model 'numericExtrema(100000001)' 'tuple(100000001, -100000001)'
+check_model 'numericConstant(-99999999)' 'tuple(-99999999, -99999999, true)'
+check_model 'numericConstant(-100000000)' 'tuple(-100000000, -100000000, true)'
+check_model 'numericEdge(99999996)' 'tuple(99999996, 99999998, 2, true, 2)'
+check_model 'numericConstant(99999999)' 'tuple(99999999, 99999999, true)'

@@ -1,5 +1,10 @@
 #!/bin/sh
 set -eu
+suite=regression
+if [ "${1:-}" = --numeric ]; then
+    suite=numeric
+    shift
+fi
 if [ "$#" -eq 0 ]; then
     loader=-f
     module=init.cl
@@ -11,17 +16,26 @@ elif [ "$#" -eq 2 ] && [ "$1" = --native ] && [ -f "$2" ]; then
     esac
     printf 'Bibliothèque native %s\n' "$module"
 else
-    printf 'Usage  %s [--native chemin/vers/choco.so]\n' "$0" >&2
+    printf 'Usage  %s [--numeric] [--native chemin/vers/choco.so]\n' "$0" >&2
     exit 2
 fi
 cd "$(dirname "$0")/.."
 passed=0
 failed=0
+run_model() {
+    expression=$1
+    if [ "$suite" = numeric ]; then
+        set -- -f tests/numeric.cl
+    else
+        set -- -f tests/regression.cl -f tests/logic.cl -f tests/occurrence.cl
+    fi
+    claire -qonerror "$loader" "$module" -eval 'begin(choco)' "$@" -print "($expression)" -q
+}
+
 check_model() {
     # A fresh interpreter isolates the active problem and CLAIRE worlds.
     status=0
-    actual=$(claire -qonerror "$loader" "$module" -eval 'begin(choco)' \
-        -f tests/regression.cl -f tests/logic.cl -f tests/occurrence.cl -print "($1)" -q) || status=$?
+    actual=$(run_model "$1") || status=$?
     if [ "$status" -eq 0 ] && [ "$actual" = "$2" ]; then
         printf 'OK  %s = %s\n' "$1" "$actual"
         passed=$((passed + 1))
@@ -31,6 +45,9 @@ check_model() {
     fi
 }
 
+if [ "$suite" = numeric ]; then
+    . ./tests/numeric.sh
+else
 check_model 'distinctModel(3)' 'tuple(true, 6)'
 check_model 'distinctModel(2)' 'tuple(false, 0)'
 check_model 'minimumModel(false)' 5
@@ -93,6 +110,6 @@ check_occurrence '==' false true false 2 4
 check_occurrence '>=' false true true 3 8
 check_occurrence '<=' true true false 3 8
 check_model "occurrenceConflicts()" "tuple(true, 0)"
-
+fi
 printf 'Réussites %d | Échecs %d\n' "$passed" "$failed"
 test "$failed" -eq 0

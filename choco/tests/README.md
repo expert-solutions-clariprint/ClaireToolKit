@@ -179,3 +179,19 @@ Les résultats par cas correspondent à ceux de macOS ARM64 avec CLAIRE 3.8.1.
 Chaque compilation Linux signale deux usages de `register` dans Kernel.h
 de CLAIRE 3.7.8, ligne 680. Les fichiers ELF sont conservés localement
 dans Linux-x86_64-g++14 et Linux-aarch64-g++12, hors Git.
+
+## Phase 2 — limites numériques
+
+La suite numérique est distincte des 76 régressions. Elle applique les mêmes
+comparaisons strictes et renvoie 1 si un ou plusieurs cas échouent.
+
+```sh
+./tests/run.sh --numeric
+./tests/run.sh --numeric --native Darwin-arm-g++21.0.0/choco.so
+# Depuis les conteneurs Linux correspondants
+./tests/run.sh --numeric --native Linux-x86_64-g++14/choco.so
+./tests/run.sh --numeric --native Linux-aarch64-g++12/choco.so
+```
+
+Les [modèles CLAIRE](numeric.cl) et les [résultats attendus](numeric.sh)
+couvrent 30 cas. Voir le [diagnostic des limites numériques](../docs/Limites-numeriques.md).
