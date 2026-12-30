@@ -53,12 +53,20 @@ MININT :: -99999999
  => if (x >= y) y else x]
 */
 // Utils : maximum and minimum of a collection of integers
-// v1.02 lowercase those function names
+// Keep the historical sentinels only for empty collections.
 [claire/max(x:(list[integer] U set[integer])) : integer
- => let s := MININT in (for y in x s :max y, s)]
+ => let s := MININT, firstValue := true in
+       (for y in x
+           (if firstValue (s := y, firstValue := false)
+            else s :max y),
+        s)]
 
 [claire/min(x:(list[integer] U set[integer])) : integer
- => let s := MAXINT in (for y in x s :min y, s)]
+ => let s := MAXINT, firstValue := true in
+       (for y in x
+           (if firstValue (s := y, firstValue := false)
+            else s :min y),
+        s)]
 
 [claire/sum(x:(list[integer] U set[integer])) : integer
  => let s := 0 in (for y in x s :+ y, s)]

@@ -40,3 +40,11 @@
 
 [numericConstant(x:integer) : tuple
  -> let v := makeConstantIntVar(x) in tuple(getInf(v),getSup(v),isInstantiated(v))]
+
+// Exercise both collection overloads beyond 32 bits without allocating a wide domain.
+[numericSetExtrema(x:integer) : tuple
+ -> let hi := set<integer>(x + 2,x,x + 1), lo := set<integer>(-(x),-(x) - 2) in
+       tuple(min(hi),max(hi),min(lo),max(lo))]
+
+[numericEmptyExtrema() : tuple
+ -> tuple(min(list<integer>()),max(list<integer>()),min(set<integer>()),max(set<integer>()))]

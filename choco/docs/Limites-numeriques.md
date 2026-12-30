@@ -1,6 +1,20 @@
 # Choco — limites numériques et comportement 64 bits
 
-## Après correction de l’énumération à MAXINT
+## Après correction de min et max
+
+Les quatre environnements passent les 76 régressions et 31 des 32 contrôles
+numériques. Les résultats par cas sont identiques après recompilation des
+trois bibliothèques. Seule la constante −100 000 000, confondue avec
+UNKNOWNINT, fait encore échouer la suite numérique (code 1).
+
+Pour une liste ou un ensemble non vide, [min et max](../source/chocutils.cl#L55)
+initialisent la comparaison avec le premier élément rencontré. Le cas
+numericExtrema(100000001) donne maintenant (100000001, −100000001).
+Deux contrôles supplémentaires vérifient les ensembles autour de ±2³² et
+la compatibilité sur les collections vides. Dans ce dernier cas, min conserve
+MAXINT et max conserve MININT. Les bornes des variables restent inchangées.
+
+## Étape précédente — énumération à MAXINT (21d4265)
 
 Les quatre environnements passent les 76 régressions et 28 des 30 contrôles
 numériques. Les résultats par cas sont identiques après recompilation des
@@ -90,7 +104,7 @@ qui les acceptent. Elles ne définissent pas une extension de la plage de Choco.
   −99 999 999 pour les listes [100 000 001, 100 000 002] et
   [−100 000 001, −100 000 002]. Ces résultats ne figurent pas dans les listes.
 - La constante −100 000 000 conserve ses bornes mais apparaît non instanciée.
-  Elle coïncide avec [UNKNOWNINT](../source/chocutils.cl#L110).
+  Elle coïncide avec [UNKNOWNINT](../source/chocutils.cl#L118).
   Définir une règle explicite de rejet ou séparer la présence d’une valeur
   de sa représentation avant d’élargir la plage.
 
@@ -104,7 +118,7 @@ plage signée 32 bits. Les cinq divisions avec arrondis et signes variés passen
 
 Les ensembles de 29, 30, 31, 59, 60, 61, 63, 64 et 65 éléments passent les
 contrôles de modification et de restauration. Le découpage interne reste
-[par mots de 30 bits](../source/chocutils.cl#L454).
+[par mots de 30 bits](../source/chocutils.cl#L462).
 
 Ces essais ne garantissent pas la prise en charge de tous les entiers signés
 64 bits. Aucun dépassement machine volontaire ni allocation de domaine

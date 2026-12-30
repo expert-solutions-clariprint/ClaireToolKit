@@ -194,4 +194,4 @@ comparaisons strictes et renvoie 1 si un ou plusieurs cas échouent.
 ```
 
 Les [modèles CLAIRE](numeric.cl) et les [résultats attendus](numeric.sh)
-couvrent 30 cas. Voir le [diagnostic des limites numériques](../docs/Limites-numeriques.md).
+couvrent 32 cas. Voir le [diagnostic des limites numériques](../docs/Limites-numeriques.md).
