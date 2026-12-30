@@ -195,3 +195,12 @@ comparaisons strictes et renvoie 1 si un ou plusieurs cas échouent.
 
 Les [modèles CLAIRE](numeric.cl) et les [résultats attendus](numeric.sh)
 couvrent 34 cas, dont le retour arrière et la recherche locale avec la valeur −100 000 000. Voir le [diagnostic des limites numériques](../docs/Limites-numeriques.md).
+
+## Instrumentation de la phase 3
+
+La suite principale comprend désormais 78 contrôles. Les deux nouveaux cas
+vérifient le cycle de mesure, l’isolation des problèmes, la conservation
+des événements après retour arrière et le comptage d’une contradiction.
+Avec les 34 contrôles numériques, les 112 cas passent dans les quatre
+environnements. Les [benchmarks et le diagnostic de propagation](../benchmarks/README.md)
+s’exécutent séparément.

@@ -237,7 +237,16 @@ choco/getActiveProblem :: property()
 choco/LogicEngine <: Ephemeral(
    choco/problem:Problem)
 
+// Per-engine counters are deliberately not trailed: failed branches count too.
+choco/PropagationStats <: Ephemeral(
+   choco/boundEvents:integer = 0,
+   choco/removalEvents:integer = 0,
+   choco/instantiationEvents:integer = 0,
+   choco/constraintEvents:integer = 0,
+   choco/contradictions:integer = 0)
+
 choco/PropagationEngine <: LogicEngine(
+   choco/propagationStats:PropagationStats,
    choco/maxSize:integer = 100,
    choco/propagationOverflow:boolean = false,
    choco/contradictionCause:Ephemeral)  // v1.0 <fl>

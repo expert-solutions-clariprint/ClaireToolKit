@@ -25,7 +25,7 @@
        (remVal(x,3), propagate(p),
         tuple(getInf(x),getSup(x),getDomainSize(x),enumerateModel(p)))]
 
-[queensModel(n:integer) : tuple
+[queensProblem(n:integer) : Problem
  -> let p := makeProblem("queens",n + 2),
         q := list<IntVar>{makeIntVar(p,1,n) | i in (1 .. n)} in
        (post(p,allDifferent(q)),
@@ -33,7 +33,10 @@
            for j in (i + 1 .. n)
               (post(p,q[i] !== q[j] + (j - i)),
                post(p,q[j] !== q[i] + (j - i))),
-        enumerateModel(p))]
+        p)]
+
+[queensModel(n:integer) : tuple
+ -> enumerateModel(queensProblem(n))]
 
 [knapsackModel() : integer
  -> let p := makeProblem("knapsack",10),
@@ -58,7 +61,7 @@
         if solve(p,false) list{getValue(v) | v in cells}
         else nil)]
 
-[magicModel() : tuple
+[magicProblem() : Problem
  -> let p := makeProblem("magic",20),
         cells := list<IntVar>{makeIntVar(p,1,9) | i in (1 .. 9)} in
        (post(p,allDifferent(cells)),
@@ -66,7 +69,10 @@
                          list(1,4,7),list(2,5,8),list(3,6,9),
                          list(1,5,9),list(3,5,7))
             post(p,sumVars(list<IntVar>{cells[i] | i in line}) == 15),
-        enumerateModel(p))]
+        p)]
+
+[magicModel() : tuple
+ -> enumerateModel(magicProblem())]
 
 [cycleModel(colors:integer) : tuple
  -> let p := makeProblem("cycle",10),
@@ -85,7 +91,7 @@
         post(p,total == scalar(costs,xs)), minimize(p,total,false))]
 
 // Patterns for a 10-unit roll: 6+4, 4+4, or a single piece.
-[cuttingModel() : integer
+[cuttingProblem() : IntVar
  -> let p := makeProblem("cutting",10),
         mixed := makeIntVar(p,0,3), pairs := makeIntVar(p,0,2),
         six := makeIntVar(p,0,3), four := makeIntVar(p,0,4),
@@ -93,7 +99,10 @@
        (post(p,mixed + six == 3),
         post(p,mixed + 2 * pairs + four == 4),
         post(p,rolls == mixed + pairs + six + four),
-        minimize(p,rolls,false))]
+        rolls)]
+
+[cuttingModel() : integer
+ -> let rolls := cuttingProblem() in minimize(getProblem(rolls),rolls,false)]
 
 [logicModel(defaultSearch:boolean) : tuple
  -> let p := makeProblem("logic",10),
@@ -136,3 +145,25 @@
         let untouched := getInf(y), firstCount := enumerateModel(p) in
            (setActiveProblem(q), propagate(q),
             tuple(untouched,firstCount,enumerateModel(q))))]
+
+// Measurement is optional, per problem and independent of the search worlds.
+[statsLifecycle() : tuple
+ -> let p := makeProblem("stats",10), x := makeIntVar(p,1,6),
+        q := makeProblem("other",10), y := makeIntVar(q,1,3),
+        off := unknown?(propagationStats,p.propagationEngine),
+        a := startPropagationStats(p), b := startPropagationStats(q) in
+       (remVal(x,3), propagate(p),
+        setMin(x,2), propagate(p),
+        pushWorld(p), setVal(x,4), propagate(p), popWorld(p),
+        stopPropagationStats(p), setVal(x,5), propagate(p),
+        setVal(y,1), propagate(q),
+        let fresh := startPropagationStats(p) in
+           tuple(off,a.removalEvents,a.boundEvents,a.instantiationEvents,
+                 b.instantiationEvents,b.boundEvents,fresh.instantiationEvents))]
+
+[statsFailure() : tuple
+ -> let p := makeProblem("failure",10), x := makeIntVar(p,1,2),
+        s := startPropagationStats(p) in
+       (post(p,x == 1), propagate(p),
+        try setVal(x,2) catch contradiction nil,
+        tuple(s.constraintEvents,s.instantiationEvents,s.contradictions))]
