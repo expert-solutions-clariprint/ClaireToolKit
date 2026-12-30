@@ -112,6 +112,7 @@ check_occurrence '<=' true true false 3 8
 check_model "occurrenceConflicts()" "tuple(true, 0)"
 check_model "statsLifecycle()" "tuple(true, 1, 1, 1, 1, 0, 0)"
 check_model "statsFailure()" "tuple(1, 1, 1)"
+check_model "initialQueueModel()" "tuple(2, 2, 0, true, true)"
 fi
 printf 'Réussites %d | Échecs %d\n' "$passed" "$failed"
 test "$failed" -eq 0

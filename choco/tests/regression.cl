@@ -167,3 +167,15 @@
        (post(p,x == 1), propagate(p),
         try setVal(x,2) catch contradiction nil,
         tuple(s.constraintEvents,s.instantiationEvents,s.contradictions))]
+
+// Observe initial propagation before search can mask a missing constraint wake-up.
+[initialQueueModel() : tuple
+ -> let p := makeProblem("initial-queue",10),
+        x := makeIntVar(p,1,3), y := makeIntVar(p,1,3),
+        pe := (p.propagationEngine as ChocEngine),
+        stats := startPropagationStats(p) in
+       (post(p,x == 1), post(p,y == 2),
+        let pending := pe.nbPendingInitConstAwakeEvent in
+           (propagate(p),
+            tuple(pending,stats.constraintEvents,pe.nbPendingInitConstAwakeEvent,
+                  isInstantiatedTo(x,1),isInstantiatedTo(y,2))))]

@@ -377,12 +377,14 @@ BipartiteSet <: Util(
 
 // adding a new object to the set
 [addRight(b:BipartiteSet,obj:any) : void 
--> let oldobjs := b.objs in 
-     (b.objs := make_array(length(oldobjs) + 1,object,b.defaultValue),
-      for i in (1 .. length(oldobjs)) b.objs[i] := oldobjs[i]),  // v1.06
-      // claire3 port: stop using array! on untyped lists
-   b.objs[length(b.objs)] := obj,
-   b.indices[obj] := length(b.objs)]
+-> let oldobjs := b.objs, n := length(oldobjs) + 1,
+       expanded := make_array(n,object,b.defaultValue) in
+     (for i in (1 .. n - 1) expanded[i] := oldobjs[i],
+      expanded[n] := obj,
+      // Interpreted slot assignment can skip distinct arrays that compare equal.
+      // Install the new storage unconditionally before publishing its index.
+      put(objs,b,expanded),
+      b.indices[obj] := n)]
 ;[addLeft(b:BipartiteSet[of = X],obj:X) : void 
 [addLeft(b:BipartiteSet,obj:any) : void 
 -> addRight(b,obj), moveLeft(b,obj)]

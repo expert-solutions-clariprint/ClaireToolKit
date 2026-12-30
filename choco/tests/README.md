@@ -204,3 +204,13 @@ des événements après retour arrière et le comptage d’une contradiction.
 Avec les 34 contrôles numériques, les 112 cas passent dans les quatre
 environnements. Les [benchmarks et le diagnostic de propagation](../benchmarks/README.md)
 s’exécutent séparément.
+
+## Régression de propagation initiale
+
+`initialQueueModel()` vérifie, avant toute recherche, que les deux contraintes
+x = 1 et y = 2 ont chacune un réveil en attente, que les deux événements sont
+traités, que le compteur revient à zéro et que les deux valeurs sont imposées.
+Le résultat attendu est `tuple(2, 2, 0, true, true)`. Avant correction, le
+mode interprété renvoyait `tuple(1, 1, 0, false, true)`.
+
+La suite comprend désormais 79 régressions et 34 contrôles numériques.

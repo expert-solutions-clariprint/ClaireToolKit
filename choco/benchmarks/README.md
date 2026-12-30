@@ -63,7 +63,7 @@ des compteurs activés. Un écart donne un code non nul. Aucun seuil de temps
 ne s’applique. Comparer les médianes sur une même machine et une même version
 de CLAIRE avant de conclure à une régression.
 
-## Écart de propagation initiale à examiner
+## Propagation initiale — diagnostic et correction
 
 Le [cas minimal](queue-probe.cl) ne dépend pas de l’instrumentation.
 Il pose x = 1 et y = 2 sur deux domaines [1, 3]. Les quatre premières valeurs
@@ -76,10 +76,26 @@ claire -qonerror -f init.cl -eval 'begin(choco)' -f benchmarks/queue-probe.cl -p
 claire -qonerror -dynload "$PWD"/Darwin*/choco.so -eval 'begin(choco)' -f benchmarks/queue-probe.cl -print '(queueProbe())' -q
 ```
 
-Sous macOS ARM64, CLAIRE 3.8.1 renvoie (2, 1, 3, 1, true, 1) en mode source
-et (2, 2, 1, 1, true, 1) en natif. Le défaut de propagation précède la
-phase 3. Le nombre de solutions identique ne garantit donc pas que le travail
-de propagation soit identique. Ce diagnostic reste séparé des tests réussis.
+Avant correction (1fe0e93), sur macOS ARM64 avec CLAIRE 3.8.1, le mode
+source renvoyait (2, 1, 3, 1, true, 1) et le mode natif (2, 2, 1, 1, true, 1).
+La recherche complète masquait la perte du premier réveil.
+
+Dans [addRight](../source/chocutils.cl#L379), la deuxième insertion devait
+remplacer le tableau de taille 1 par un tableau de taille 2. Le lecteur
+interprété passait par la méthode update de CLAIRE (meta/method.cl), qui
+conditionne l’écriture à la différence entre les deux valeurs. Dans ce cas,
+les deux tableaux comparaient égaux malgré leurs tailles et premiers éléments
+différents. Les deux événements recevaient alors l’indice 1. Le second
+écrasait le premier. Cette anomalie existait déjà avant l’instrumentation.
+
+Choco prépare désormais le nouveau tableau complet et l’installe avec
+`put(objs,b,expanded)` avant d’enregistrer le nouvel indice. Le changement
+reste local au stockage de BipartiteSet. Le noyau CLAIRE est inchangé.
+
+Après correction, les deux modes renvoient (2, 2, 1, 1, true, 1). Sur macOS,
+les cinq modèles donnent les mêmes compteurs dans les deux modes, hors
+durées. Les huit reines produisent 57 réveils sur les quatre environnements.
+Les CSV ci-dessous conservent les mesures historiques avant correction.
 
 ## Première campagne — moteur instrumenté à partir de 0eef4df
 
@@ -112,7 +128,7 @@ Un zéro indique une durée sous la résolution utile du chronomètre.
 
 Sur les dix reines, les trois moteurs natifs traitent 19 766 instanciations,
 15 696 changements de bornes, 13 810 retraits et 91 réveils de contraintes.
-Le mode source ne traite qu’un réveil. Les autres compteurs concordent.
+Lors de cette première campagne, le mode source ne traitait qu’un réveil. Les autres compteurs concordent.
 La médiane du pic résident du processus avec compteurs est de 10 032 Kio
 en natif sur Mac et de 24 800 Kio en mode source.
 
