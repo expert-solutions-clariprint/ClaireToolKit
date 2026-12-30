@@ -125,8 +125,14 @@ Les 51 contrôles antérieurs et les six énumérations passent. Sur les 18 cas
 directs, `askIfEntailed` respecte la table et `testIfSatisfied` renvoie
 toujours faux. Les dix cas valides échouent donc, deux pour l’égalité et
 quatre par inégalité. Le dernier échec est le conflit injustifié signalé par
-`occurrenceConflicts()`, qui renvoie `tuple(true, 1)`. Le lanceur conserve les attentes correctes et renvoie
-le code 1 tant que ces échecs persistent.
+`occurrenceConflicts()`, qui renvoie `tuple(true, 1)`.
+
+### Après correction
+
+Les 76 contrôles passent en mode interprété et en mode natif macOS ARM64.
+`testIfSatisfied` compare le nombre de correspondances à la valeur actuelle
+du compteur en appliquant les bornes actives. L’égalité utilise les deux
+bornes. Le test de comptage des conflits renvoie `tuple(true, 0)`.
 
 ## Validation native du moteur
 
