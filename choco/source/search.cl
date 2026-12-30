@@ -599,14 +599,16 @@ choco/explore :: property()
            & not(knownStatus(c,2)) & not(knownTargetStatus(c,2)) )]  // v1.05 typo <franck>
 [goDownBranch(b:SettleBinDisjunction,d:any,first:integer) : void
  -> case d
-     (Disjunction (setBranch(d,first,true),
+     (Disjunction (// Partition A or B into A and (not A, B). The target is trailed.
+                   if (first = 2) setBranch(d,1,false),
+                   setBranch(d,first,true),
                    propagate(b.manager.problem)),
       any error("Typing error: should be a Disjunction"))]
 [traceDownBranch(b:SettleBinDisjunction,d:any,first:integer) : void
  -> case d
      (Disjunction
         (if (first = 1) //[STALK] !! branch ~S[1]: try ~S // world?(),d.const1
-         else //[STALK] !! branch ~S[2]: try ~S // world?(),d.const2
+         else //[STALK] !! branch ~S[2]: try not ~S and ~S // world?(),d.const1,d.const2
         ),
       any error("Typing error: should be a Disjunction"))]
 
@@ -708,7 +710,9 @@ choco/explore :: property()
         catch contradiction feasibleRootState := false,
         if feasibleRootState
           (try (pushWorld(pb),
-                explore(algo.branchingComponents[1],1))
+                // The last binary branch runs in this world. Discard its
+                // targets before restoring a stored solution after enumeration.
+                if not(explore(algo.branchingComponents[1],1)) popWorld(pb))
            catch contradiction popWorld(pb)),
            try (if (algo.maxSolutionStorage > 0 & // v1.011 <thb> restoring best solution
                     not(algo.stopAtFirstSol) &

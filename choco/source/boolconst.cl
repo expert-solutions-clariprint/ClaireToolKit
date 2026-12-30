@@ -204,25 +204,25 @@ choco/Disjunction <: BinBoolConstraint()
              let c2 := (if (i = 1) d.const2 else d.const1) in
                  doAwake(c2) )))]
 
+// On the second search branch the left term must be false. Do not
+// propagate it positively. checkStatus rejects it as soon as it is true.
 [choco/awakeOnInf(d:Disjunction, i:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),  // we never have targetStatus=false for a disjunction 
-              doAwakeOnInf(d.const1,i))             // (no storage of opposite(c.const1))
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnInf(d.const1,i)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
-             (assert(getTargetStatus(d,2) = true),  // we never have targetStatus=false for a disjunction 
+             (assert(getTargetStatus(d,2) = true),
               doAwakeOnInf(d.const2,i - d.offset))  // (no storage of opposite(c.const1))
            else checkStatus(d,2))]
 
 [choco/awakeOnSup(d:Disjunction, i:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),  
-              doAwakeOnSup(d.const1,i))             
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnSup(d.const1,i)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
@@ -233,9 +233,8 @@ choco/Disjunction <: BinBoolConstraint()
 [choco/awakeOnInst(d:Disjunction, i:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),  
-              doAwakeOnInst(d.const1,i))            
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnInst(d.const1,i)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
@@ -246,9 +245,8 @@ choco/Disjunction <: BinBoolConstraint()
 [choco/awakeOnRem(d:Disjunction, i:integer, v:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),
-              doAwakeOnRem(d.const1,i,v))         
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnRem(d.const1,i,v)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
@@ -259,39 +257,36 @@ choco/Disjunction <: BinBoolConstraint()
 [choco/awakeOnEnv(d:Disjunction, i:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),  // we never have targetStatus=false for a disjunction 
-              doAwakeOnEnv(d.const1,i))             // (no storage of opposite(c.const1))
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnEnv(d.const1,i)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
-             (assert(getTargetStatus(d,2) = true),  // we never have targetStatus=false for a disjunction 
+             (assert(getTargetStatus(d,2) = true),
               doAwakeOnEnv(d.const2,i - d.offset))  // (no storage of opposite(c.const1))
            else checkStatus(d,2))]
 
 [choco/awakeOnKer(d:Disjunction, i:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),  // we never have targetStatus=false for a disjunction 
-              doAwakeOnKer(d.const1,i))             // (no storage of opposite(c.const1))
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnKer(d.const1,i)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
-             (assert(getTargetStatus(d,2) = true),  // we never have targetStatus=false for a disjunction 
+             (assert(getTargetStatus(d,2) = true),
               doAwakeOnKer(d.const2,i - d.offset))  // (no storage of opposite(c.const1))
            else checkStatus(d,2))]
 
 [choco/awakeOnInstSet(d:Disjunction, i:integer) : void
  -> if (i <= d.offset)
        (if not(knownStatus(d,1))
-          (if knownTargetStatus(d,1)
-             (assert(getTargetStatus(d,1) = true),  // we never have targetStatus=false for a disjunction 
-              doAwakeOnInstSet(d.const1,i))             // (no storage of opposite(c.const1))
+          (if (knownTargetStatus(d,1) & getTargetStatus(d,1))
+             doAwakeOnInstSet(d.const1,i)
            else checkStatus(d,1)))
     else if not(knownStatus(d,2))
           (if knownTargetStatus(d,2)
-             (assert(getTargetStatus(d,2) = true),  // we never have targetStatus=false for a disjunction 
+             (assert(getTargetStatus(d,2) = true),
               doAwakeOnInstSet(d.const2,i - d.offset))  // (no storage of opposite(c.const1))
            else checkStatus(d,2))]
            

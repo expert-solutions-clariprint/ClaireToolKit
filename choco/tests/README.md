@@ -34,8 +34,8 @@ d’affichage des tuples peut donc aussi déclencher un échec.
 
 Pour x et y binaires, x = 1 implique y = 1. Les quatre tests individuels
 rejettent uniquement (1, 0). La recherche par affectation compte trois solutions.
-La stratégie par défaut en compte quatre. Les branches x ≠ 1 et y = 1 se
-recouvrent en (0, 1). Voir SettleBinDisjunction dans source/search.cl, ligne 600.
+La stratégie par défaut en compte également trois depuis la correction du
+recouvrement en (0, 1). Voir SettleBinDisjunction dans source/search.cl, ligne 600.
 
 ## Troisième série — multiplicité des solutions
 
@@ -47,10 +47,10 @@ pour x et y). L’ordre de visite des feuilles est sans effet. Le stockage
 est limité à 32 solutions pour un maximum observé de 16.
 
 Chaque table de vérité de référence attend une occurrence par affectation
-valide et zéro pour les autres. La recherche par affectation respecte les
-13 tables. Les six écarts suivants apparaissent avec la stratégie par défaut.
+valide et zéro pour les autres. Les deux stratégies respectent les 13 tables.
+Le tableau décrit les six écarts de la stratégie par défaut avant correction (f726687).
 
-| Formule | Couples ou suites distincts | Total observé | Multiplicités anormales |
+| Formule | Couples ou suites distincts | Ancien total | Multiplicités anormales |
 | --- | ---: | ---: | --- |
 | x ⇒ y | 3 | 4 | 01 deux fois |
 | y ⇒ x | 3 | 4 | 10 deux fois |
@@ -65,19 +65,14 @@ fréquences attendues avec les deux stratégies. Cette dernière formule est
 logiquement équivalente à x ⇒ y, mais ses branches sont disjointes.
 
 La stratégie par défaut sélectionne les disjonctions binaires de premier
-niveau (source/chocapi.cl, lignes 386 à 399). Chaque branche impose un terme
-vrai sans exclure l’autre (source/search.cl, lignes 596 à 604). Le recouvrement
-explique les doublons observés. Aucun modèle de cette série ne perd de
-solution valide ni ne produit d’affectation invalide.
+niveau (source/chocapi.cl, lignes 386 à 399). Pour A ou B, la première branche
+impose A. La seconde impose B et rejette toute affectation qui rend A vrai.
+La recherche exhaustive restaure l’état précédant les décisions avant
+de réappliquer une solution enregistrée.
 
-### Interpréter le résultat
-
-Le troisième argument facultatif de check_model ou check_logic indique
-l’écart exact déjà observé. Toute autre sortie inattendue reste un échec.
-Le mode normal distingue sept écarts connus, car le premier test de comptage
-de x ⇒ y et son histogramme couvrent le même défaut. Exécuter
-`STRICT=1 ./tests/run.sh` pour faire échouer ces sept contrôles.
-Après correction, supprimer les références aux écarts connus.
+Le lanceur est désormais strict par défaut. Les 51 contrôles doivent réussir,
+y compris le comptage de x ⇒ y et les 26 histogrammes. La commande
+`STRICT=1 ./tests/run.sh` reste utilisable.
 
 Les autres modèles de la suite ne comparent pas systématiquement les
 affectations une à une. Le test d’isolation est séquentiel. Les binaires
