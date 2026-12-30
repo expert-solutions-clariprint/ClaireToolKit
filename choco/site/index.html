@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#06080d">
+  <meta name="description" content="Découvrez Choco, le solveur de contraintes écrit en CLAIRE. Parcourez les 92 solutions des huit reines, essayez quatre modèles et installez le module sur macOS ou Linux.">
+  <title>Choco — Programmation par contraintes en CLAIRE</title>
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/main.js"></script>
+</head>
+<body id="haut">
+<header><nav class="wrap" aria-label="Navigation principale">
+  <a class="brand" href="#haut"><img src="assets/mark.svg" width="30" height="30" alt="">CHOCO</a>
+  <a href="#exemples">Exemples</a><a href="#installation">Installation</a>
+  <a class="external" href="https://github.com/expert-solutions-clariprint/ClaireToolKit">GitHub ↗</a>
+</nav></header>
+<main>
+<section class="hero wrap" aria-labelledby="titre">
+  <div>
+    <div class="eyebrow"><i></i> Module CLAIRE <span>/</span> v1.3.26</div>
+    <h1 id="titre">Choco<span>.</span></h1>
+    <p class="lead">La programmation par contraintes<br> en <a href="https://claire-language.com/">CLAIRE</a>.</p>
+    <p>Décrivez les variables et les règles de votre problème. Choco réduit les choix possibles, explore les solutions et peut chercher celle qui minimise ou maximise un objectif.</p>
+    <div class="actions"><a class="primary" href="#exemples">Voir les exemples <span>↓</span></a><a class="secondary" href="#installation">Installer Choco</a></div>
+  </div>
+  <figure>
+    <div class="board" id="board" role="img" aria-label="Échiquier des huit reines"></div>
+    <figcaption>
+      <div><strong>Les huit reines</strong><small aria-live="polite" id="position">92 solutions</small></div>
+      <div class="arrows"><button id="prev" aria-label="Solution précédente">←</button><button id="next" aria-label="Solution suivante">→</button></div>
+    </figcaption>
+    <noscript>Les 92 placements sont consultables avec JavaScript. Le modèle complet est disponible ci-dessous.</noscript>
+  </figure>
+</section>
+<section id="exemples" class="wrap section">
+  <div class="eyebrow"><span>01</span> Exemples</div>
+  <h2>Quatre problèmes classiques</h2>
+  <div class="examples">
+    <div>
+      <div class="choices" role="group" aria-label="Choisir un modèle">
+        <button aria-pressed="true" aria-controls="reines">Huit reines</button>
+        <button aria-pressed="false" aria-controls="graphe">Coloration de graphe</button>
+        <button aria-pressed="false" aria-controls="magique">Carré magique</button>
+        <button aria-pressed="false" aria-controls="sac">Sac à dos</button>
+      </div>
+      <a class="guide" href="#executer">Comment exécuter le code&nbsp;? ↓</a>
+    </div>
+    <div id="models">
+      <article id="reines">
+        <h3>Huit reines</h3>
+        <p>Placez une reine par colonne. Chaque variable indique sa ligne. <code>allDifferent</code> empêche deux reines de partager une ligne et les deux inégalités excluent les diagonales.</p>
+        <pre><code>(let n := 8, p := makeProblem("Reines",n + 2),
+     q := list&lt;IntVar&gt;{makeIntVar(p,1,n) | i in (1 .. n)} in
+   (post(p,allDifferent(q)),
+    for i in (1 .. n - 1)
+      for j in (i + 1 .. n)
+        (post(p,q[i] !== q[j] + (j - i)),
+         post(p,q[j] !== q[i] + (j - i))),
+    solve(p,true),
+    printf("~S solutions\n",getNbSol(p.globalSearchSolver))))</code></pre>
+        <samp>92 solutions</samp>
+      </article>
+      <article id="graphe">
+        <h3>Coloration de graphe</h3>
+        <p>Attribuez une couleur à chacun des cinq sommets d’un cycle. Deux voisins doivent avoir des couleurs différentes, y compris le dernier sommet et le premier.</p>
+        <pre><code>(let p := makeProblem("Cycle",10),
+     v := list&lt;IntVar&gt;{makeIntVar(p,1,3) | i in (1 .. 5)} in
+   (for i in (1 .. 4)
+      post(p,v[i] !== v[i + 1]),
+    post(p,v[5] !== v[1]),
+    solve(p,true),
+    printf("~S colorations\n",getNbSol(p.globalSearchSolver))))</code></pre>
+        <samp>30 colorations</samp>
+      </article>
+      <article id="magique">
+        <h3>Carré magique</h3>
+        <p>Placez une seule fois chaque entier de 1 à 9 dans une grille de 3 × 3. La somme de chaque ligne, colonne et diagonale doit valoir 15. Les rotations et les symétries comptent séparément.</p>
+        <pre><code>(let p := makeProblem("Carre",20),
+     x := list&lt;IntVar&gt;{makeIntVar(p,1,9) | i in (1 .. 9)} in
+   (post(p,allDifferent(x)),
+    for line in list(list(1,2,3),list(4,5,6),list(7,8,9),
+                     list(1,4,7),list(2,5,8),list(3,6,9),
+                     list(1,5,9),list(3,5,7))
+      post(p,sumVars(list&lt;IntVar&gt;{x[i] | i in line}) == 15),
+    solve(p,true),
+    printf("~S solutions\n",getNbSol(p.globalSearchSolver))))</code></pre>
+        <samp>8 solutions</samp>
+      </article>
+      <article id="sac">
+        <h3>Sac à dos</h3>
+        <p>Choisissez parmi trois objets de poids 2, 3 et 4 pour une capacité de 5. Les deux premiers objets rapportent ensemble 9, le meilleur gain possible.</p>
+        <pre><code>(let p := makeProblem("Sac",10),
+     a := makeIntVar(p,0,1), b := makeIntVar(p,0,1),
+     c := makeIntVar(p,0,1), gain := makeIntVar(p,0,15) in
+   (post(p,2 * a + 3 * b + 4 * c &lt;= 5),
+    post(p,gain == 4 * a + 5 * b + 6 * c),
+    printf("Gain maximal = ~S\n",maximize(p,gain,false))))</code></pre>
+        <samp>Gain maximal = 9</samp>
+      </article>
+    </div>
+  </div>
+</section>
+<section id="installation" class="wrap section">
+  <div class="eyebrow"><span>02</span> Installation</div>
+  <h2>Premiers pas</h2>
+  <div class="step"><h3>1. Préparer CLAIRE</h3><div>
+    <p>Sur macOS ou Linux, installez Git et <a href="https://github.com/expert-solutions-clariprint/Claire/releases">XL CLAIRE</a>. Choco a été testé avec CLAIRE 3.8.1 sur macOS ARM64 et 3.7.8 sur Linux ARM64 et x86_64. Vérifiez que le terminal trouve la commande.</p>
+    <div class="terminal">
+      <div class="command"><code>command -v claire</code><button type="button">Copier</button></div>
+    </div>
+    <details><summary>Compiler XL CLAIRE depuis une archive</summary><p>Téléchargez l’archive source <code>xlclaire-v…tgz</code> depuis les versions publiées et décompressez-la. Avec un compilateur C++, Make et les en-têtes de libedit installés, lancez ces commandes dans le dossier extrait. La dernière étape installe CLAIRE sur la machine.</p>
+    <div class="terminal">
+<div class="tools"><span>Terminal</span><button type="button" class="copy-all">Tout copier</button></div>
+      <div class="command"><code>./configure &amp;&amp; make</code><button type="button">Copier</button></div>
+      <div class="command"><code>sudo make install</code><button type="button">Copier</button></div>
+    </div></details>
+  </div></div>
+  <div class="step"><h3>2. Compiler Choco</h3><div>
+    <p>Choco fait partie de <a href="https://github.com/expert-solutions-clariprint/ClaireToolKit">ClaireToolKit</a>. Avec Make et un compilateur C++ installés, récupérez le dépôt et compilez le module avec <code>-cm</code>.</p>
+    <div class="terminal">
+      <div class="tools"><span>Terminal</span><button type="button" class="copy-all">Tout copier</button></div>
+      <div class="command"><code>git clone https://github.com/expert-solutions-clariprint/ClaireToolKit.git</code><button type="button">Copier</button></div>
+      <div class="command"><code>cd ClaireToolKit/choco</code><button type="button">Copier</button></div>
+      <div class="command"><code>claire -s 6 6 -qonerror -os 3 -cm</code><button type="button">Copier</button></div>
+    </div>
+    <details><summary>Avec CLAIRE 3.7.8 sous Linux</summary>
+      <p>Remplacez la dernière commande par celle-ci pour éviter l’erreur <code>FCALLSTINKS</code>.</p>
+      <div class="terminal">
+        <div class="command"><code>claire -s 6 6 -qonerror -os 3 -cls -cm</code><button type="button">Copier</button></div>
+      </div>
+    </details>
+    <p>La compilation crée un exécutable <code>choco</code> dans le sous-dossier de votre plateforme. Il intègre déjà le solveur.</p>
+  </div></div>
+  <div class="step" id="executer"><h3>3. Exécuter un modèle</h3><div>
+    <p>Enregistrez <a href="#exemples">l’exemple choisi</a> sous le nom <code>exemple.cl</code> dans <code>ClaireToolKit/choco</code>. Depuis ce dossier, lancez le fichier directement avec Choco.</p>
+    <div class="terminal">
+      <div class="command"><code>./*/choco -x exemple.cl</code><button type="button">Copier</button></div>
+    </div>
+    <p>Pour les huit reines, vous obtenez <code>92 solutions</code>. Si plusieurs versions sont compilées, remplacez <code>*</code> par le nom du sous-dossier voulu.</p>
+    <details><summary>Essayer le modèle sans compilation</summary>
+      <p>Avec CLAIRE 3.8.1, vous pouvez aussi utiliser l’interpréteur depuis le dossier du module après le clonage.</p>
+      <div class="terminal">
+        <div class="command"><code>claire -qonerror -f init.cl -eval 'begin(choco)' -f exemple.cl -q</code><button type="button">Copier</button></div>
+      </div>
+    </details>
+  </div></div>
+</section>
+</main>
+<footer class="wrap"><span>Choco · François Laburthe</span><a href="https://claire-language.com/">CLAIRE ↗</a><a href="https://claire-language.com/manual/">Manuel ↗</a><a href="https://github.com/expert-solutions-clariprint/ClaireToolKit">GitHub ↗</a></footer>
+</body>
+</html>
