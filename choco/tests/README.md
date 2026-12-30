@@ -17,6 +17,30 @@ d’affichage des tuples peut donc aussi déclencher un échec.
 | N reines | 0, 2 et 92 placements pour N = 3, 4 et 8, sans réduction par symétrie |
 | Sac à dos binaire | Pour une capacité de 5, les objets de poids 2 et 3 rapportent 9 ensemble. Celui de poids 4 rapporte 6 et doit rester seul. |
 
-Les tests d’énumération vérifient la faisabilité et le nombre de solutions.
-La comparaison des affectations une à une, la coexistence de plusieurs
-problèmes dans un interpréteur et l’exécution native restent à couvrir.
+## Deuxième série
+
+| Modèle | Référence |
+| --- | --- |
+| Sudoku 4 × 4 | Grille complète 1234 / 3412 / 2143 / 4321, blocs de 2 × 2 |
+| Carré magique 3 × 3 | 8 orientations du carré normal de somme 15 |
+| Cycle à cinq sommets | 0 coloration avec deux couleurs, 30 avec trois, selon (k − 1)⁵ − (k − 1) |
+| Affectation de trois tâches | Les six permutations coûtent 6, 11, 5, 9, 7 et 6. Minimum 5 |
+| Découpe | 34 unités requises imposent au moins quatre rouleaux de 10. Trois motifs 6 + 4 et un motif 4 suffisent |
+| Ensemble | Imposer 1 et exclure 2 borne la taille à 2. Fixer la taille à 2 force alors 3 |
+| Retour arrière | Après annulation de x = 2, y retrouve 2 et les six couples distincts sont accessibles |
+| Isolation | Deux problèmes dans un même processus, avec changement explicite du problème actif. La propagation du premier laisse le second intact. On obtient deux puis trois solutions |
+
+## Implication booléenne et comptage
+
+Pour x et y binaires, x = 1 implique y = 1. Les quatre tests individuels
+rejettent uniquement (1, 0). La recherche par affectation compte trois solutions.
+La stratégie par défaut en compte quatre. Les branches x ≠ 1 et y = 1 se
+recouvrent en (0, 1). Voir SettleBinDisjunction dans source/search.cl, ligne 600.
+
+Le lanceur signale uniquement ce résultat précis comme écart connu.
+Une erreur d’exécution ou une autre valeur inattendue reste un échec.
+Pour exiger trois solutions également avec la stratégie par défaut, lancer
+`STRICT=1 ./tests/run.sh`. Retirer le troisième argument de ce cas après correction.
+
+Les comptages ne comparent pas toutes les affectations une à une.
+Le test d’isolation est séquentiel. Les binaires natifs restent à tester.
