@@ -21,7 +21,7 @@ check_model() {
     # A fresh interpreter isolates the active problem and CLAIRE worlds.
     status=0
     actual=$(claire -qonerror "$loader" "$module" -eval 'begin(choco)' \
-        -f tests/regression.cl -f tests/logic.cl -f tests/occurrence.cl -print "$1" -q) || status=$?
+        -f tests/regression.cl -f tests/logic.cl -f tests/occurrence.cl -print "($1)" -q) || status=$?
     if [ "$status" -eq 0 ] && [ "$actual" = "$2" ]; then
         printf 'OK  %s = %s\n' "$1" "$actual"
         passed=$((passed + 1))

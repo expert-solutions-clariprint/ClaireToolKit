@@ -154,4 +154,28 @@ Sur le commit 2d477c4, les 51 cas passent en mode natif sur macOS ARM64.
 Le C++ généré produit huit avertissements à examiner, dont trois comparaisons
 d’une expression avec elle-même, quatre comparaisons avec parenthèses
 superflues et un opérande gauche sans effet dans une expression à virgule.
-La validation Linux reste à effectuer.
+
+### Validation Linux du moteur 0dc4d58
+
+Les deux compilations ont utilisé Docker Desktop sur Mac ARM64, avec
+`claire -s 6 6 -qonerror -os 3 -cls` dans une copie propre de choco
+contenant init.cl, source et tests. Le lanceur entoure l’expression de
+`-print` de parenthèses pour le lecteur de CLAIRE 3.7.8.
+
+| Plateforme Docker | Image locale | Debian | Compilateur | Format vérifié | Tests |
+| --- | --- | --- | --- | --- | --- |
+| linux/amd64 (émulation) | clariprint-build:amd64 | 13.7 | G++ 14 | ELF64 x86-64 | 76/76 |
+| linux/arm64 | clariprint-build:latest | 12.15 | G++ 12 | ELF64 AArch64 | 76/76 |
+
+Dans chaque conteneur, depuis le répertoire choco fraîchement compilé,
+vérifier le seul binaire produit et lancer la suite.
+
+```sh
+readelf -h Linux-*/choco.so
+STRICT=1 ./tests/run.sh --native Linux-*/choco.so
+```
+
+Les résultats par cas correspondent à ceux de macOS ARM64 avec CLAIRE 3.8.1.
+Chaque compilation Linux signale deux usages de `register` dans Kernel.h
+de CLAIRE 3.7.8, ligne 680. Les fichiers ELF sont conservés localement
+dans Linux-x86_64-g++14 et Linux-aarch64-g++12, hors Git.
