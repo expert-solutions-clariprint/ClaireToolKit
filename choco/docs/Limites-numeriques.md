@@ -1,6 +1,18 @@
 # Choco — limites numériques et comportement 64 bits
 
-## Après correction de MinDomain
+## Après correction de l’énumération à MAXINT
+
+Les quatre environnements passent les 76 régressions et 28 des 30 contrôles
+numériques. Les résultats par cas sont identiques après recompilation des
+trois bibliothèques natives. Les deux échecs hors plage, sur les extrema et
+UNKNOWNINT, maintiennent le code de sortie 1 de la suite numérique.
+
+[removeVal](../source/var.cl#L125) signale une contradiction dès que la
+valeur à retirer est la dernière du domaine. La recherche termine ainsi
+la branche sans calculer MAXINT + 1. Le cas numericEdge(99999997) trouve
+exactement deux solutions, 99 999 997 et 99 999 999.
+
+## Étape précédente — correction de MinDomain (ade4b5c)
 
 Les quatre environnements du tableau ci-dessous passent les 76 régressions
 et 27 des 30 contrôles numériques. Les sorties par cas sont identiques après

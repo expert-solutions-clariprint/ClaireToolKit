@@ -124,7 +124,9 @@ choco/IntVar <: AbstractVar(
 
 [choco/removeVal(v:IntVar, x:integer) : boolean
  -> (if (v.inf <= x & x <= v.sup)
-        (if (x = v.inf)
+        (// Removing the last value empties the domain, even at MAXINT.
+         if (v.inf = v.sup) raiseContradiction(v),
+         if (x = v.inf)
             (updateInf(v,x + 1),
              if (v.inf = v.sup) instantiate(v,v.inf),
              true)  // v0.12
