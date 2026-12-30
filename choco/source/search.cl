@@ -358,10 +358,11 @@ choco/OptimizeWithRestarts <: AbstractOptimize(
 
 // v1.02 inlined <thb>
 [choco/getSmallestDomainUnassignedVar(l:list[IntVar]) : (IntVar U {unknown})
- => let minsize := MAXINT, v0:(IntVar U {unknown}) := unknown in
+ // MAXINT bounds values, not the number of values in an interval.
+ => let minsize := 0, v0:(IntVar U {unknown}) := unknown in
         (for v in list{v in l | not(isInstantiated(v))}
            let dsize := getDomainSize(v) in
-              (if (dsize < minsize)
+              (if (v0 = unknown | dsize < minsize)
                   (minsize := dsize, v0 := v)),
          v0)]
 

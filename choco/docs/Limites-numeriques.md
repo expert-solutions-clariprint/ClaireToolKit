@@ -1,6 +1,24 @@
 # Choco — limites numériques et comportement 64 bits
 
-## Résultats sur le moteur du commit 747d219
+## Après correction de MinDomain
+
+Les quatre environnements du tableau ci-dessous passent les 76 régressions
+et 27 des 30 contrôles numériques. Les sorties par cas sont identiques après
+retrait du chemin de bibliothèque. Les trois bibliothèques natives ont été
+recompilées avec `claire -s 6 6 -qonerror -os 3 -cls`.
+
+La sélection prend la première variable non instanciée, puis la remplace
+uniquement si une autre a un domaine strictement plus petit. Les quatre
+intervalles de la section 1 donnent maintenant une variable sélectionnée et
+une valeur affectée. Un contrôle complémentaire en mode interprété a vérifié
+le départage de deux domaines de même taille et l’absence de candidat
+après affectation de toutes les variables.
+
+Les trois échecs restants concernent la remontée sur MAXINT, les extrema
+hors plage et la constante UNKNOWNINT. La suite numérique renvoie toujours
+le code 1. Les résultats ci-dessous décrivent la situation avant correction.
+
+## Référence avant correction — moteur du commit 747d219
 
 | Environnement | CLAIRE | Régressions | Contrôles numériques |
 | --- | --- | ---: | ---: |
