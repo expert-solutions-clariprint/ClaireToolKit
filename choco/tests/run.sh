@@ -1,12 +1,26 @@
 #!/bin/sh
 set -eu
+if [ "$#" -eq 0 ]; then
+    loader=-f
+    module=init.cl
+elif [ "$#" -eq 2 ] && [ "$1" = --native ] && [ -f "$2" ]; then
+    loader=-dynload
+    case "$2" in
+        /*) module=$2 ;;
+        *) module=$PWD/$2 ;;
+    esac
+    printf 'Bibliothèque native %s\n' "$module"
+else
+    printf 'Usage  %s [--native chemin/vers/choco.so]\n' "$0" >&2
+    exit 2
+fi
 cd "$(dirname "$0")/.."
 passed=0
 failed=0
 check_model() {
     # A fresh interpreter isolates the active problem and CLAIRE worlds.
     status=0
-    actual=$(claire -qonerror -f init.cl -eval 'begin(choco)' \
+    actual=$(claire -qonerror "$loader" "$module" -eval 'begin(choco)' \
         -f tests/regression.cl -f tests/logic.cl -print "$1" -q) || status=$?
     if [ "$status" -eq 0 ] && [ "$actual" = "$2" ]; then
         printf 'OK  %s = %s\n' "$1" "$actual"

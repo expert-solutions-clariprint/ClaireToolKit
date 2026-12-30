@@ -3,7 +3,7 @@
 Depuis le répertoire choco, exécuter `./tests/run.sh` avec `claire` dans le PATH.
 Depuis la racine de ClaireToolKit, utiliser `./choco/tests/run.sh`.
 
-Le lanceur charge les sources via init.cl dans un processus neuf par cas.
+Par défaut, le lanceur charge les sources via init.cl dans un processus neuf par cas.
 Il compare la sortie de `-print` à la référence, poursuit après un échec et
 renvoie un code non nul si un cas échoue. Une modification du format
 d’affichage des tuples peut donc aussi déclencher un échec.
@@ -75,5 +75,26 @@ y compris le comptage de x ⇒ y et les 26 histogrammes. La commande
 `STRICT=1 ./tests/run.sh` reste utilisable.
 
 Les autres modèles de la suite ne comparent pas systématiquement les
-affectations une à une. Le test d’isolation est séquentiel. Les binaires
-natifs restent à tester.
+affectations une à une. Le test d’isolation est séquentiel.
+
+## Validation native du moteur
+
+Depuis le répertoire choco, compiler la bibliothèque locale puis indiquer
+son chemin au lanceur. Exemple validé sur macOS ARM64 avec CLAIRE installé
+sur la machine de développement.
+
+```sh
+claire -s 6 6 -qonerror -os 3 -cls &&
+  STRICT=1 ./tests/run.sh --native Darwin-arm-g++21.0.0/choco.so
+```
+
+Adapter le répertoire au nom indiqué par l’éditeur de liens. Le lanceur
+utilise `-dynload` sur ce fichier sans charger init.cl. Seul le moteur Choco
+est compilé. Les modèles de test sont lus par CLAIRE dans les deux modes.
+Une bibliothèque manquante provoque une erreur sans repli sur les sources.
+
+Sur le commit 2d477c4, les 51 cas passent en mode natif sur macOS ARM64.
+Le C++ généré produit huit avertissements à examiner, dont trois comparaisons
+d’une expression avec elle-même, quatre comparaisons avec parenthèses
+superflues et un opérande gauche sans effet dans une expression à virgule.
+La validation Linux reste à effectuer.
