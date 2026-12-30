@@ -971,8 +971,7 @@ choco/MultipleDescent <: LocalSearchSolver(
  -> let pb := ie.problem in 
      (for v:IntVar in pb.vars // claire3 port: type annotation for v
          (if (v.inf != v.sup)
-;             (erase(value,v as IntVar), // claire3 port: type annotation for v
-             (v.value := UNKNOWNINT, 
+             (erase(value,v),
               v.nbViolatedConstraints := 0)),
       ie.conflictingVars := list<IntVar>{v in pb.vars | v.nbViolatedConstraints > 0}, 
       let nbconflicts := 0 in
@@ -1179,10 +1178,11 @@ choco/MultipleDescent <: LocalSearchSolver(
       // <fx> 0.34 decremental conflict counts
       for c in v.constraints
          (if (testIfInstantiated(c) & not(testIfTrue(c)))
-              becomesSatisfied(c,ie),
-          store(l,i,l[j],true),
-          store(l,j,v,true),
-          ie.lastAssignedVar := j - 1))]
+              becomesSatisfied(c,ie)),
+      // Move the variable once, even when it has no incident constraints.
+      store(l,i,l[j],true),
+      store(l,j,v,true),
+      ie.lastAssignedVar := j - 1)]
 
 [choco/postChangeVal(ie:ConflictCount,v:IntVar,a:integer,b:integer) : void
  -> assert(v.value = a),

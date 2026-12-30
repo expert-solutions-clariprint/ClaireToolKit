@@ -1,6 +1,29 @@
 # Choco — limites numériques et comportement 64 bits
 
-## Après correction de min et max
+## Résultat après suppression de la collision avec UNKNOWNINT
+
+Les 76 régressions et les 34 contrôles numériques passent sur macOS ARM64
+en mode interprété et compilé, ainsi que sous Linux x86_64 émulé et ARM64
+en mode compilé. Les sorties par cas sont identiques. Les trois bibliothèques
+ont été recompilées avec `claire -s 6 6 -qonerror -os 3 -cls`.
+
+La propriété [value](../source/var.cl#L57) utilise désormais l’état
+`unknown` de CLAIRE pour une variable libre. L’entier −100 000 000 est
+une valeur affectée valide. Pour tester une variable, utiliser
+`isInstantiated(v)` avant `getValue(v)`. La lecture directe de `v.value`
+sur une variable libre peut désormais lever une erreur. La fonction
+historique `knownInt` reste disponible mais ne décrit plus cet état.
+
+Deux tests vérifient l’affectation puis la restauration par retour arrière
+et la séquence affectation, changement, libération, réaffectation et remise
+à zéro en recherche locale. La mise à jour de la liste des variables
+affectées a été sortie de la boucle sur les contraintes pour fonctionner
+aussi avec une variable isolée.
+
+Ce résultat ne garantit pas la prise en charge de tous les entiers 64 bits.
+Les bornes historiques du solveur restent inchangées.
+
+## Étape précédente — min et max (e33407e)
 
 Les quatre environnements passent les 76 régressions et 31 des 32 contrôles
 numériques. Les résultats par cas sont identiques après recompilation des

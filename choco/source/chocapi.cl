@@ -526,7 +526,7 @@ claire/scalar :: operation(precedence = precedence(*))
  -> //[IDEBUG] unassign ~S // v,
     if isInstantiated(v)
       (postUnAssignVal(v.problem.invariantEngine,v),
-       v.value := UNKNOWNINT)]
+       erase(value,v))]
 
 [choco/changeVal(v:IntVar,b:integer) : void
  -> if isInstantiated(v)

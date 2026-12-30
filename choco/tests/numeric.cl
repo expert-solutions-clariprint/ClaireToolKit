@@ -48,3 +48,20 @@
 
 [numericEmptyExtrema() : tuple
  -> tuple(min(list<integer>()),max(list<integer>()),min(set<integer>()),max(set<integer>()))]
+
+// An unassigned variable must differ from every integer, including -100000000.
+[numericAssignment(a:integer) : tuple
+ -> let p := makeProblem("assignment",10), x := makeBoundIntVar(p,a,a + 2),
+        free := not(isInstantiated(x) | isInstantiatedTo(x,a)) in
+       (pushWorld(p), setVal(x,a), propagate(p),
+        let fixed := (isInstantiated(x) & isInstantiatedTo(x,a) & getValue(x) = a) in
+           (popWorld(p), tuple(free,fixed,isInstantiated(x),isInstantiatedTo(x,a),getDomainSize(x))))]
+
+[numericLocalAssignment(a:integer) : tuple
+ -> let p := makeProblem("local",10), x := makeBoundIntVar(p,a,a + 2) in
+       (eraseAssignment(p.invariantEngine), assignVal(x,a),
+        let fixed := isInstantiatedTo(x,a) in
+           (changeVal(x,a + 1), changeVal(x,a), unassignVal(x),
+            let free := not(isInstantiated(x) | isInstantiatedTo(x,a)) in
+               (assignVal(x,a), eraseAssignment(p.invariantEngine),
+                tuple(fixed,free,isInstantiated(x),isInstantiatedTo(x,a)))))]
