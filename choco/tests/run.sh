@@ -21,7 +21,7 @@ check_model() {
     # A fresh interpreter isolates the active problem and CLAIRE worlds.
     status=0
     actual=$(claire -qonerror "$loader" "$module" -eval 'begin(choco)' \
-        -f tests/regression.cl -f tests/logic.cl -print "$1" -q) || status=$?
+        -f tests/regression.cl -f tests/logic.cl -f tests/occurrence.cl -print "$1" -q) || status=$?
     if [ "$status" -eq 0 ] && [ "$actual" = "$2" ]; then
         printf 'OK  %s = %s\n' "$1" "$actual"
         passed=$((passed + 1))
@@ -77,6 +77,22 @@ check_logic mutual 'tuple(true, 2, list<integer>(1, 0, 0, 1))'
 check_logic nested 'tuple(true, 3, list<integer>(1, 1, 0, 1))'
 check_logic chain 'tuple(true, 4, list<integer>(1, 1, 0, 1, 0, 0, 0, 1))'
 check_logic independent 'tuple(true, 9, list<integer>(0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1))'
+
+# Columns are the expected truth values for zero, one and two occurrences.
+check_occurrence() {
+    for variable in false true; do
+        check_model "occurrenceCheck(\"$1\",$variable,0)" "tuple($2, $2)"
+        check_model "occurrenceCheck(\"$1\",$variable,1)" "tuple($3, $3)"
+        check_model "occurrenceCheck(\"$1\",$variable,2)" "tuple($4, $4)"
+    done
+    check_model "occurrenceSearch(\"$1\",false)" "tuple(true, $5)"
+    check_model "occurrenceSearch(\"$1\",true)" "tuple(true, $6)"
+}
+
+check_occurrence '==' false true false 2 4
+check_occurrence '>=' false true true 3 8
+check_occurrence '<=' true true false 3 8
+check_model "occurrenceConflicts()" "tuple(true, 0)"
 
 printf 'Réussites %d | Échecs %d\n' "$passed" "$failed"
 test "$failed" -eq 0

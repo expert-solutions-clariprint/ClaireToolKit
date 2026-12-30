@@ -70,12 +70,63 @@ impose A. La seconde impose B et rejette toute affectation qui rend A vrai.
 La recherche exhaustive restaure l’état précédant les décisions avant
 de réappliquer une solution enregistrée.
 
-Le lanceur est désormais strict par défaut. Les 51 contrôles doivent réussir,
+Le lanceur est désormais strict par défaut. Les 51 contrôles des trois premières séries doivent réussir,
 y compris le comptage de x ⇒ y et les 26 histogrammes. La commande
 `STRICT=1 ./tests/run.sh` reste utilisable.
 
 Les autres modèles de la suite ne comparent pas systématiquement les
 affectations une à une. Le test d’isolation est séquentiel.
+
+## Quatrième série — Occurrence
+
+Les 25 cas de [occurrence.cl](occurrence.cl) portent la suite à 76 contrôles.
+Dans les deux premières familles de tests, on compte les valeurs 1 parmi deux variables
+binaires. Le premier argument de chaque modèle indique la relation. Le deuxième
+sélectionne une borne entière (false) ou une variable entière (true).
+
+### Satisfaction sur une affectation complète
+
+Les 18 appels à `occurrenceCheck` comparent `askIfEntailed` et
+`testIfSatisfied` à la même table de vérité. La borne vaut 1, soit directement,
+soit après fixation d’une variable de domaine [0, 2]. Le troisième argument
+indique le nombre de 1. La contrainte est construite sans être postée afin
+qu’une affectation invalide puisse être évaluée sans contradiction préalable.
+
+| Relation | Zéro fois | Une fois | Deux fois |
+| --- | --- | --- | --- |
+| == 1 | faux | vrai | faux |
+| >= 1 | faux | vrai | vrai |
+| <= 1 | vrai | vrai | faux |
+
+### Énumération après ajout de la contrainte
+
+Les six appels à `occurrenceSearch` laissent les variables libres. Les quatre
+couples 00, 01, 10 et 11 contiennent respectivement 0, 1, 1 et 2 occurrences.
+Avec une borne variable, chaque valeur admissible de la borne compte comme
+une affectation distincte.
+
+| Relation | Borne fixe 1 | Borne libre dans [0, 2] |
+| --- | ---: | ---: |
+| == | 2 | 4 |
+| >= | 3 | 8 |
+| <= | 3 | 8 |
+
+### Comptage des conflits
+
+Dans `occurrenceConflicts()`, la seule variable est fixée à 1 et doit contenir
+exactement une occurrence de 1. Après propagation, `eraseAssignment` recalcule
+les conflits en conservant cette affectation imposée. Le résultat attendu
+est `tuple(true, 0)` pour la contrainte satisfaite et zéro conflit.
+
+### État avant correction avec le moteur du commit 5facb1c
+
+Les modes interprété et natif macOS ARM64 donnent 65 réussites et 11 échecs.
+Les 51 contrôles antérieurs et les six énumérations passent. Sur les 18 cas
+directs, `askIfEntailed` respecte la table et `testIfSatisfied` renvoie
+toujours faux. Les dix cas valides échouent donc, deux pour l’égalité et
+quatre par inégalité. Le dernier échec est le conflit injustifié signalé par
+`occurrenceConflicts()`, qui renvoie `tuple(true, 1)`. Le lanceur conserve les attentes correctes et renvoie
+le code 1 tant que ces échecs persistent.
 
 ## Validation native du moteur
 
