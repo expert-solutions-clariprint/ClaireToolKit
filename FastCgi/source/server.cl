@@ -7,10 +7,9 @@
         if (inherited >= 0)
             let s := listener()
             in (externC("s->fd = inherited"), s)
-        else if (CGI_HOST != "" & CGI_PORT > 0) server!(CGI_HOST, CGI_PORT, 10)
-        else if (CGI_PORT > 0) server!(CGI_PORT)
+        else if (CGI_PORT > 0) server!(CGI_HOST, CGI_PORT, LISTEN_QUEUE_DEPTH)
         else (if (default_socket? & isfile?(CGI_SOCKET)) unlink(CGI_SOCKET),
-              server!(CGI_SOCKET)))]
+              server!(CGI_SOCKET, -1, LISTEN_QUEUE_DEPTH)))]
 
 prefork:integer := 5
 

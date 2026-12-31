@@ -233,7 +233,61 @@ une anomalie et ne permettent pas de dimensionner un serveur.
 Nginx signale `connect() ... failed (11: Resource temporarily unavailable)`
 sur le socket Unix. Un second passage avec `ss -xln` indique une limite
 de file d’attente de 5 (Send-Q). Une saturation transitoire est probable.
-Dans [model.cl](../../source/model.cl), `-listen-queue-depth` consomme son
-argument sans le conserver. [server.cl](../../source/server.cl) appelle
-`server!(CGI_SOCKET)` sans profondeur explicite. L’effet d’une augmentation
-de la file reste à mesurer à charge identique.
+Avant correction, dans [model.cl](../../source/model.cl), `-listen-queue-depth` consommait son
+argument sans le conserver. [server.cl](../../source/server.cl) appelait
+`server!(CGI_SOCKET)` sans profondeur explicite.
+
+### Régler la file d’attente FastCGI
+
+WCL demande désormais une profondeur de **100** à la création du socket
+Unix ou TCP. Pour la modifier, insérer `-listen-queue-depth` avant
+`-fastcgi` dans la ligne `ExecStart` de l’unité, puis recharger systemd
+et redémarrer WCL. Exemple avec une profondeur de 32, en conservant
+les autres paramètres de l’unité fournie.
+
+```ini
+ExecStart=/usr/local/bin/wcl -wcl-fastcgi -cgi-socket /run/wcl/wcl.sock -listen-queue-depth 32 -fastcgi
+```
+
+La valeur doit être un entier positif de neuf chiffres maximum. Linux peut
+la plafonner à `net.core.somaxconn`. Vérifier la colonne `Send-Q` avec
+`ss -xln | grep /run/wcl/wcl.sock`. La file absorbe les connexions en
+attente sans augmenter le nombre de processus WCL. Un rechargement SIGHUP
+ou une recompilation en mode `-watch-dev` conserve le socket existant.
+
+### Comparer les profondeurs
+
+```sh
+sh FastCgi/deploy/debian/tests/run.sh arm64 matrix
+sh FastCgi/deploy/debian/tests/run.sh amd64 matrix
+```
+
+Le mode `matrix` redémarre WCL pour chaque profondeur et contrôle la valeur
+effective avant de lancer les neuf scénarios. Les frontaux, les cinq workers
+et la charge restent identiques. Une erreur HTTP fait échouer la commande
+après les quatre séries, y compris si elle se produit uniquement à 5.
+Utiliser `load` pour contrôler séparément la valeur par défaut.
+
+### Mesures après correction
+
+Deux passages par architecture, chacun avec 1 728 requêtes par profondeur.
+Les erreurs couvrent les neuf scénarios. Le débit (requêtes réussies/s)
+et la latence p95 (ms) concernent le scénario à 24 sessions distinctes.
+Chaque paire de valeurs donne les passages 1 et 2 dans cet ordre.
+
+| Linux | File | HTTP 502 | Débit Nginx | p95 Nginx | Débit Apache | p95 Apache |
+|---|---:|---:|---:|---:|---:|---:|
+| ARM64 | 5 | 149 / 159 | 3459.1 / 3345.9 | 8.25 / 8.18 | 3725.6 / 3651.9 | 9.39 / 8.82 |
+| ARM64 | 32 | 0 / 0 | 3748.0 / 3731.8 | 7.57 / 7.93 | 3689.0 / 3527.0 | 7.12 / 8.19 |
+| ARM64 | 100 | 0 / 0 | 3873.0 / 3750.0 | 7.11 / 7.89 | 3817.1 / 3835.9 | 6.94 / 6.83 |
+| ARM64 | 256 | 0 / 0 | 3716.3 / 3559.1 | 7.76 / 7.68 | 3781.8 / 3812.6 | 7.18 / 7.69 |
+| x86_64 | 5 | 369 / 385 | 440.1 / 432.2 | 29.51 / 25.96 | 522.0 / 503.5 | 48.29 / 77.85 |
+| x86_64 | 32 | 0 / 0 | 465.4 / 519.8 | 63.05 / 48.24 | 530.4 / 532.7 | 47.11 / 46.93 |
+| x86_64 | 100 | 0 / 0 | 516.6 / 533.2 | 51.92 / 47.12 | 527.3 / 515.9 | 48.04 / 50.05 |
+| x86_64 | 256 | 0 / 0 | 519.2 / 530.1 | 48.32 / 47.75 | 532.6 / 516.1 | 47.24 / 48.69 |
+
+Seul Nginx a renvoyé des 502 à 5. Aucun écart de compteur observé.
+Les trois autres profondeurs ont absorbé la charge sur les deux architectures.
+Les deux contrôles sans option ont confirmé une file de 100 et 1 728 succès
+chacun. On conserve 100, valeur annoncée dans l’aide. Ces essais à 24 clients
+ne montrent pas de bénéfice systématique à passer à 256.

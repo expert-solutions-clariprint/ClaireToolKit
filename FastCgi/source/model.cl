@@ -22,6 +22,7 @@ FCGI_UNKNOWN_TYPE       :: 11
 CGI_HOST:string := ""
 CGI_SOCKET:string := ""
 CGI_PORT:integer := 0
+LISTEN_QUEUE_DEPTH:integer := 100
 
 record_port <: filter
 
@@ -339,9 +340,10 @@ cgi_handlers:list[cgi_handler] := list<cgi_handler>()
 
 
 [option_respond(self:{"-listen-queue-depth"},l: list) : void
--> (if not(l) invalid_option_argument(),
-	//[0] init-start-delay,
-	l << 1)]
+-> (if (not(l) | length(l[1]) > 9 | not(digit?(l[1])) | integer!(l[1]) < 1)
+        invalid_option_argument(),
+    LISTEN_QUEUE_DEPTH := integer!(l[1]),
+    l << 1)]
 [option_usage(opt:{"-listen-queue-depth"}) : tuple(string, string, string) ->
 	tuple("listen-queue-depth",
 			"-listen-queue-depth n (100)",
