@@ -14,6 +14,10 @@ from threading import Barrier
 from time import perf_counter, sleep
 
 from pending import summarize
+from schedule import read_batch
+
+SCHEDULE = sys.argv[1:] == ["schedule"]
+read_trace = read_batch if SCHEDULE else summarize
 
 UNIX = "/tmp/casper-load.sock"
 PORT = 10000
@@ -91,7 +95,7 @@ def measure(proc, address, clients, depth, trace=None, slow=False):
     errors = Counter(r[0] for r in rows if r[0] != "ok")
     metrics = {}
     if trace is not None:
-        metrics = summarize(trace, len(rows))
+        metrics = read_trace(trace, len(rows))
         metrics["delay_ms"] = 20 if slow else 0
     print(json.dumps(dict(transport="unix" if address == UNIX else "tcp",
                           backlog=depth, clients=clients, peak=concurrent, attempts=len(rows),
@@ -109,7 +113,8 @@ def run(address, requested, log=None):
         args += ["-listen-queue-depth", str(requested)]
     if log is not None:
         args += ["-trace-pending", "-log-file", "/dev/null"]
-    proc = subprocess.Popen(["casper", "-maxchild", "5", *args, "-casper"],
+    binary = "casper-probe" if SCHEDULE else "casper"
+    proc = subprocess.Popen([binary, "-maxchild", "5", *args, "-casper"],
                             stdout=subprocess.DEVNULL, stderr=log if log is not None else subprocess.DEVNULL)
     try:
         for _ in range(50):
@@ -137,7 +142,7 @@ def run(address, requested, log=None):
         else:
             # Read with an independent offset so the master can keep appending.
             with open(log.name, "rb") as trace:
-                summarize(trace, 1)  # discard startup probe
+                read_trace(trace, 1)  # discard startup probe
                 for slow in (False, True):
                     for clients in levels:
                         ok &= measure(proc, address, clients, depth, trace, slow)
@@ -163,7 +168,7 @@ if __name__ == "__main__":
     success = True
     for requested in ((5, 32, 100, 256) if sys.argv[1:] == ["matrix"] else (None,)):
         for address in (UNIX, ("127.0.0.1", PORT)):
-            if sys.argv[1:] == ["pending"]:
+            if SCHEDULE or sys.argv[1:] == ["pending"]:
                 with NamedTemporaryFile() as log:
                     success &= run(address, requested, log)
             else:

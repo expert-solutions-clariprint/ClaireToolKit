@@ -222,3 +222,100 @@ En l’absence de nouvelle connexion, cette étape peut retarder la collecte.
 Les mesures ne séparent pas ce délai du temps pendant lequel les enfants
 travaillent. Le timeout actuel suit les enfants déjà lancés. Aucune limite
 ni expiration de la file applicative n’a été introduite.
+
+## Ordonnancement du maître
+
+Depuis la racine du dépôt, exécuter les architectures successivement.
+
+```sh
+sh Casper/tests/load/run.sh arm64 schedule
+sh Casper/tests/load/run.sh amd64 schedule
+```
+
+Le mode `schedule` reprend les charges de `pending`. La cible Docker
+`casper-schedule-builder` construit un exécutable distinct, `casper-probe`.
+Le [script de préparation](instrument.sh) ajoute les [sondes](schedule.h)
+uniquement aux copies de Casper et WCL dans cette étape de construction.
+Le serveur standard ne contient pas ces sondes. Le délai de 10 ms,
+l’ordre des opérations et la limite de cinq enfants sont conservés.
+
+### Ordre des opérations
+
+À chaque tour, le maître surveille le socket d’écoute avec `select?(10)`,
+même si des connexions attendent déjà dans `pending`. Il accepte au plus
+une connexion, récupère les enfants terminés avec `waitpid` sans blocage,
+puis lance les requêtes en tête de file tant qu’il reste des places.
+Une fin de traitement ne rend pas le socket d’écoute lisible. En l’absence
+de nouvelle connexion, le maître peut donc attendre la fin du délai avant
+de libérer une place. La durée observée peut dépasser les 10 ms demandées
+en fonction de l’ordonnancement du système.
+
+### Lire les mesures
+
+Les horodatages utilisent la même horloge monotone dans le maître et
+les enfants. [L’analyseur](schedule.py) associe chaque fin de traitement
+WCL à une collecte par PID, attend les dernières collectes de chaque
+palier et vérifie les transitions et la profondeur de la file.
+
+- `select_calls` compte les appels commencés avec une file non vide.
+  `select_ms` additionne leur durée réelle. `no_ready` compte les retours
+  sans socket prêt, y compris les éventuels échecs de sélection.
+  `no_ready_p95_ms` est le p95 de leur durée.
+- `waitable_before` compte les appels précédés d’un constat positif par
+  `waitid(WNOHANG | WNOWAIT | WEXITED)`. Au moins un enfant était déjà
+  récupérable. La sonde laisse son statut à Casper. `waitable_select_ms`
+  additionne la durée de ces appels.
+- `quiet_with_finish` compte les sélections sans socket prêt pendant lesquelles
+  au moins un enfant a atteint la fin de WCL. Pour chacune, on mesure le
+  temps entre la première fin et le retour de la sélection. `tail_ms`
+  additionne ces durées une seule fois par sélection et `tail_p95_ms`
+  donne leur p95. Ces durées peuvent recouper `waitable_select_ms`.
+- `finish_reap_p95_ms` mesure sur tous les enfants le p95 du délai entre
+  la dernière sonde avant `exit(0)` dans WCL et la collecte dans Casper.
+  Il comprend le temps de terminaison et l’ordonnancement des processus.
+- `queue_ms` cumule les séjours des connexions dans la file. `overlap_ms`
+  additionne chaque durée de sélection multipliée par la profondeur de
+  la file pendant cet appel. `overlap_pct` rapporte cette somme à
+  `queue_ms`. Dix connexions qui attendent pendant 10 ms représentent
+  100 ms cumulées. Le recouvrement inclut le travail utile des enfants.
+
+Les appels de mesure et les écritures de traces ont un coût. Le marqueur
+de fin WCL précède la sortie effective du processus. Ces mesures décrivent
+le fonctionnement actuel et ne prédisent pas le gain d’un autre délai.
+
+### Mesures de référence sur Linux
+
+Les [96 relevés CSV](schedule.csv) couvrent deux passages successifs
+par architecture, chacun avec les deux transports, les deux profils WCL et
+les six paliers habituels. Le serveur conserve cinq enfants et une file
+d’écoute de 256. Chaque ligne du tableau regroupe quatre séries à 200
+clients (800 requêtes chacune). Les pourcentages utilisent le rapport
+des sommes. Les plages donnent les p95 minimum et maximum des quatre séries.
+
+| Linux | Pause WCL | Part du séjour en sélection | Retours sans socket prêt | Dont avec fin WCL | p95 restant (ms) | p95 fin → collecte (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| ARM64 | 0 ms | 89.9 % | 586 | 158 | 11.1–12.2 | 11.5–11.9 |
+| ARM64 | 20 ms | 95.0 % | 1052 | 372 | 10.1–10.6 | 12.0–12.7 |
+| x86_64 émulé | 0 ms | 87.8 % | 161 | 160 | 6.2–6.7 | 5.9–6.3 |
+| x86_64 émulé | 20 ms | 94.0 % | 1497 | 519 | 10.2–10.6 | 11.8–12.7 |
+
+Les 31 872 réponses sont valides. Chaque enfant a été associé à sa collecte.
+À un seul client, aucun appel de sélection avec une file non vide n’a été
+observé. Sur les autres paliers, le maître a lancé 35 409 sélections avec
+des connexions en attente. Un enfant était déjà récupérable à 729 reprises.
+Ces 729 sélections ont duré 946 ms au total. Certaines ont rendu la main
+immédiatement.
+
+Sur 7 231 sélections sans socket prêt, 2 300 contiennent au moins une fin
+de traitement WCL. Le temps restant après la première fin de chaque
+sélection totalise 14,92 s sur les quatre campagnes, dont 7,63 s à 200
+clients. À ce palier, les p95 de durée des sélections sans socket prêt
+vont de 10,6 à 11,8 ms. Le délai demandé n’est pas une borne stricte sur
+la durée observée.
+
+Le maître peut donc différer une collecte et la redistribution des places
+alors que des connexions attendent. Vérifier les enfants avant la sélection
+ne couvrirait que les fins déjà survenues. Une expérience ultérieure devrait
+aussi mesurer le réveil du maître lorsqu’un enfant termine en cours de
+sélection, en surveillant le coût CPU et le comportement à vide. Aucun
+autre délai ni mécanisme de réveil n’a été testé ici.

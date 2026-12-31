@@ -89,4 +89,12 @@ COPY Casper/tests /srv/casper/
 WORKDIR /srv/casper
 USER 10001
 
+FROM casper-builder AS casper-schedule-builder
+COPY Casper/tests/load/schedule.h Casper/include/
+COPY Casper/tests/load/instrument.sh Casper/
+RUN cd Casper && sh instrument.sh && claire -s 6 6 -qonerror -os 3 -cls -cm && cp Linux-*/Casper /usr/local/bin/casper-probe
+
+FROM casper-load AS casper-schedule
+COPY --from=casper-schedule-builder /usr/local/bin/casper-probe /usr/local/bin/
+
 FROM runtime AS demo
