@@ -360,3 +360,46 @@ avec jusqu’à 200 clients. Le pic et le maximum proviennent de `pending`.
 
 Certaines exécutions se sont chevauchées sur le même hôte. Ces chiffres
 servent à vérifier le fonctionnement, sans comparer les performances.
+
+## Surcharge au-delà de 256 clients
+
+```sh
+sh Casper/tests/load/run.sh arm64 overload
+sh Casper/tests/load/run.sh amd64 overload
+```
+
+Le banc lance une coroutine et un socket non bloquant par client, en une
+rafale sans renouvellement par palier. Chaque POST appelle `slow.wcl`
+(attente de 20 ms). Casper conserve cinq enfants, un backlog de 256,
+256 places dans `pending` et un délai de 5 s. Le même maître sert les trois
+rafales de chaque transport. Une sonde après chaque rafale vérifie la reprise.
+Les sondes sont exclues des totaux.
+
+Les [12 relevés Linux sous Docker](overload.csv) donnent les mêmes nombres
+de réponses par palier sur les deux architectures et les deux transports.
+
+| Clients lancés | POST traités | Refus CGI 503 | Pic côté client Unix ARM64 / x86_64 | Pic TCP ARM64 / x86_64 |
+|---:|---:|---:|---:|---:|
+| 320 | 261 | 59 | 319 / 320 | 262 / 262 |
+| 512 | 261 | 251 | 511 / 508 | 262 / 262 |
+| 768 | 261 | 507 | 754 / 760 | 262 / 262 |
+
+Le pic compte les clients en phase de lecture, y compris après une écriture
+interrompue. Des réponses peuvent déjà être disponibles côté noyau.
+En TCP, les refus sont lus pendant que d’autres connexions s’établissent.
+Ces mesures ne démontrent donc pas 768 connexions TCP simultanément établies.
+
+Sur 6 400 POST, 3 132 ont reçu le contenu attendu et 3 268 un 503.
+La file a atteint 256 puis est revenue à zéro à chaque palier, sans expiration
+ni débordement TCP enregistré. Les 12 sondes ont réussi. Après chaque sonde,
+le maître avait 4 descripteurs sur ARM64 et 7 sur x86_64. Le total de 261
+correspond aux cinq enfants et aux 256 places en attente pendant ces rafales.
+Il peut augmenter si des enfants terminent avant la fin des arrivées.
+
+Sur Unix, Casper peut fermer le socket avant l’écriture du POST. Un premier
+passage qui abandonnait à EPIPE a manqué quatre réponses par architecture.
+Le banc conserve désormais le socket pour lire la réponse sans réémettre
+le POST. Lors du second passage, les douze EPIPE (six par architecture)
+ont tous été suivis d’un 503 lisible. Le test exige que chaque refus du
+maître corresponde à un 503 lu. Cette observation en accès direct ne garantit
+pas que le frontal relaie ce statut après une erreur d’écriture.

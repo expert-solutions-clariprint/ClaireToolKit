@@ -106,7 +106,7 @@ def measure(proc, address, clients, depth, trace=None, slow=False):
     return not errors
 
 
-def run(address, requested, log=None):
+def run(address, requested, log=None, scenario=None):
     unix = address == UNIX
     args = ["-unix-socket", UNIX] if unix else ["-listen", str(PORT)]
     if requested is not None:
@@ -143,6 +143,8 @@ def run(address, requested, log=None):
             # Read with an independent offset so the master can keep appending.
             with open(log.name, "rb") as trace:
                 read_trace(trace, 1)  # discard startup probe
+                if scenario is not None:
+                    return scenario(proc, address, trace)
                 for slow in (False, True):
                     for clients in levels:
                         ok &= measure(proc, address, clients, depth, trace, slow)

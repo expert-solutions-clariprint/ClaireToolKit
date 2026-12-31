@@ -1,0 +1,13 @@
+arch,transport,clients,peak,broken_pipe,after_pipe,full,expired,pending_peak,pending_end,tcp_overflows,unix_retries,recovered,master_fds,ok,503
+arm64,unix,320,319,0,0,59,0,256,0,0,0,True,4,261,59
+arm64,unix,512,511,1,1,251,0,256,0,0,0,True,4,261,251
+arm64,unix,768,754,5,5,507,0,256,0,0,0,True,4,261,507
+arm64,tcp,320,262,0,0,59,0,256,0,0,0,True,4,261,59
+arm64,tcp,512,262,0,0,251,0,256,0,0,0,True,4,261,251
+arm64,tcp,768,262,0,0,507,0,256,0,0,0,True,4,261,507
+amd64,unix,320,320,0,0,59,0,256,0,0,0,True,7,261,59
+amd64,unix,512,508,0,0,251,0,256,0,0,0,True,7,261,251
+amd64,unix,768,760,6,6,507,0,256,0,0,0,True,7,261,507
+amd64,tcp,320,262,0,0,59,0,256,0,0,0,True,7,261,59
+amd64,tcp,512,262,0,0,251,0,256,0,0,0,True,7,261,251
+amd64,tcp,768,262,0,0,507,0,256,0,0,0,True,7,261,507
