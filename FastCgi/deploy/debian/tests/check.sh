@@ -77,7 +77,7 @@ failed=0
 for depth in $depths; do
     if [ "$depth" = default ]; then
         start
-        expected=100
+        expected=256
     else
         start -listen-queue-depth "$depth"
         expected=$depth

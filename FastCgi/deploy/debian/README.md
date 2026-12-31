@@ -239,7 +239,7 @@ argument sans le conserver. [server.cl](../../source/server.cl) appelait
 
 ### Régler la file d’attente FastCGI
 
-WCL demande désormais une profondeur de **100** à la création du socket
+WCL demande désormais une profondeur de **256** à la création du socket
 Unix ou TCP. Pour la modifier, insérer `-listen-queue-depth` avant
 `-fastcgi` dans la ligne `ExecStart` de l’unité, puis recharger systemd
 et redémarrer WCL. Exemple avec une profondeur de 32, en conservant
@@ -288,21 +288,21 @@ Chaque paire de valeurs donne les passages 1 et 2 dans cet ordre.
 
 Seul Nginx a renvoyé des 502 à 5. Aucun écart de compteur observé.
 Les trois autres profondeurs ont absorbé la charge sur les deux architectures.
-Les deux contrôles sans option ont confirmé une file de 100 et 1 728 succès
-chacun. On conserve 100, valeur annoncée dans l’aide. Ces essais à 24 clients
-ne montrent pas de bénéfice systématique à passer à 256.
+Lors de ces mesures, le défaut était encore de 100. Les deux contrôles sans
+option ont donné 1 728 succès chacun. Les essais suivants à 200 clients ont
+motivé le passage à 256.
 
 ### Charge à 50, 100 et 200 clients
 
 ```sh
 sh FastCgi/deploy/debian/tests/run.sh arm64 stress
 sh FastCgi/deploy/debian/tests/run.sh amd64 stress
-sh FastCgi/deploy/debian/tests/run.sh arm64 stress 256
-sh FastCgi/deploy/debian/tests/run.sh amd64 stress 256
+sh FastCgi/deploy/debian/tests/run.sh arm64 stress 100
+sh FastCgi/deploy/debian/tests/run.sh amd64 stress 100
 ```
 
 Le troisième argument facultatif fixe la profondeur à 5, 32, 100 ou 256.
-Sans argument, le lanceur vérifie le défaut de 100. Chaque commande teste
+Sans argument, le lanceur vérifie le défaut de 256. Chaque commande teste
 successivement les trois niveaux, avec des sessions distinctes puis une
 session commune, sur Nginx et Apache séparément. Comme pour `load`, toute
 erreur entraîne un code de sortie non nul à la fin de la série.
@@ -353,5 +353,22 @@ sont réalisées en émulation.
 ARM64 et 815 sur x86_64, sur 1 600 requêtes par architecture. Les journaux
 indiquent une indisponibilité temporaire du socket Unix lors de la connexion.
 Aucun écart de compteur détecté. Avec 256, les deux frontaux ont servi
-toutes les requêtes. Pour des rafales comparables, tester 256 sur la machine
-cible avant de modifier la configuration de déploiement.
+toutes les requêtes. La valeur de 256 est désormais appliquée par défaut.
+Les commandes explicites à 100 reproduisent la configuration précédente.
+
+#### Validation du nouveau défaut
+
+Après recompilation, sans option explicite, `ss` indique une file de 256
+sur les deux architectures. Les pics de 50, 100 et 200 clients sont atteints.
+
+| Série | ARM64 | x86_64 émulé |
+|---|---:|---:|
+| `load` | 1 728 / 1 728 | 1 728 / 1 728 |
+| `stress` | 9 600 / 9 600 | 9 600 / 9 600 |
+
+Les tests WCL, HTTP, sessions, cycle de vie, rechargement en développement
+et les deux démarrages sous systemd passent sur chaque architecture.
+Les essais comparatifs restent stricts et renvoient un code non nul en cas
+de saturation. À 5, la matrice reproduit 128 erreurs 502 sur ARM64 et 381
+sur x86_64. À 32, 100 et 256, elle passe jusqu’à 24 clients. À 200 clients,
+`stress 100` reproduit 221 erreurs 502 sur ARM64 et 825 sur x86_64 sous Nginx.
