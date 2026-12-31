@@ -16,6 +16,7 @@ timeouts, and delegates each request to a child process.
 | `-listen-queue-depth <n>` | Requested kernel listen backlog for TCP or Unix sockets (default 256) |
 | `-maxchild <n>` | Maximum number of simultaneous child processes (`0` = debug mode without forking) |
 | `-timeout <ms>` | Maximum request duration before stopping the child (default: `30000`) |
+| `-trace-pending` | Trace application queue entries and departures to stderr (off by default) |
 | `-log-file <path>` | Log file |
 | `-pid-file <path>` | Writes the parent process PID to a file |
 
@@ -38,6 +39,17 @@ The backlog covers connections waiting for acceptance. It does not bound
 Casper’s list of accepted sockets or change the number of children.
 Rebuild FastCgi before Casper when updating an existing installation.
 Casper and FastCgi share the option parser and the default value.
+
+## Observing the application queue
+
+Use `-trace-pending` for short diagnostic runs. The master emits one line
+when it queues a connection and one when it removes it before dispatch.
+The format is `CASPER_PENDING monotonic_ns delta depth children`. The
+delta is +1 or -1. Depth is the actual list length after the change.
+The last field counts tracked child processes, including any that have
+exited but have not yet been collected. Normal logs may also use stderr.
+Tracing adds synchronous writes and can affect timing. No queue limit or
+expiry is applied. See [measurements and methodology](tests/load/README.md#instrumentation-de-pending).
 
 ## Behavior
 

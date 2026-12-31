@@ -10,6 +10,7 @@
 /*********************************************************************/
 
 CASPER?:boolean := false
+TRACE_PENDING?:boolean := false
 
 ALLOWED:string := "*"           //<sb> subset of acceptable connection address
 LISTEN_PORT:integer := 10000    //<sb> the port on which the parent server listen
@@ -67,6 +68,11 @@ SIGTERM?:boolean := false
 /*********************************************************************/
 /** server initialization                                            */
 /*********************************************************************/
+
+option_usage(self:{"-trace-pending"}) : tuple(string,string,string) ->
+	tuple("Pending queue", "-trace-pending", "Trace queue transitions to stderr using monotonic time.")
+
+[option_respond(self:{"-trace-pending"}, l:list) : void -> TRACE_PENDING? := true]
 
 option_usage(self:{"-casper"}) : tuple(string,string,string) ->
 	tuple("Start casper", "-casper", "Runs a casper server loop.")
@@ -281,12 +287,23 @@ NULL_CHAR :: make_string(1,'\0')
 						in (if (valid_env_name?(env_name) & not(blocked_env_name?(env_name)))
 								setenv(vdef)))))))]
 
+// Master only. Record the actual FIFO length after each change, before fork.
+[trace_pending(delta:integer, depth:integer, active:integer) : void ->
+    externC("{
+        struct timespec stamp;
+        if (clock_gettime(CLOCK_MONOTONIC, &stamp) == 0)
+            fprintf(stderr, \"CASPER_PENDING %lld %d %d %d\\n\",
+                (long long)stamp.tv_sec * 1000000000LL + stamp.tv_nsec,
+                (int)delta, (int)depth, (int)active);
+    }")]
+
 //<sb> fork as much as possible children (MAX_CHILD)
 // and process the request from the child
 [process_pending(s:listener, server_closed?:boolean, pending:list[port], children:list[Child]) : void ->
 	while (pending & (MAX_CHILD = 0 | length(children) < MAX_CHILD))
 		let c := pending[1]
 		in (pending :delete c, //<sb> we found a slot for this child, remove from the pending list
+			if TRACE_PENDING? trace_pending(-1, length(pending), length(children)),
 			try
 				(if (not(DEBUG_MODE?) & forker?())
 					(fclose(c), //<sb> let the child deal with its socket
@@ -360,7 +377,8 @@ NULL_CHAR :: make_string(1,'\0')
 				not((SIGHUP? | SIGTERM?) & closed? & not(pending) & not(children))) //<sb> SIGHUP/SIGTERM raised, wait for all termination
 			(if not(SIGHUP? | SIGTERM?)
 				(when c := some_connection(s)
-				in pending :add c)
+				in (pending :add c,
+					if TRACE_PENDING? trace_pending(1, length(pending), length(children))))
 			else if not(closed?)
 				(//<sb> SIGHUP/SIGTERM raised, do not accept any more connection and close server socket
 				printf("**** ~A raised\nWait for ~S pending and ~S children\n",

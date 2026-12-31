@@ -143,3 +143,82 @@ TCP ni aucune connexion d’au moins une seconde avec le nouveau défaut ou
 les valeurs explicites 32, 100 et 256. Le contrôle à 5 reproduit les attentes
 malgré le succès des requêtes. Le mode `load` de FastCgi confirme aussi
 une profondeur de 256 et 1 728 succès par architecture.
+
+## Instrumentation de pending
+
+```sh
+sh Casper/tests/load/run.sh arm64 pending
+sh Casper/tests/load/run.sh amd64 pending
+```
+
+Le mode `pending` conserve la file noyau à 256 et cinq enfants. Pour chaque
+transport et chaque palier, il mesure le script habituel puis répète la série
+avec une pause de 20 ms dans le script WCL. La pause occupe un enfant sans
+simuler du calcul. Chaque client ne garde qu’une requête en cours. Ces
+rafales bornées ne reproduisent pas une arrivée continue à débit imposé.
+
+Le maître écrit sur la sortie d’erreur avec `-trace-pending`. Le banc dirige
+les journaux ordinaires vers `/dev/null` et lit les événements dans un fichier
+temporaire. Le format est `CASPER_PENDING temps_ns variation profondeur enfants`.
+L’horloge est monotone. Les horodatages encadrent le séjour dans la liste,
+après acceptation et avant `fork()`. Ils excluent l’attente dans le noyau,
+la création de l’enfant et le traitement WCL. Ces écritures synchrones et
+la configuration des journaux peuvent modifier les temps mesurés.
+
+Le banc associe les entrées et sorties dans l’ordre FIFO. Il vérifie la
+profondeur observée à chaque transition, la monotonie des horodatages,
+le nombre de sorties et le retour à zéro après chaque palier. Une file vide
+en fin de palier signifie que toutes les connexions ont quitté `pending`.
+Le client contrôle aussi les réponses. Le premier appel de validation est exclu.
+
+| Mesure | Interprétation |
+|---|---|
+| `pending_peak` | Pic après insertion, même pour une connexion immédiatement prise en charge |
+| `arrived_behind` | Arrivées avec au moins une connexion déjà en attente |
+| `five_slots_at_arrival` | Arrivées avec cinq enfants enregistrés avant la collecte des processus terminés |
+| `wait_median_ms`, `wait_p95_ms`, `wait_max_ms` | Médiane, p95 et maximum du temps en file, en millisecondes |
+| `wait_ge_100ms` | Nombre d’attentes d’au moins 100 ms |
+| `delay_ms` | Pause ajoutée dans le script, 0 ou 20 ms |
+
+### Résultats avec cinq enfants et une écoute à 256
+
+Les [96 relevés CSV](pending.csv) couvrent deux passages successifs sur
+Linux ARM64 et x86_64 émulé sous Docker Desktop. Chaque plage ci-dessous
+présente le minimum et le maximum des huit scénarios correspondants
+(deux passages, deux transports et deux architectures). Les p95 sont
+calculés séparément pour chaque scénario.
+
+| Clients | Pic sans pause | p95 en file (ms) | Pic avec pause | p95 en file avec pause (ms) |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 0.02–0.1 | 1 | 0.03–0.05 |
+| 8 | 8 | 1.65–27.45 | 8 | 40.78–52.31 |
+| 24 | 23–24 | 27.32–61.54 | 23–24 | 140.04–171.23 |
+| 50 | 49–50 | 95.07–161.67 | 50 | 307.78–367.31 |
+| 100 | 99–100 | 219.88–248.49 | 99–100 | 633.67–743.24 |
+| 200 | 199–200 | 447.17–621.89 | 199–200 | 1278.87–1510.11 |
+
+Les 31 872 réponses sont valides et tous les pics clients ont été atteints.
+La reconstruction retrouve les longueurs enregistrées et une file vide
+en fin de chaque palier. Aucun débordement TCP. Sans traçage, les 7 968
+appels du contrôle par défaut ont aussi réussi.
+
+À 200 clients, 6 352 arrivées sur 6 400 trouvent une connexion devant elles
+dans chacun des deux profils. Sans pause, 5 986 appels attendent au moins
+100 ms. Avec la pause, ce nombre atteint 6 265. Les pics de descripteurs du
+maître vont de 203 à 208. Les cinq places limitent le traitement simultané
+mais le maître continue d’accepter les connexions. Les enfants enregistrés
+peuvent déjà avoir répondu et attendre leur collecte. Le pic instantané
+peut donc dépasser 200 moins 5.
+
+La durée du traitement change beaucoup plus le temps en file que le pic de
+longueur. La série à 200 clients se limite elle-même à 200 appels en cours.
+Elle ne permet pas de déduire une capacité maximale ni une limite adaptée
+à une arrivée continue. Les p95 de bout en bout et en file sont proches
+à forte charge, mais ne concernent pas forcément les mêmes requêtes.
+
+Dans [la boucle du maître](../../source/main.cl), la vérification des enfants
+et la distribution suivent `some_connection`, qui appelle `select?(10)`.
+En l’absence de nouvelle connexion, cette étape peut retarder la collecte.
+Les mesures ne séparent pas ce délai du temps pendant lequel les enfants
+travaillent. Le timeout actuel suit les enfants déjà lancés. Aucune limite
+ni expiration de la file applicative n’a été introduite.

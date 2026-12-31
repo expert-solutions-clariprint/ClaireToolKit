@@ -5,7 +5,7 @@
 
 Casper :: module(
 	uses = list(Wcl, FastCgi),
-	made_of = list("main.cl", "<pwd.h>"),
+	made_of = list("main.cl", "<pwd.h>", "<time.h>"),
 	source = "source",
 	version = "v1.1.0")
 

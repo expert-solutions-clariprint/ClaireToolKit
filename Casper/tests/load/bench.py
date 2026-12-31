@@ -9,8 +9,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from math import ceil
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Barrier
 from time import perf_counter, sleep
+
+from pending import summarize
 
 UNIX = "/tmp/casper-load.sock"
 PORT = 10000
@@ -19,7 +22,7 @@ ENV = (b"PATH_TRANSLATED=/srv/casper/load/index.wcl\0PATH_INFO=/index.wcl\0"
        b"CONTENT_LENGTH=3\0WCL_AVOID_GZIP=1\0REQUEST_ID=")
 
 
-def exchange(address, token):
+def exchange(address, token, slow=False):
     family = socket.AF_UNIX if address == UNIX else socket.AF_INET
     begin = perf_counter()
     connected = None
@@ -31,7 +34,8 @@ def exchange(address, token):
             c.connect(address)
             connected = perf_counter()
             c.settimeout(5)
-            c.sendall(ENV + token + b"\0\0a=1")
+            env = ENV.replace(b"index.wcl", b"slow.wcl") if slow else ENV
+            c.sendall(env + token + b"\0\0a=1")
             with c.makefile("rb") as stream:
                 raw = stream.read()
             headers, _, body = raw.partition(b"\r\n\r\n")
@@ -57,14 +61,14 @@ def p95(values):
     return round(sorted(values)[ceil(.95 * len(values)) - 1] * 1000, 2) if values else None
 
 
-def measure(proc, address, clients, depth):
+def measure(proc, address, clients, depth, trace=None, slow=False):
     fd = Path(f"/proc/{proc.pid}/fd")
     gate = Barrier(clients + 1, timeout=20)
     requests = max(4, 200 // clients)
 
     def worker(i):
         gate.wait()
-        return [exchange(address, f"{i}-{j}".encode()) for j in range(requests)]
+        return [exchange(address, f"{i}-{j}".encode(), slow) for j in range(requests)]
 
     with ThreadPoolExecutor(clients) as pool:
         futures = [pool.submit(worker, i) for i in range(clients)]
@@ -85,22 +89,28 @@ def measure(proc, address, clients, depth):
     valid = [end - start for status, start, _, end in rows if status == "ok"]
     connections = [t - start for _, start, t, _ in rows if t is not None]
     errors = Counter(r[0] for r in rows if r[0] != "ok")
+    metrics = {}
+    if trace is not None:
+        metrics = summarize(trace, len(rows))
+        metrics["delay_ms"] = 20 if slow else 0
     print(json.dumps(dict(transport="unix" if address == UNIX else "tcp",
                           backlog=depth, clients=clients, peak=concurrent, attempts=len(rows),
                           ok=len(valid), errors=errors, rps=round(len(valid)/duration, 1),
                           connect_p95_ms=p95(connections), p95_ms=p95(valid),
                           connect_over_1s=sum(t >= 1 for t in connections),
-                          tcp_overflows=delta, fd_idle=idle, fd_peak=peak)))
+                          tcp_overflows=delta, fd_idle=idle, fd_peak=peak, **metrics)))
     return not errors
 
 
-def run(address, requested):
+def run(address, requested, log=None):
     unix = address == UNIX
     args = ["-unix-socket", UNIX] if unix else ["-listen", str(PORT)]
     if requested is not None:
         args += ["-listen-queue-depth", str(requested)]
+    if log is not None:
+        args += ["-trace-pending", "-log-file", "/dev/null"]
     proc = subprocess.Popen(["casper", "-maxchild", "5", *args, "-casper"],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            stdout=subprocess.DEVNULL, stderr=log if log is not None else subprocess.DEVNULL)
     try:
         for _ in range(50):
             if proc.poll() is not None:
@@ -120,8 +130,17 @@ def run(address, requested):
         if probe[0] != "ok":
             raise RuntimeError(probe)
         ok = True
-        for clients in (1, 8, 24, 50, 100, 200):
-            ok &= measure(proc, address, clients, depth)
+        levels = (1, 8, 24, 50, 100, 200)
+        if log is None:
+            for clients in levels:
+                ok &= measure(proc, address, clients, depth)
+        else:
+            # Read with an independent offset so the master can keep appending.
+            with open(log.name, "rb") as trace:
+                summarize(trace, 1)  # discard startup probe
+                for slow in (False, True):
+                    for clients in levels:
+                        ok &= measure(proc, address, clients, depth, trace, slow)
         return ok
     finally:
         proc.terminate()
@@ -143,6 +162,10 @@ if __name__ == "__main__":
             raise RuntimeError(f"Unexpected validation result for {invalid}")
     success = True
     for requested in ((5, 32, 100, 256) if sys.argv[1:] == ["matrix"] else (None,)):
-        success &= run(UNIX, requested)
-        success &= run(("127.0.0.1", PORT), requested)
+        for address in (UNIX, ("127.0.0.1", PORT)):
+            if sys.argv[1:] == ["pending"]:
+                with NamedTemporaryFile() as log:
+                    success &= run(address, requested, log)
+            else:
+                success &= run(address, requested)
     raise SystemExit(0 if success else 1)
