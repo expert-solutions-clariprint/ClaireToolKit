@@ -53,6 +53,12 @@ for port in 18089 18090; do
     test "$(curl -fsS -b /tmp/cookies "$url")" = 'GET 4 no'
     stop
 done
+if [ "${1:-check}" = load ]; then
+    start
+    ss -xln | grep -E "State|/run/wcl/wcl.sock"
+    python3 /load.py
+    stop
+fi
 apache2ctl stop
 nginx -s quit
 trap - EXIT

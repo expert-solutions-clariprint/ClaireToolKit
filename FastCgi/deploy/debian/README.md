@@ -191,3 +191,49 @@ CLAIRE 3.8.1. Les PID sont ceux de cette exécution de référence.
 
 Le test démontre la reprise après panne. Il ne garantit pas la disponibilité
 pendant le délai de redémarrage ni la conservation d’une écriture interrompue.
+
+## Charge et concurrence HTTP
+
+```sh
+sh FastCgi/deploy/debian/tests/run.sh arm64 load
+sh FastCgi/deploy/debian/tests/run.sh amd64 load
+```
+
+Le mode `load` exécute les contrôles fonctionnels puis démarre un même
+serveur WCL pour les neuf scénarios. Python est ajouté uniquement à l’image
+de charge. Les clients attendent une barrière commune, puis chacun alterne
+GET et POST sans pause, avec une connexion HTTP par requête et sans réessai.
+Chaque scénario mesure 192 requêtes, hors initialisation et contrôle final.
+Le scénario mixte répartit les clients à parts égales entre les frontaux.
+
+Le test vérifie HTTP 200, la méthode, le formulaire, les cookies distincts,
+la suite des compteurs et leur valeur persistée. Pour une session partagée,
+l’ordre des réponses peut varier, mais chaque incrément doit apparaître
+exactement une fois. Le débit et le 95e centile de latence portent sur les
+réponses valides. Toute erreur fait échouer le lanceur après le bilan.
+
+### Première mesure sous Docker Desktop
+
+Nombre de réponses valides sur 192 par scénario, avant correction.
+
+| Clients et sessions | Nginx ARM64 | Apache ARM64 | Nginx x86_64 | Apache x86_64 |
+|---|---:|---:|---:|---:|
+| 1 client | 192 | 192 | 192 | 192 |
+| 8 sessions distinctes | 191 | 192 | 191 | 192 |
+| 24 sessions distinctes | 134 | 192 | 48 | 192 |
+| 24 clients, session commune | 145 | 192 | 51 | 192 |
+
+Avec 12 clients par frontal et une session commune, 152 réponses sur 192
+sont valides sur ARM64 et 101 sur x86_64. Toutes les erreurs HTTP observées
+sont des 502 côté Nginx. Aucun écart de compteur sur les requêtes servies.
+Les valeurs fluctuent entre exécutions. Le client et les serveurs partagent
+le même conteneur et x86_64 est émulé. Ces essais courts servent à reproduire
+une anomalie et ne permettent pas de dimensionner un serveur.
+
+Nginx signale `connect() ... failed (11: Resource temporarily unavailable)`
+sur le socket Unix. Un second passage avec `ss -xln` indique une limite
+de file d’attente de 5 (Send-Q). Une saturation transitoire est probable.
+Dans [model.cl](../../source/model.cl), `-listen-queue-depth` consomme son
+argument sans le conserver. [server.cl](../../source/server.cl) appelle
+`server!(CGI_SOCKET)` sans profondeur explicite. L’effet d’une augmentation
+de la file reste à mesurer à charge identique.

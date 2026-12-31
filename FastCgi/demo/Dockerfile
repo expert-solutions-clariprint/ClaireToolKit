@@ -60,6 +60,10 @@ COPY FastCgi/deploy/debian/tests/index.wcl /srv/wcl/
 COPY FastCgi/deploy/debian/tests/check.sh /check.sh
 CMD ["sh", "/check.sh"]
 
+FROM linux-check AS linux-load
+RUN apt-get update && apt-get install -y --no-install-recommends python3
+COPY FastCgi/deploy/debian/tests/load.py /load.py
+
 # Debian guest for the isolated systemd boot test.
 FROM linux-check AS boot-root
 ARG TARGETARCH
