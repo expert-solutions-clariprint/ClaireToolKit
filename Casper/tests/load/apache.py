@@ -68,8 +68,9 @@ def http(delay=None):
         body = response.read()
         if response.status == 200 and b"casper-ok-" not in body:
             raise RuntimeError(body[:300])
-        if b"Failed to send CASPER environment" in body:
-            return f"{response.status}-env"
+        if response.status == 503:
+            assert not body
+            assert response.getheader("Content-Type") == "text/plain"
         if response.status not in (200, 503):
             raise RuntimeError((response.status, body[:300]))
         return str(response.status)
@@ -126,8 +127,8 @@ def test(unix):
                 results = Counter(http() for _ in range(30))
                 print(host, "full", results, errors() - before)
                 if PROBE:
-                    assert (errors() - before)["WCL_SEND Broken pipe"] >= results["500-env"]
-                assert set(results) <= {"500-env", "503"}
+                    assert (errors() - before)["WCL_SEND Broken pipe"] > 0
+                assert results == Counter({"503": 30})
                 assert count(b"CASPER_REJECT full") == 30
                 assert queued.recv(512).startswith(b"Status: 503")
             holder.sendall(ENV + b"holder\0\0a=1")

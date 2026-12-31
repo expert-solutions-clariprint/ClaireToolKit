@@ -96,3 +96,6 @@ Db/csrc
 /Postgresql/csrc
 /Dotenv/include
 /Pier/include
+
+FastCgi/csrc/FastCgi.cpp
+FastCgi/include/FastCgi.h

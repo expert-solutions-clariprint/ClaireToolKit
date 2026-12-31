@@ -972,13 +972,42 @@ static int casper_recv(int fd, const char *data, int len) {
 	return r;
 }
 
+typedef struct {
+	int fd;
+	int error;
+} casper_env_writer;
+
 static int send_a_var(void *a, const char *key, const char *value) {
-	int s = (int)(intptr_t)a;
-	if(casper_send(s, key, strlen(key)) < 0 ||
+	casper_env_writer *writer = a;
+	int s = writer->fd;
+	if (casper_send(s, key, strlen(key)) < 0 ||
 		casper_send(s, "=", 1) < 0 ||
-		casper_send(s, value, strlen(value) + 1) < 0)
+		casper_send(s, value, strlen(value) + 1) < 0) {
+		writer->error = errno;
 		return 0;
-	return 1; }
+	}
+	return 1;
+}
+
+// Casper writes this complete, empty response before closing a rejected
+// connection. Never wait for more bytes or infer overload from EPIPE alone.
+static int casper_refused(int fd) {
+#ifdef MSG_DONTWAIT
+	static const char refusal[] = "Status: 503 Service Unavailable\r\n"
+		"Content-Type: text/plain\r\nContent-Length: 0\r\n\r\n";
+	char buf[sizeof(refusal) - 1];
+	size_t used = 0;
+	while (used < sizeof(buf)) {
+		int n = recv(fd, buf + used, sizeof(buf) - used, MSG_DONTWAIT);
+		if (n <= 0)
+			return 0;
+		used += n;
+	}
+	return memcmp(buf, refusal, sizeof(buf)) == 0;
+#else
+	return 0;
+#endif
+}
 
 //<sb> created either a UNIX socket or a normal connected socket
 int casper_connect(wcl_per_dir_conf *conf) {
@@ -1078,11 +1107,22 @@ static int process_casper(request_rec *r, wcl_per_dir_conf *conf) {
 		return casper_error(r, "Failed to connect CASPER on %s", conf->casperip);
     
     //<sb> send an header with CASPER environment "v1=a1\0v2=a2\0 ... \0"
-    if(apr_table_do(send_a_var, (void*)(intptr_t)sock, r->subprocess_env, NULL) == FALSE ||
-    		casper_send(sock, "\0", 1) < 0) {
+	casper_env_writer writer = {sock, 0};
+	if (apr_table_do(send_a_var, &writer, r->subprocess_env, NULL) &&
+		casper_send(sock, "\0", 1) < 0)
+		writer.error = errno;
+	if (writer.error) {
+		int refused = (writer.error == EPIPE || writer.error == ECONNRESET)
+			&& casper_refused(sock);
 		casper_close(sock);
-		return casper_error(r, "Failed to send CASPER environment");
-    }
+		if (!refused)
+			return casper_error(r, "Failed to send CASPER environment");
+
+		r->status = HTTP_SERVICE_UNAVAILABLE;
+		ap_set_content_type(r, "text/plain");
+		ap_set_content_length(r, 0);
+		return OK;
+	}
 
     seen_eos = 0;
     child_stopped_reading = 0;

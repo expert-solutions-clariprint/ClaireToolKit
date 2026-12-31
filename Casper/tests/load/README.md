@@ -432,15 +432,15 @@ une connexion pendant 800 ms. Trois situations sont vérifiées par transport.
    Casper avant d’envoyer les trois octets du corps. Le module instrumenté
    doit observer EPIPE et le client doit recevoir le 503.
 3. Une deuxième connexion directe remplit la file. Casper doit tracer
-   30 refus immédiats pour 30 POST. Le banc distingue le 503 du 500 portant
-   le message `Failed to send CASPER environment`. Une sonde HTTP vérifie
-   ensuite le retour au service normal après libération de l’enfant.
+   30 refus immédiats pour 30 POST. Chaque réponse doit avoir le statut
+   503, un corps vide et le type `text/plain`. Le passage instrumenté doit
+   relever au moins un EPIPE. Une sonde HTTP vérifie ensuite le retour au
+   service normal après libération de l’enfant.
 
-Ce mode est un diagnostic. Il accepte les deux statuts identifiés pour
-les refus immédiats et échoue sur toute autre réponse. Un code de sortie
-nul ne garantit donc pas la transmission systématique du 503.
+Le mode `apache` est désormais strict. Le diagnostic initial du commit
+`98142d4` acceptait aussi les 500 signalant un échec d’envoi de l’environnement.
 
-### Lecture du code
+### Comportement avant correction
 
 - Dans `casper_send`, seul EINTR provoque un nouvel essai. Si l’envoi
   d’une variable CGI ou du dernier octet nul échoue, `process_casper`
@@ -454,7 +454,7 @@ nul ne garantit donc pas la transmission systématique du 503.
   La taille réduite de la file sert à reproduire ce chemin de code.
   Ces proportions ne prédisent pas le taux de 500 en production.
 
-### Résultats sous Linux avec Apache 2.4.72 (Debian)
+### Résultats avant correction sous Linux avec Apache 2.4.72 (Debian)
 
 Chaque ligne regroupe 30 refus immédiats par version du module.
 Les colonnes EPIPE et 500 instrumenté concernent le second passage.
@@ -471,7 +471,42 @@ HTTP 500 et 10 ont conservé le 503. Les 16 expirations des deux passages
 ont toutes donné un HTTP 503. Lors des quatre POST différés instrumentés,
 un EPIPE a été relevé à chaque fois. Les huit sondes de reprise ont réussi.
 
-Une correction à étudier dans mod_wcl consiste à vérifier, après EPIPE
-pendant l’envoi de l’environnement, si une réponse CGI valide est disponible
-avant de fermer le socket. Il faudra borner cette lecture, conserver une
-erreur en l’absence de réponse valide et éviter de rejouer le POST.
+### Correction et contrôles après EPIPE
+
+Le rappel qui écrit les variables CGI mémorise immédiatement l’erreur
+de `send()`. Si l’environnement ou son terminateur échoue avec EPIPE ou
+ECONNRESET, `mod_wcl` vérifie les octets déjà disponibles avant de fermer
+le socket. La lecture utilise `MSG_DONTWAIT` et s’arrête dès que le message
+de refus de Casper est complet ou que la lecture ne progresse plus.
+
+Seule la réponse exacte envoyée par `reject_pending` dans
+[main.cl](../../source/main.cl) déclenche alors le statut HTTP 503 avec
+un corps vide. Le module ne rejoue pas le POST. Si le message manque,
+est incomplet ou différent, ou si MSG_DONTWAIT est indisponible, le module
+conserve l’erreur 500. Un changement du format de refus dans Casper doit
+donc être vérifié avec ce test. Le chemin de lecture normal du corps du POST
+et des en-têtes CGI reste inchangé.
+
+Le test [refusal.c](refusal.c) crée un couple de sockets Unix et provoque
+un vrai EPIPE sans fermer le sens retour. Il vérifie quatre cas avec la
+fonction de production, sous une limite globale de trois secondes pour
+détecter une lecture bloquante. Seul le message complet est accepté.
+Les trois autres cas sont l’absence de données, un en-tête tronqué et
+un statut différent.
+
+### Résultats après correction sous Apache 2.4.72
+
+Quatre exécutions du mode `apache` par architecture, chacune avec le module
+normal et sa copie instrumentée, sur Unix et TCP. Le tableau compte les
+statuts lus par le client HTTP. Les sondes de reprise attendent un HTTP 200.
+
+| Linux | Refus immédiats en 503 | Expirations en 503 | HTTP 500 | Reprises réussies |
+|---|---:|---:|---:|---:|
+| ARM64 | 480 / 480 | 32 / 32 | 0 | 16 / 16 |
+| x86_64 | 480 / 480 | 32 / 32 | 0 | 16 / 16 |
+
+Le module non instrumenté représente la moitié des requêtes de chaque
+ligne. Les copies instrumentées ont signalé 246 EPIPE sur ARM64 et 220 sur
+x86_64, POST différés compris. Les quatre contrôles de lecture sur sockets
+Unix ont réussi à chaque passage. Ces résultats portent sur le format de
+refus actuel de Casper et sur la configuration locale décrite ci-dessus.
