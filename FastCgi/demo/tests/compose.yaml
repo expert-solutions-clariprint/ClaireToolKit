@@ -2,6 +2,7 @@ services:
   wcl:
     volumes:
       - ./tests/scripts:/srv/tests:ro
+      - ../../Wcl/tests:/srv/unit:ro
     tmpfs:
       - /tmp:uid=10001,mode=0700
   nginx:

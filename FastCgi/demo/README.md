@@ -52,8 +52,8 @@ sh tests/run.sh
 ```
 
 Le lanceur crée un projet Compose temporaire avec un port local attribué
-par Docker. Il reprend les vérifications de `test.sh`, puis exécute onze tests
-Python sans bibliothèque externe. Les scripts WCL de test sont montés en
+par Docker. Il reprend les vérifications de `test.sh`, puis exécute les tests unitaires WCL, onze tests HTTP et cinq tests de
+verrouillage Python sans bibliothèque externe. Les scripts WCL de test sont montés en
 lecture seule dans cette pile uniquement. Les données de session et les
 fichiers envoyés restent en mémoire dans le conteneur WCL. Le lanceur retire
 les conteneurs et le réseau de test à la sortie, même après un échec.
@@ -89,21 +89,13 @@ Il ne vérifie pas le renouvellement de l’identifiant de session.
   corps et vérifie ensuite qu’une requête normale aboutit. Ce scénario
   ne simule pas une exception WCL non interceptée.
 
-### Anomalie reproduite sur CLAIRE 3.8.1 sous Linux amd64
+### Sessions concurrentes
 
-Le test strict `test_shared_session_updates` échoue. Après une première
-visite à 1, cinq requêtes lisent 1 et renvoient toutes 2. La visite suivante
-renvoie 3 au lieu de 7. Le test conserve le résultat attendu et le lanceur
-renvoie un code non nul tant que cette perte de mises à jour persiste.
+Le test strict `test_shared_session_updates` attend cinq incréments
+distincts de 2 à 6, puis 7 à la visite suivante. Le premier diagnostic
+avait observé 2 cinq fois, puis 3. La [note sur les sessions](sessions.md)
+explique le correctif et le choix entre écriture et lecture seule.
 
-Dans `Wcl/source/session.cl`, `session_start` ferme le fichier après lecture.
-`session_save` le rouvre en écriture avant de prendre le verrou. Les verrous
-ne couvrent donc pas toute la séquence de lecture, modification et sauvegarde
-du compteur dans ce scénario. La correction reste à valider séparément.
-
-### Diagnostic des sessions concurrentes
-
-La [note sur les verrous WCL](sessions.md) détaille les mesures et les
-critères de correction. Pour imposer un ordre entre les requêtes dans
-une pile éphémère, exécuter `sh tests/run.sh --sessions`. Cette commande
-affiche les observations sans remplacer la suite stricte.
+Pour cibler les cinq scénarios de verrouillage après les contrôles de base
+et les tests unitaires WCL, lancer `sh tests/run.sh --sessions`. La commande
+complète `sh tests/run.sh` inclut ces scénarios. Tout échec interrompt le lanceur.

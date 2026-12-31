@@ -1,9 +1,10 @@
-"""Observations sur des sessions synthétiques dans la pile Compose éphémère."""
+"""Contrôle l'ordre d'accès à la session dans une pile Docker éphémère."""
 
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from subprocess import check_output
+import unittest
 
-from regression import WclTests
+import regression
 
 
 def shell(command, *args):
@@ -12,61 +13,58 @@ def shell(command, *args):
 
 
 def ready(gate):
-    shell('until test -f "/tmp/$1.ready"; do sleep 0.02; done', gate)
+    shell('for i in $(seq 1 200); do test ! -f "/tmp/$1.ready" || exit 0; '
+          'sleep 0.02; done; exit 1', gate)
 
 
-def release(gate):
-    shell('touch "/tmp/$1.go"', gate)
+class SessionLocks(unittest.TestCase):
+    def setUp(self):
+        shell("rm -f /tmp/next.ready /tmp/holder.ready /tmp/holder.go")
+        self.client = regression.WclTests()
+        self.cookie = self.client.visit(1)
 
+    def observe(self, mode, cookie=None):
+        _, body = self.client.request("/probe.wcl?mode=" + mode, cookie or self.cookie)
+        pid, count = map(int, body.split())
+        return count
 
-def observe(mode, cookie):
-    _, body = client.request("/probe.wcl?mode=" + mode, cookie)
-    pid, count = map(int, body.split())
-    return pid, count
+    def ordered(self, mode, second="next"):
+        name = "/tmp/WCL_SESSION-" + self.cookie.split("=")[1] + ".session"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.observe, mode)
+            try:
+                ready("holder")
+                size = int(shell('stat -c %s "$1"', name))
+                self.assertGreater(size, 0)
+                other = pool.submit(self.observe, second)
+                ready("next")
+                if mode == "snapshot":
+                    self.assertEqual(other.result(timeout=3), 2)
+                else:
+                    self.assertFalse(wait([other], timeout=0.25).done)
+                    self.assertEqual(int(shell('stat -c %s "$1"', name)), size)
+                    self.client.visit(1)  # Une autre session reste disponible.
+            finally:
+                shell("touch /tmp/holder.go")
+            return first.result(), other.result()
 
+    def test_writer_waits_before_load(self):
+        self.assertEqual(self.ordered("hold"), (2, 3))
+        self.assertEqual(self.observe("inspect"), 3)
 
-def new_session():
-    shell("rm -f /tmp/reader.ready /tmp/reader.go /tmp/holder.ready /tmp/holder.go")
-    return client.visit(1)
+    def test_reader_waits_for_commit(self):
+        self.assertEqual(self.ordered("hold", "inspect"), (2, 2))
 
+    def test_snapshot_releases_lock(self):
+        self.assertEqual(self.ordered("snapshot"), (1, 2))
+        self.assertEqual(self.observe("inspect"), 2)
 
-def scenario(mode):
-    cookie = new_session()
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        reader = pool.submit(observe, mode, cookie)
-        ready("reader")
-        client.visit(2, cookie)
-        before = observe("inspect", cookie)[1]
-        release("reader")
-        pid, loaded = reader.result()
-        after = observe("inspect", cookie)[1]
-        print(f"{mode:8} PID {pid} | A a chargé {loaded} | après B {before} | après A {after}")
+    def test_manual_save_keeps_lock(self):
+        self.assertEqual(self.ordered("manual"), (2, 3))
 
-
-def truncation():
-    cookie = new_session()
-    filename = "/tmp/WCL_SESSION-" + cookie.split("=")[1] + ".session"
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        writer = pool.submit(observe, "write", cookie)
-        ready("reader")
-        holder = pool.submit(observe, "hold", cookie)
-        ready("holder")
-        try:
-            before = shell('stat -c %s "$1"', filename)
-            release("reader")
-            during = shell('sleep 0.25; stat -c %s "$1"', filename)
-            waiting = not writer.done()
-        finally:
-            release("holder")
-        holder.result()
-        writer.result()
-        after = shell('stat -c %s "$1"', filename)
-        print(f"Fichier en octets | avant {before} | sous verrou {during} | après {after}")
-        print(f"Écriture encore en attente pendant la mesure : {waiting}")
+    def test_no_autosave_discards_change(self):
+        self.assertEqual(self.ordered("nosave"), (2, 2))
 
 
 if __name__ == "__main__":
-    client = WclTests()
-    for name in ("write", "late", "read", "nosave"):
-        scenario(name)
-    truncation()
+    unittest.main(verbosity=2)

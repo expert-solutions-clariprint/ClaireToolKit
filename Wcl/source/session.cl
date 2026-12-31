@@ -69,9 +69,8 @@
 // \/code
 // If we had use a simple register, the items added to the basket would not have been
 // inserted in the session whereas the use of rregister tells to recurse the item objects.\br
-// At the time a session is saved the session file is locked to avoid multiple write
-// access so that, for instance, a page that defines multiple frames for a single session
-// does not alter the session file.
+// Writers lock before loading and keep the lock until request completion.
+// session_read_only() loads a snapshot and releases the lock immediately.
 // @cat
 
 claire/$SESSION[vname:string] : any := false
@@ -128,60 +127,59 @@ session_default_file_storage <: session_storage()
 [rnew_session_id() : string -> new_session_id()]
 
 
-[private/session_start() : void ->
-	if not(wcl_handler_instance.session_started?)
-		(if wcl_handler_instance.Http/headers_out_sent?
-			error("Attempt to start a session whereas HTTP header already sent")
-		else
-			(wcl_handler_instance.session_started? := true,
-			let sid := getenv("WCL_SESSION"),
-				load? := false
-			in (if (length(sid) = 26 & digit?(sid))
-					(
-					/*
-					if not(session_exists?())
-						fclose(fopen(session_file(), "w"))
-					else load? := true,
-					*/
-					load? := session_exists?(),
-					//[-100] == Starting a session with id [~A] // getenv("WCL_SESSION")
-					)
-				else if (length(sid) != 26 | not(digit?(sid)))
-					(
-					setenv("WCL_SESSION=" /+ new_session_id()),
-//					fclose(fopen(session_file(), "w")),
-					//[-100] == Starting a new session with id [~A] // getenv("WCL_SESSION")
-					),
-				if not(wcl_handler_instance.session_url?)
-					let cookie := "Set-Cookie: WCL_SESSION=" /+ getenv("WCL_SESSION") /+
-									"; Path=" /+ wcl_handler_instance.cookie_path
-					in (if known?(cookie_date, wcl_handler_instance)
-							cookie := cookie /+ "; Expires=" /+
-								strftime("%a, %d %b %Y %H:%M:%S GMT", wcl_handler_instance.cookie_date),
-						header(cookie /+ "; HttpOnly; SameSite=Lax")),
-				if load?
-					try let f := fopen(session_file(), "r")
-						in (if islocked?(f)
-								//[-100] == Wait for session lock to be released [~A] // getenv("WCL_SESSION"),
-							flock(f), //<sb> query exclusive access on the file
-							try (let (regtreeobj, regobj) := unserialize(f)
-								in (for x in regobj
-										(wcl_handler_instance.registered_object :add x[1] as string,
-										$SESSION[x[1]] := x[2],
-										$[x[1]] := x[2]),
-									for x in regtreeobj
-										(wcl_handler_instance.registered_tree_object :add x[1] as string,
-										$SESSION[x[1]] := x[2],
-										$[x[1]] := x[2])))
-							catch any
-								(//[-100] == Session unserialization error \n~S // exception!(),
-								wcl_handler_instance.session_started? := false),
-							fclose(f))
-					catch any wcl_error(wcl_handler_instance, true)),
-			//[-100] == Session started [~A] [~A] // wcl_handler_instance.registered_object, wcl_handler_instance.registered_tree_object
-			))
-		else //[-100] == Warning: Attemp to restart a session // 
-		]
+[private/require_writable_session() : void ->
+    if wcl_handler_instance.session_read_only? error("Read-only WCL session")]
+
+// A separate inode survives deletion of the data file. Closing a data
+// descriptor must not drop the process's POSIX lock on the guard file.
+[private/acquire_session_lock(readonly?:boolean) : void ->
+    let h := wcl_handler_instance,
+        path := session_file() /+ ".lock"
+    in (if (readonly? & not(isfile?(path))) fclose(fopen(path, "a")),
+        let f := (if readonly? fopen(path, "r") else fopen(path, "a"))
+        in (try flock(f) catch any (fclose(f), close(exception!())),
+            h.session_locked_file := f,
+            h.session_locked_path := path,
+            h.session_locked? := true))]
+
+[private/load_registered_session() : void ->
+    let f := fopen(session_file(), "r"),
+        h := wcl_handler_instance
+    in (try (let (trees, values) := unserialize(f)
+             in (for x in values
+                    (h.registered_object :add x[1] as string,
+                     $SESSION[x[1]] := x[2], $[x[1]] := x[2]),
+                 for x in trees
+                    (h.registered_tree_object :add x[1] as string,
+                     $SESSION[x[1]] := x[2], $[x[1]] := x[2])))
+        catch any (fclose(f), close(exception!())),
+        fclose(f))]
+
+[private/session_start(readonly?:boolean) : void ->
+    let h := wcl_handler_instance,
+        sid := getenv("WCL_SESSION")
+    in (if h.session_started?
+            (if (h.session_read_only? != readonly?) error("Session mode already selected"))
+        else if h.Http/headers_out_sent?
+            error("Cannot start a session after HTTP headers")
+        else (if (length(sid) != 26 | not(digit?(sid)))
+                  setenv("WCL_SESSION=" /+ new_session_id()),
+              acquire_session_lock(readonly?),
+              try (if session_exists?() load_registered_session(),
+                   if not(h.session_url?)
+                       let cookie := "Set-Cookie: WCL_SESSION=" /+ getenv("WCL_SESSION") /+
+                                     "; Path=" /+ h.cookie_path
+                       in (if known?(cookie_date, h)
+                               cookie := cookie /+ "; Expires=" /+
+                                   strftime("%a, %d %b %Y %H:%M:%S GMT", h.cookie_date),
+                           header(cookie /+ "; HttpOnly; SameSite=Lax")))
+              catch any (release_session_lock(h), close(exception!())),
+              h.session_read_only? := readonly?,
+              h.session_started? := true,
+              if readonly? release_session_lock(h)))]
+
+[private/session_start() : void -> session_start(false)]
+[claire/session_read_only() : void -> session_start(true)]
 
 [session_load(fsession:string) : void ->
 	try let f := fopen(fsession, "r")
@@ -200,15 +198,11 @@ session_default_file_storage <: session_storage()
 	catch any wcl_error(wcl_handler_instance, true)]
 
 [claire/session_lock() : void ->
-	if (wcl_handler_instance.session_started? & not(wcl_handler_instance.session_locked?))
-		(wcl_handler_instance.session_locked_file := fopen(session_file(), "a"),
-		if islocked?(wcl_handler_instance.session_locked_file)
-			//[-100] == Wait for session lock to be released [~A] // getenv("WCL_SESSION"),
-		flock(wcl_handler_instance.session_locked_file),
-		wcl_handler_instance.session_locked? := true,
-		//[-100] == Session locked [~A] // getenv("WCL_SESSION")
-		)]
-
+    require_writable_session(),
+    if session_started?()
+        (if not(wcl_handler_instance.session_locked?) acquire_session_lock(false)
+         else if (wcl_handler_instance.session_locked_path != (session_file() /+ ".lock"))
+             error("Session path changed while locked"))]
 
 // @doc Session
 // session_url() starts a client session. Unlike session-cookie(), session_url()
@@ -254,10 +248,12 @@ session_default_file_storage <: session_storage()
 // session_destroy() destroys an existing session. If the associated file
 // contains session data then it is unlinked.
 [claire/session_destroy() : void ->
-	try (if isfile?(session_file())
-			unlink(session_file()))
-	catch any
-		//[-100] == Failed to remove session file [~A] :\n~S // session_file(), exception!(),
+	require_writable_session(),
+    if session_started?()
+        (session_lock(),
+         try (if isfile?(session_file()) unlink(session_file()))
+         catch any (release_session_lock(wcl_handler_instance), close(exception!())),
+         release_session_lock(wcl_handler_instance)),
 	setenv("WCL_SESSION="), //<sb> erase session id
 	erase($SESSION),
 	wcl_handler_instance.session_started? := false,
@@ -270,7 +266,8 @@ session_default_file_storage <: session_storage()
 // session_clean_but(l) removes all datas from a session except those
 // specified in l.
 [claire/session_clean_but(l:bag) : any ->
-	wcl_handler_instance.session_started? := true,
+	require_writable_session(),
+	if not(session_started?()) session_start(),
 	for s in list{s in copy(wcl_handler_instance.registered_object)|not(s % l)}
 		($[s] := false,
 		$SESSION[s] := false,
@@ -287,35 +284,31 @@ session_default_file_storage <: session_storage()
 SESSION_SIGTERM?:boolean := false
 [session_sigterm_handler() : void -> SESSION_SIGTERM? := true]
 
-[claire/session_save() : void -> 
-	if wcl_handler_instance.session_started?
-		(try (let p := signal(SIGTERM, session_sigterm_handler),
-					f := fopen(session_file(),"w")
-			in (if not(wcl_handler_instance.session_locked?) //<sb> ensure that we have not already locked our session
-					// WARNING: works only if the lock is advisory since the file is already open and locked
-					(if islocked?(f)
-						//[-100] == Wait for session lock to be released [~A] // getenv("WCL_SESSION"),
-					flock(f)), //<sb> query exclusive access on the file
-				serialize(f,
-					list{tuple(s,$[s])|s in wcl_handler_instance.registered_object},
-					list{tuple(s,$[s])|s in wcl_handler_instance.registered_tree_object}),
-				fclose(f),
-				//[-100] == Session saved [~A] [~A] // wcl_handler_instance.registered_object, wcl_handler_instance.registered_tree_object,
-				signal(SIGTERM, p)))
-		catch any //[-100] == Session save error \n~S // exception!(),
-		if wcl_handler_instance.session_locked?
-			(fclose(wcl_handler_instance.session_locked_file), //<sb> release our lock
-			wcl_handler_instance.session_locked? := false),
-		if SESSION_SIGTERM?
-			(//[-100] == SIGTERM raised and catched during session_save,
-			SESSION_SIGTERM? := false,
-			raise(SIGTERM)))]
+[private/write_session() : void ->
+    let f := fopen(session_file(), "w")
+    in (try serialize(f,
+                list{tuple(s,$[s])|s in wcl_handler_instance.registered_object},
+                list{tuple(s,$[s])|s in wcl_handler_instance.registered_tree_object})
+        catch any (fclose(f), close(exception!())),
+        fclose(f))]
 
+// Explicit saves do not end the critical section.
+[claire/session_save() : void ->
+    require_writable_session(),
+    if session_started?()
+        (session_lock(),
+         let p := signal(SIGTERM, session_sigterm_handler)
+         in (try write_session()
+             catch any (signal(SIGTERM, p), close(exception!())),
+             signal(SIGTERM, p)),
+         if SESSION_SIGTERM?
+             (SESSION_SIGTERM? := false, raise(SIGTERM)))]
 
 // @doc Session
 // register(varname, val) adds a new entry in the current session. After this call
 // we have $[varname] = val.
 [claire/register(varname:string, val:any) : any -> 
+	require_writable_session(),
 	if not(wcl_handler_instance.session_started?)
 		try error("Missing started session for register(~S, ~S)", varname, val)
 		catch any wcl_error(wcl_handler_instance, true),
@@ -331,6 +324,7 @@ SESSION_SIGTERM?:boolean := false
 // we have $[varname] = val. rregister stands for 'recursive register' which means
 // that the related objects are also registered (see serialize).
 [claire/rregister(varname:string, val:any) : any -> 
+	require_writable_session(),
 	if not(wcl_handler_instance.session_started?)
 		try error("Missing started session for rregister(~S, ~S)", varname, val)
 		catch any wcl_error(wcl_handler_instance, true),
@@ -345,6 +339,7 @@ SESSION_SIGTERM?:boolean := false
 // @doc Session
 // unregister(self) remove the entry self from the current session.
 [claire/unregister(self:string) : void -> 
+	require_writable_session(),
 	if not(wcl_handler_instance.session_started?)
 		try error("Missing started session for unregister(~S)", self)
 		catch any wcl_error(wcl_handler_instance, true),

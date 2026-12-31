@@ -1,16 +1,16 @@
-<? (session_cookie(),
-    let mode := $["mode"],
-        gate := (if (mode = "hold") "/tmp/holder" else "/tmp/reader"),
-        tries := 0
-    in (if (mode = "hold") session_lock(),
-        if (mode = "inspect" | mode = "hold" | mode = "nosave")
-            Wcl/session_auto_save(false),
-        if (mode != "inspect")
-            (fclose(fopen(gate /+ ".ready", "w")),
-             while (not(isfile?(gate /+ ".go")) & tries < 600)
-                (sleep(10), tries :+ 1),
-             if (tries = 600) error("Timeout")),
-        if (mode = "late") session_lock(),
+<? (let mode := $["mode"], tries := 0
+    in (if (mode = "next" | mode = "inspect")
+            fclose(fopen("/tmp/next.ready", "w")),
+        if (mode = "snapshot" | mode = "inspect") session_read_only()
+        else session_cookie(),
         let n := (if $SESSION["visits"] $SESSION["visits"] else 0)
-        in (if (mode = "late" | mode = "write") register("visits", n + 1),
-            printf("~A ~A", getpid(), n)))) ?>
+        in (if (mode = "next" | mode = "hold" | mode = "manual" | mode = "nosave")
+                register("visits", n + 1),
+            if (mode = "manual") session_save(),
+            if (mode = "nosave") Wcl/session_auto_save(false),
+            if (mode != "inspect" & mode != "next")
+                (fclose(fopen("/tmp/holder.ready", "w")),
+                 while (not(isfile?("/tmp/holder.go")) & tries < 600)
+                    (sleep(10), tries :+ 1),
+                 if (tries = 600) error("Timeout")),
+            printf("~A ~A", getpid(), $SESSION["visits"])))) ?>
