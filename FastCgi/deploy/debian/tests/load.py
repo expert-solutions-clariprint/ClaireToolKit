@@ -13,7 +13,7 @@ STRESS = argv[1:] == ["stress"]
 TOTAL = 800 if STRESS else 192
 
 
-def request(port, cookie=None, post=False):
+def request(port, cookie=None, post=False, with_pid=False):
     conn = HTTPConnection("127.0.0.1", port, timeout=10)
     headers = {"Cookie": cookie} if cookie else {}
     try:
@@ -26,6 +26,8 @@ def request(port, cookie=None, post=False):
         body = response.read().decode().strip()
         if response.status != 200:
             raise RuntimeError(f"{port}: HTTP {response.status}")
+        if with_pid:
+            pid, body = body.split(maxsplit=1)
         method, count, value = body.split()
         expected = ("POST", "yes") if post else ("GET", "no")
         if (method, value) != expected:
@@ -35,6 +37,8 @@ def request(port, cookie=None, post=False):
             for header in response.headers.get_all("Set-Cookie", []):
                 jar.load(header)
             cookie = jar["WCL_SESSION"].OutputString(attrs=[])
+        if with_pid:
+            return int(count), cookie, int(pid)
         return int(count), cookie
     finally:
         conn.close()
@@ -162,7 +166,10 @@ def sustained(name, port):
 
 ok = True
 frontends = [("Nginx", NGINX), ("Apache", APACHE)]
-if argv[1:] == ["sustained"]:
+if argv[1:2] == ["endurance"]:
+    from endurance import run_endurance
+    ok = run_endurance(request, {"nginx": NGINX, "apache": APACHE}[argv[2]], int(argv[3]))
+elif argv[1:] == ["sustained"]:
     for name, port in frontends:
         ok &= sustained(name, port)
 elif STRESS:

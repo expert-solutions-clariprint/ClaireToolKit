@@ -423,3 +423,79 @@ Les 413167 requêtes mesurées ont réussi. Aucun écart de session détecté.
 Sur ARM64, le débit Nginx baisse entre le début et la fin du passage.
 Le protocole utilise un ordre fixe et des ressources partagées. Il ne permet
 pas d’attribuer cette variation au frontal ou au serveur WCL.
+
+### Endurance et ressources WCL
+
+Une commande exécute dix minutes de charge sur un seul frontal. Les tests
+fonctionnels précèdent la mesure et le lanceur vérifie la file de 256.
+Chaque commande utilise un conteneur éphémère sans réseau externe.
+
+```sh
+sh FastCgi/deploy/debian/tests/run.sh arm64 endurance nginx
+sh FastCgi/deploy/debian/tests/run.sh arm64 endurance apache
+sh FastCgi/deploy/debian/tests/run.sh amd64 endurance nginx
+sh FastCgi/deploy/debian/tests/run.sh amd64 endurance apache
+```
+
+Le scénario reprend les 100 clients de la charge soutenue, dont 50
+partagent une session. Le script de test ajoute le PID du worker à la
+réponse uniquement dans le conteneur d’endurance. Les traces détaillées
+de WCL sont désactivées pendant la mesure. Chaque client alterne GET et
+POST sans pause. La charge commence à la libération de la barrière.
+Les appels en cours à 600 secondes se terminent avant le bilan.
+
+Pour conserver les mesures, rediriger la sortie standard vers un fichier.
+Les lignes préfixées par `baseline`, `sample` et `summary` contiennent
+un objet JSON après le premier espace. Les 60 échantillons regroupent les
+réponses terminées par tranche de 10 secondes. Le bilan inclut un relevé
+après les lectures de contrôle des sessions. Les histogrammes de latence
+utilisent des millisecondes arrondies. Seul le contrôle des incréments
+partagés garde un octet par valeur reçue sur la durée du test.
+
+| Champ | Mesure |
+|---|---|
+| `master`, `birth` | PID et instant de création du maître dans `/proc/PID/stat`, en ticks depuis le démarrage |
+| `rss_kib` | Mémoire résidente du maître en Kio, pages partagées comprises |
+| `fds` | Nombre d’entrées dans `/proc/PID/fd` du maître |
+| `cpu_pct` | Variation des temps utilisateur et système du maître et des enfants récupérés par waitpid, divisée par le temps écoulé. 100 % représente un cœur |
+| `workers` | Enfants directs visibles à l’instant du relevé. Le nombre varie au cours des remplacements |
+| `worker_pids` | PID distincts ayant produit une réponse valide dans la tranche. Un PID peut être réutilisé entre tranches |
+| `requests`, `rps`, `p95_ms` | Succès dans la tranche, succès par seconde et 95e centile des latences des succès |
+| `errors` | Nombre cumulé d’anomalies pendant la charge, puis détail par catégorie au bilan |
+
+Les relevés de mémoire et de descripteurs ciblent le processus durable.
+Ils ne couvrent pas les pics des enfants éphémères, le frontal HTTP ou le
+générateur. Les compteurs CPU des workers sont imputés lors de leur collecte.
+Les contrôles portent sur l’identité du maître, l’activité des clients,
+les erreurs de transport et HTTP, le contenu des réponses, la continuité
+des incréments et les compteurs persistés. Aucun seuil arbitraire de
+consommation des ressources ne détermine le succès du test.
+
+#### Résultats sur dix minutes
+
+Les [240 relevés CSV](endurance.csv) proviennent de quatre conteneurs
+lancés en parallèle sous Docker Desktop, avec 100 clients chacun.
+Le système x86_64 utilise Rosetta. Les quatre séries se partagent
+les ressources de la machine, contrairement aux passages successifs
+d’une minute. Le CPU indiqué est la moyenne des 60 tranches.
+
+| Linux | Frontal | Succès | Req/s | p95 (ms) | CPU (%) | RSS initiale → finale (Kio) | FD |
+|---|---|---:|---:|---:|---:|---:|---:|
+| ARM64 | Nginx | 455 481 | 759,0 | 231 | 188,4 | 19 216 → 30 480 | 4 |
+| ARM64 | Apache | 432 880 | 721,3 | 234 | 178,5 | 21 340 → 30 812 | 4 |
+| x86_64 | Nginx | 97 383 | 162,2 | 971 | 330,2 | 24 468 → 36 152 | 16 |
+| x86_64 | Apache | 92 986 | 154,8 | 1 017 | 318,4 | 17 992 → 29 720 | 16 |
+
+Les 1 078 730 requêtes ont réussi sans écart de session. Chaque maître a
+gardé son identité et le même nombre de descripteurs à chaque relevé.
+La RSS a augmenté, puis est restée constante sur les deux dernières minutes
+dans les quatre séries. Dans chaque tranche, autant de PID distincts que
+de réponses valides ont été observés. Sur ARM64, certains instantanés ont
+capté zéro enfant pendant le renouvellement, avec des réponses dans
+toutes les tranches.
+
+Le débit a baissé sur les quatre séries vers la troisième minute.
+Par exemple, Nginx sur ARM64 est passé de 1 614 req/s la première minute
+à 462 la cinquième, puis 590 la dernière. La cause reste indéterminée.
+Pour isoler cette baisse, rejouer les commandes séparément sur une machine
+dédiée en suivant aussi la charge et la fréquence CPU de l’hôte.

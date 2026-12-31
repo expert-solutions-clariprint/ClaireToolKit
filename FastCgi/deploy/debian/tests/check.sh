@@ -38,7 +38,7 @@ start() {
             set -- $command
         fi
         exec setpriv --reuid="$user" --regid="$group" --init-groups --no-new-privs "$@"
-    ) >/tmp/wcl.log 2>&1 &
+    ) >"$log" 2>&1 &
     pid=$!
     for i in $(seq 1 100); do
         if test -S "$runtime/wcl.sock"; then break; fi
@@ -53,6 +53,7 @@ stop() {
     test ! -e "$runtime/wcl.sock"
 }
 trap 'tail -20 /tmp/wcl.log; tail -10 /var/log/nginx/error.log; tail -10 /var/log/apache2/error.log' EXIT
+log=/tmp/wcl.log
 for port in 18089 18090; do
     url=http://127.0.0.1:$port/
     start
@@ -68,6 +69,11 @@ for port in 18089 18090; do
     stop
 done
 case ${1:-check} in
+    endurance)
+        depths=default
+        log=/dev/null
+        sed -i 's/printf("~A ~A ~A",/printf("~A ~A ~A ~A", getpid(),/' index.wcl
+        ;;
     load|sustained) depths=default ;;
     stress) depths=${2:-default} ;;
     matrix) depths="5 32 100 256" ;;
@@ -85,7 +91,11 @@ for depth in $depths; do
     actual=$(ss -xln | awk '$5 == "/run/wcl/wcl.sock" {print $4}')
     echo "depth=$depth Send-Q=$actual"
     test "$actual" = "$expected"
-    python3 /load.py "$1" || failed=1
+    if [ "$1" = endurance ]; then
+        setpriv --reuid="$user" --regid="$group" --init-groups python3 /load.py endurance "$2" "$pid" || failed=1
+    else
+        python3 /load.py "$1" || failed=1
+    fi
     stop
 done
 test "$failed" = 0
