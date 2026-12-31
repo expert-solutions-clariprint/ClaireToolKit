@@ -4,6 +4,7 @@ import json
 import socket
 import struct
 import subprocess
+import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from math import ceil
@@ -93,9 +94,11 @@ def measure(proc, address, clients, depth):
     return not errors
 
 
-def run(address):
+def run(address, requested):
     unix = address == UNIX
     args = ["-unix-socket", UNIX] if unix else ["-listen", str(PORT)]
+    if requested is not None:
+        args += ["-listen-queue-depth", str(requested)]
     proc = subprocess.Popen(["casper", "-maxchild", "5", *args, "-casper"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -111,6 +114,8 @@ def run(address):
         else:
             raise RuntimeError("No listening socket")
         depth = int(match[0][3 if unix else 2])
+        if depth != (requested or 5):
+            raise RuntimeError(f"Requested {requested}, kernel reports {depth}")
         probe = exchange(address, b"probe")
         if probe[0] != "ok":
             raise RuntimeError(probe)
@@ -131,6 +136,13 @@ def run(address):
 
 
 if __name__ == "__main__":
-    success = run(UNIX)
-    success &= run(("127.0.0.1", PORT))
+    for invalid in ("0", "-1", "abc", "12x", "1000000000"):
+        result = subprocess.run(["casper", "-qonerror", "-listen-queue-depth", invalid, "-q"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5)
+        if result.returncode != 1 or b"-listen-queue-depth" not in result.stdout:
+            raise RuntimeError(f"Unexpected validation result for {invalid}")
+    success = True
+    for requested in ((5, 32, 100, 256) if sys.argv[1:] == ["matrix"] else (None,)):
+        success &= run(UNIX, requested)
+        success &= run(("127.0.0.1", PORT), requested)
     raise SystemExit(0 if success else 1)

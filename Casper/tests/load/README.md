@@ -73,3 +73,55 @@ Un essai préliminaire fermait le côté écriture du client immédiatement
 après envoi et a rencontré des réinitialisations TCP. Les deux passages
 de référence suivent le comportement de mod_wcl et conservent le côté
 écriture ouvert pendant la lecture. Le lien causal reste à établir.
+
+## Comparer les profondeurs de la file système
+
+```sh
+sh Casper/tests/load/run.sh arm64 matrix
+sh Casper/tests/load/run.sh amd64 matrix
+```
+
+Le mode `matrix` relance Casper pour chaque couple profondeur et transport.
+Il passe successivement 5, 32, 100 et 256 à `-listen-queue-depth`, avec
+les mêmes clients et les mêmes nombres de requêtes qu’auparavant.
+Le mode sans argument supplémentaire omet cette option et attend 5.
+Les deux modes contrôlent le rejet des valeurs invalides et vérifient
+la profondeur réellement appliquée avec `ss` avant chaque série.
+
+### Mesures après ajout de l’option
+
+Deux passages sur Docker Desktop, chacun dans l’ordre ARM64 puis x86_64
+émulé. Les [192 relevés](matrix.csv) comprennent 3 984 appels par ligne
+du tableau ci-dessous. Les débordements sont des événements TCP.
+Les deux dernières colonnes donnent les p95 de bout en bout à 200 clients
+en millisecondes, pour chaque passage.
+
+| Linux | Socket | File | Succès | Connexions ≥ 1 s | Débordements | p95 1 | p95 2 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| arm64 | tcp | 5 | 3984 | 47 | 53 | 372.78 | 364.48 |
+| arm64 | tcp | 32 | 3984 | 0 | 0 | 367.6 | 377.19 |
+| arm64 | tcp | 100 | 3984 | 0 | 0 | 424.97 | 390.74 |
+| arm64 | tcp | 256 | 3984 | 0 | 0 | 367.58 | 382.94 |
+| arm64 | unix | 5 | 3984 | 0 | — | 364.85 | 382.77 |
+| arm64 | unix | 32 | 3984 | 0 | — | 365.42 | 371.27 |
+| arm64 | unix | 100 | 3984 | 0 | — | 448.4 | 383.96 |
+| arm64 | unix | 256 | 3984 | 0 | — | 363.89 | 376.81 |
+| amd64 | tcp | 5 | 3984 | 97 | 139 | 486.48 | 401.95 |
+| amd64 | tcp | 32 | 3984 | 0 | 0 | 449.44 | 459.0 |
+| amd64 | tcp | 100 | 3984 | 0 | 0 | 455.86 | 538.75 |
+| amd64 | tcp | 256 | 3984 | 0 | 0 | 470.83 | 507.27 |
+| amd64 | unix | 5 | 3984 | 0 | — | 446.65 | 463.18 |
+| amd64 | unix | 32 | 3984 | 0 | — | 424.64 | 472.5 |
+| amd64 | unix | 100 | 3984 | 0 | — | 451.6 | 454.78 |
+| amd64 | unix | 256 | 3984 | 0 | — | 521.59 | 470.21 |
+
+Les 63 744 réponses sont valides et tous les pics de concurrence ont été
+atteints. À 5, Linux comptabilise 192 débordements TCP et 144 connexions
+ont pris au moins une seconde. Les trois profondeurs supérieures éliminent
+ces deux phénomènes sur les deux passages. Aucun avantage systématique
+de 100 ou 256 sur 32 ne ressort des p95 à 200 clients.
+
+La profondeur de 32 est la plus petite valeur testée sans débordement.
+Le défaut de Casper reste 5 pendant cette étude. À 256, le maître peut
+toujours atteindre 204 descripteurs sur ARM64 et 207 sur x86_64 en Unix.
+Le dimensionnement de la liste applicative pending reste à étudier séparément.

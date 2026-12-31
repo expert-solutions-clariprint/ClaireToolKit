@@ -4,7 +4,7 @@
 (use_module("Wcl"))
 
 Casper :: module(
-	uses = list(Wcl),
+	uses = list(Wcl, FastCgi),
 	made_of = list("main.cl", "<pwd.h>"),
 	source = "source",
 	version = "v1.1.0")

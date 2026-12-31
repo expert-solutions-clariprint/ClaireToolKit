@@ -13,10 +13,30 @@ timeouts, and delegates each request to a child process.
 | `-allow-ip <mask>` | Filters connections according to an IP address mask |
 | `-listen <port>` | Listening port (default: `10000`) |
 | `-unix-socket <path>` | Listens on a UNIX domain socket |
+| `-listen-queue-depth <n>` | Requested kernel listen backlog for TCP or Unix sockets (default 5) |
 | `-maxchild <n>` | Maximum number of simultaneous child processes (`0` = debug mode without forking) |
 | `-timeout <ms>` | Maximum request duration before stopping the child (default: `30000`) |
 | `-log-file <path>` | Log file |
 | `-pid-file <path>` | Writes the parent process PID to a file |
+
+## Listener configuration
+
+For example, to request a backlog of 256 with up to five children, choose
+one of the following commands after installing the Casper binary.
+
+```sh
+casper -listen 10000 -listen-queue-depth 256 -maxchild 5 -casper
+casper -unix-socket /run/casper/app.sock -listen-queue-depth 256 -maxchild 5 -casper
+```
+
+The Unix socket directory must exist and be writable by Casper. Use a
+dedicated path. Casper removes an existing socket file at startup.
+The option accepts a positive integer of up to nine digits. Linux may cap
+the value at `net.core.somaxconn`. Check Send-Q with `ss -ltn` or `ss -xln`.
+The backlog covers connections waiting for acceptance. It does not bound
+Casper’s list of accepted sockets or change the number of children.
+Rebuild FastCgi before Casper when updating an existing installation.
+The shared option parser keeps the FastCGI default of 256.
 
 ## Behavior
 
