@@ -1,5 +1,7 @@
 """Contrats HTTP du démonstrateur FastCGI, sans dépendance Python externe."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import os
 import unittest
 from http.client import HTTPConnection
@@ -9,7 +11,7 @@ PORT = int(os.environ["WCL_PORT"])
 
 
 class WclTests(unittest.TestCase):
-    def request(self, path, cookie=None, body=None, content_type=None):
+    def request(self, path, cookie=None, body=None, content_type=None, status=200):
         headers = {"Host": "tests.local"}
         if cookie:
             headers["Cookie"] = cookie
@@ -20,7 +22,7 @@ class WclTests(unittest.TestCase):
             conn.request("GET" if body is None else "POST", path, body, headers)
             response = conn.getresponse()
             data = response.read()
-            self.assertEqual(response.status, 200)
+            self.assertEqual(response.status, status)
             self.assertNotIn(b"Wcl debugger", data[:512])
             return response.headers, data
         finally:
@@ -65,6 +67,62 @@ class WclTests(unittest.TestCase):
         self.assertEqual(theme["path"], "/")
         self.assertEqual(self.request("/cookie.wcl", "theme=" + theme.value)[1].strip(), b"dark")
         self.assertEqual(self.request("/cookie.wcl")[1].strip(), b"default")
+
+    def parallel(self, count, task):
+        start = Barrier(count, timeout=5)
+
+        def worker(index):
+            start.wait()
+            return task(index)
+
+        with ThreadPoolExecutor(max_workers=count) as pool:
+            return list(pool.map(worker, range(count)))
+
+    def test_parallel_requests(self):
+        def fetch(index):
+            _, body = self.request(f"/parallel.wcl?id={index + 1}")
+            echo, pid, ready = map(int, body.split())
+            self.assertEqual(echo, index + 1)
+            self.assertGreaterEqual(ready, 5)
+            return pid
+
+        self.assertEqual(len(set(self.parallel(10, fetch))), 10)
+
+    def test_parallel_clients(self):
+        clients = [self.visit(1) for _ in range(5)]
+        self.assertEqual(len(set(clients)), 5)
+        for expected in (2, 3):
+            def increment(i):
+                headers, body = self.request("/session.wcl?wait=1", clients[i])
+                self.assertEqual(int(body), expected)
+                self.assertEqual(headers["Set-Cookie"].split(";")[0], clients[i])
+            self.parallel(5, increment)
+
+    def test_shared_session_updates(self):
+        cookie = self.visit(1)
+
+        def increment(_):
+            return int(self.request("/session.wcl?wait=1", cookie)[1])
+
+        counts = self.parallel(5, increment)
+        final = int(self.request("/session.wcl", cookie)[1])
+        self.assertEqual((sorted(counts), final), ([2, 3, 4, 5, 6], 7))
+
+    def test_large_response(self):
+        headers, body = self.request("/large.wcl")
+        self.assertEqual(headers["Content-Type"], "application/octet-stream")
+        expected = b"0123456789abcdef" * 65536 + b"END"
+        self.assertEqual(len(body), len(expected))
+        self.assertTrue(body == expected, "Flux volumineux altéré")
+
+    def test_http_errors(self):
+        self.request("/absent", status=404)
+        self.request("/file.wcl", body=b"x" * (1024 * 1024 + 1), status=413)
+        for code, expected in [(400, b"invalid"), (500, b"internal")]:
+            with self.subTest(status=code):
+                _, body = self.request(f"/status.wcl?code={code}", status=code)
+                self.assertEqual(body.strip(), expected)
+        self.visit(1)
 
     def test_file_roundtrip(self):
         boundary = "WclTestBoundary42"

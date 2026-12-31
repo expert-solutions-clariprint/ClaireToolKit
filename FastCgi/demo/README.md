@@ -52,7 +52,7 @@ sh tests/run.sh
 ```
 
 Le lanceur crée un projet Compose temporaire avec un port local attribué
-par Docker. Il reprend les vérifications de `test.sh`, puis exécute six tests
+par Docker. Il reprend les vérifications de `test.sh`, puis exécute onze tests
 Python sans bibliothèque externe. Les scripts WCL de test sont montés en
 lecture seule dans cette pile uniquement. Les données de session et les
 fichiers envoyés restent en mémoire dans le conteneur WCL. Le lanceur retire
@@ -68,3 +68,35 @@ les conteneurs et le réseau de test à la sortie, même après un échec.
 
 Le test de destruction vérifie la disparition des données enregistrées.
 Il ne vérifie pas le renouvellement de l’identifiant de session.
+
+### Concurrence, volume et erreurs HTTP
+
+- Dix clients partent ensemble sur dix connexions. Chaque traitement crée
+  un marqueur dans le répertoire temporaire et attend au plus 100 pauses
+  de 10 ms pour voir cinq arrivées. Le premier à répondre doit avoir vu
+  les cinq marqueurs. Le test vérifie les dix identifiants de requête et
+  dix PID distincts, conformément au modèle actuel d’un enfant par connexion.
+  Relancer avec `sh tests/run.sh` pour repartir avec un répertoire vide.
+- Cinq clients avec des cookies distincts incrémentent chacun leur compteur
+  deux fois, en parallèle. Un second scénario partage un cookie entre cinq
+  requêtes. Le script de test attend 250 ms après la lecture du compteur
+  pour rendre le chevauchement reproductible.
+- La réponse de 1 048 579 octets est comparée intégralement, marqueur final
+  inclus. Comme pour le fichier binaire, ne pas ajouter de saut de ligne
+  après la balise de fermeture WCL.
+- Nginx produit les réponses 404 et 413 (corps supérieur à 1 Mio).
+  WCL émet explicitement les statuts 400 et 500. Le test contrôle leurs
+  corps et vérifie ensuite qu’une requête normale aboutit. Ce scénario
+  ne simule pas une exception WCL non interceptée.
+
+### Anomalie reproduite sur CLAIRE 3.8.1 sous Linux amd64
+
+Le test strict `test_shared_session_updates` échoue. Après une première
+visite à 1, cinq requêtes lisent 1 et renvoient toutes 2. La visite suivante
+renvoie 3 au lieu de 7. Le test conserve le résultat attendu et le lanceur
+renvoie un code non nul tant que cette perte de mises à jour persiste.
+
+Dans `Wcl/source/session.cl`, `session_start` ferme le fichier après lecture.
+`session_save` le rouvre en écriture avant de prendre le verrou. Les verrous
+ne couvrent donc pas toute la séquence de lecture, modification et sauvegarde
+du compteur dans ce scénario. La correction reste à valider séparément.
