@@ -11,6 +11,9 @@
 
 CASPER?:boolean := false
 TRACE_PENDING?:boolean := false
+MAX_PENDING:integer := 256
+PENDING_TIMEOUT:integer := 5000
+Pending :: tuple(socket, integer) // connection and monotonic enqueue time in ms
 
 ALLOWED:string := "*"           //<sb> subset of acceptable connection address
 LISTEN_PORT:integer := 10000    //<sb> the port on which the parent server listen
@@ -68,6 +71,20 @@ SIGTERM?:boolean := false
 /*********************************************************************/
 /** server initialization                                            */
 /*********************************************************************/
+
+option_usage(self:{"-max-pending"}) : tuple(string,string,string) ->
+    tuple("Queue capacity", "-max-pending <n>", "Maximum accepted sockets waiting for a child (default 256).")
+
+option_usage(self:{"-pending-timeout"}) : tuple(string,string,string) ->
+    tuple("Queue timeout", "-pending-timeout <ms>", "Maximum wait before dispatch in milliseconds (default 5000).")
+
+[queue_argument(l:list) : integer ->
+    (if (not(l) | length(l[1]) > 9 | not(digit?(l[1])) | integer!(l[1]) < 1)
+        invalid_option_argument(),
+     let n := integer!(l[1]) in (l << 1, n))]
+
+[option_respond(self:{"-max-pending"}, l:list) : void -> MAX_PENDING := queue_argument(l)]
+[option_respond(self:{"-pending-timeout"}, l:list) : void -> PENDING_TIMEOUT := queue_argument(l)]
 
 option_usage(self:{"-trace-pending"}) : tuple(string,string,string) ->
 	tuple("Pending queue", "-trace-pending", "Trace queue transitions to stderr using monotonic time.")
@@ -297,12 +314,47 @@ NULL_CHAR :: make_string(1,'\0')
                 (int)delta, (int)depth, (int)active);
     }")]
 
+[queue_time() : integer ->
+    let ticks := 0
+    in (externC("{
+        struct timespec t;
+        if (clock_gettime(CLOCK_MONOTONIC, &t)) Cerrorno(74,_string_(\"clock_gettime\"),0);
+        ticks = (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+    }"), ticks)]
+
+// Never block the master on an overloaded or disconnected CGI client.
+[reject_pending(c:socket, expired?:boolean) : void ->
+    (if TRACE_PENDING?
+        (if expired? printf(stderr, "CASPER_REJECT timeout\n")
+         else printf(stderr, "CASPER_REJECT full\n")),
+     externC("{
+        static const char msg[] = \"Status: 503 Service Unavailable\\r\\nContent-Type: text/plain\\r\\nContent-Length: 0\\r\\n\\r\\n\";
+        #ifdef MSG_NOSIGNAL
+        (void)send(c->fd, msg, sizeof(msg)-1, MSG_DONTWAIT | MSG_NOSIGNAL);
+        #elif defined(SO_NOSIGPIPE)
+        int yes = 1;
+        if (!setsockopt(c->fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof(yes)))
+            (void)send(c->fd, msg, sizeof(msg)-1, MSG_DONTWAIT);
+        #endif
+        (void)shutdown(c->fd, SHUT_WR);
+     }"),
+     fclose(c))]
+
+// Equal budgets and FIFO order mean that expired entries form a prefix.
+[expire_pending(pending:list[Pending], active:integer) : void ->
+    while (pending & queue_time() - pending[1][2] >= PENDING_TIMEOUT)
+        let item := pending[1]
+        in (pending :delete item,
+            if TRACE_PENDING? trace_pending(-1, length(pending), active),
+            reject_pending(item[1], true))]
+
 //<sb> fork as much as possible children (MAX_CHILD)
 // and process the request from the child
-[process_pending(s:listener, server_closed?:boolean, pending:list[port], children:list[Child]) : void ->
-	while (pending & (MAX_CHILD = 0 | length(children) < MAX_CHILD))
-		let c := pending[1]
-		in (pending :delete c, //<sb> we found a slot for this child, remove from the pending list
+[process_pending(s:listener, server_closed?:boolean, pending:list[Pending], children:list[Child]) : void ->
+	while (pending & (expire_pending(pending, length(children)), pending) &
+           (MAX_CHILD = 0 | length(children) < MAX_CHILD))
+		let item := pending[1], c := item[1]
+		in (pending :delete item, //<sb> we found a slot for this child, remove from the pending list
 			if TRACE_PENDING? trace_pending(-1, length(pending), length(children)),
 			try
 				(if (not(DEBUG_MODE?) & forker?())
@@ -319,7 +371,7 @@ NULL_CHAR :: make_string(1,'\0')
 						signal(SIGTERM, SIG_DFL)),
 					//<sb> we first close any parent socket we don't use
 					if not(server_closed?) fclose(s),
-					for o in pending fclose(o),
+					for o in pending fclose(o[1]),
 					//<sb> then we free parent pointers
 					shrink(pending, 0),
 					shrink(children, 0),
@@ -359,7 +411,7 @@ NULL_CHAR :: make_string(1,'\0')
 				else server!("", LISTEN_PORT, depth)),
 		closed? := false,
 		children := list<Child>(),
-		pending := list<port>()
+		pending := list<Pending>()
 	in (if (length(UNIX_SOCKET) > 0)
 			printf("**** CASPER: start server on UNIX domain socket ~A\n", UNIX_SOCKET)
 		else
@@ -377,8 +429,10 @@ NULL_CHAR :: make_string(1,'\0')
 				not((SIGHUP? | SIGTERM?) & closed? & not(pending) & not(children))) //<sb> SIGHUP/SIGTERM raised, wait for all termination
 			(if not(SIGHUP? | SIGTERM?)
 				(when c := some_connection(s)
-				in (pending :add c,
-					if TRACE_PENDING? trace_pending(1, length(pending), length(children))))
+				in (expire_pending(pending, length(children)),
+                    if (length(pending) >= MAX_PENDING) reject_pending(c as socket, false)
+                    else (pending :add tuple(c as socket, queue_time()),
+                          if TRACE_PENDING? trace_pending(1, length(pending), length(children)))))
 			else if not(closed?)
 				(//<sb> SIGHUP/SIGTERM raised, do not accept any more connection and close server socket
 				printf("**** ~A raised\nWait for ~S pending and ~S children\n",
@@ -401,7 +455,7 @@ NULL_CHAR :: make_string(1,'\0')
 				for c in children
 					try kill(c[1]) //<sb> kill perform waitpid
 					catch any none),
-			for c in pending fclose(c),
+			for entry in pending fclose(entry[1]),
 			if not(closed?) fclose(s),
 			exit(3)),
 		

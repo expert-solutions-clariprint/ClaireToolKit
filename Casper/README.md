@@ -40,16 +40,39 @@ Casper’s list of accepted sockets or change the number of children.
 Rebuild FastCgi before Casper when updating an existing installation.
 Casper and FastCgi share the option parser and the default value.
 
+## Limiting the application queue
+
+After accept, Casper queues sockets in FIFO order until a child slot is
+available. TCP and Unix sockets use the same defaults.
+
+```sh
+casper -listen 10000 -maxchild 5 -max-pending 256 -pending-timeout 5000 -casper
+```
+
+- `-max-pending` limits waiting sockets, excluding running children.
+  When the queue is full, the newest connection is refused.
+- `-pending-timeout` sets the wait in milliseconds from insertion into
+  the queue. It excludes time in the kernel backlog and child execution.
+  The master checks monotonic time before admission and dispatch, even
+  when all children are busy. Expiry continues during graceful shutdown.
+  Actual notification can lag until the master next checks the queue.
+
+Both options take positive decimal integers of up to nine digits.
+Choose a capacity that leaves file descriptors available for the listener
+and other files. On refusal or expiry the master skips WCL, attempts a
+nonblocking CGI `Status: 503 Service Unavailable` response and closes the
+socket. A peer may see a reset instead, especially with unread input.
+
 ## Observing the application queue
 
 Use `-trace-pending` for short diagnostic runs. The master emits one line
-when it queues a connection and one when it removes it before dispatch.
+when it queues a connection and one when it removes it for dispatch or expiry.
 The format is `CASPER_PENDING monotonic_ns delta depth children`. The
 delta is +1 or -1. Depth is the actual list length after the change.
 The last field counts tracked child processes, including any that have
 exited but have not yet been collected. Normal logs may also use stderr.
-Tracing adds synchronous writes and can affect timing. No queue limit or
-expiry is applied. See [measurements and methodology](tests/load/README.md#instrumentation-de-pending).
+Tracing adds synchronous writes and can affect timing. Rejections emit
+`CASPER_REJECT full` without insertion or `CASPER_REJECT timeout` after removal. See [measurements and methodology](tests/load/README.md#instrumentation-de-pending).
 
 ## Behavior
 

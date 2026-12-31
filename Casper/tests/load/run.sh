@@ -5,13 +5,17 @@ arch=${1:-arm64}
 case "$arch" in arm64|amd64) ;; *) echo "Usage: sh run.sh [arm64|amd64]" >&2; exit 2 ;; esac
 mode=${2:-default}
 case "$mode" in
-    default|matrix|pending) target=casper-load ;;
+    default|matrix|pending|limits) target=casper-load ;;
     schedule) target=casper-schedule ;;
-    *) echo "Expected default, matrix, pending or schedule" >&2; exit 2 ;;
+    *) echo "Expected default, matrix, pending, limits or schedule" >&2; exit 2 ;;
 esac
 image="casper-load-$arch:$$"
 docker build --platform "linux/$arch" --build-context compiler_src=FastCgi/demo/compiler \
     -f FastCgi/demo/Dockerfile --target "$target" -t "$image" .
 trap 'docker image rm "$image" >/dev/null' EXIT
 docker run --network none --rm --platform "linux/$arch" "$image" timeout 240 sh -ec \
-    'uname -m; casper -qonerror -f test.cl -q; python3 -B -m unittest discover -s load; exec python3 -u load/bench.py "$1"' sh "$mode"
+    'uname -m
+     casper -qonerror -f test.cl -q
+     python3 -B -m unittest discover -s load
+     if [ "$1" = limits ]; then exec python3 -u load/limits.py; fi
+     exec python3 -u load/bench.py "$1"' sh "$mode"

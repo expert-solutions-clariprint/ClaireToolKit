@@ -220,8 +220,8 @@ Dans [la boucle du maître](../../source/main.cl), la vérification des enfants
 et la distribution suivent `some_connection`, qui appelle `select?(10)`.
 En l’absence de nouvelle connexion, cette étape peut retarder la collecte.
 Les mesures ne séparent pas ce délai du temps pendant lequel les enfants
-travaillent. Le timeout actuel suit les enfants déjà lancés. Aucune limite
-ni expiration de la file applicative n’a été introduite.
+travaillent. Lors de cette campagne, seul le temps des enfants déjà lancés était
+limité. La file applicative était encore sans limite ni expiration.
 
 ## Ordonnancement du maître
 
@@ -319,3 +319,44 @@ ne couvrirait que les fins déjà survenues. Une expérience ultérieure devrait
 aussi mesurer le réveil du maître lorsqu’un enfant termine en cours de
 sélection, en surveillant le coût CPU et le comportement à vide. Aucun
 autre délai ni mécanisme de réveil n’a été testé ici.
+
+## Limitation et expiration de pending
+
+```sh
+sh Casper/tests/load/run.sh arm64 limits
+sh Casper/tests/load/run.sh amd64 limits
+```
+
+La capacité initiale de 256 laisse une marge au-dessus du pic de 200
+connexions observé. Le délai de 5 000 ms dépasse les p95 de la campagne
+précédente. Ces réglages sont à adapter au budget de descripteurs et aux
+délais du frontal. Ils sont indépendants du backlog et de la durée maximale
+d’exécution d’un enfant. La boucle conserve son ordre et `select?(10)`.
+
+Sur socket Unix puis TCP, le client réserve l’unique enfant en différant
+l’envoi de son environnement CGI. Avec `-max-pending 2`, deux connexions
+attendent et les 25 suivantes doivent recevoir un statut CGI 503. Le test
+contrôle les descripteurs du maître, l’ordre de traitement et la reprise.
+Avec `-pending-timeout 150`, il vérifie l’expiration sans libérer l’enfant,
+en fonctionnement normal puis pendant les arrêts par SIGTERM et SIGHUP.
+La fenêtre de mesure côté client va de 145 ms à moins d’une seconde pour
+tolérer la granularité de l’horloge et l’ordonnancement. Douze cas vérifient
+le rejet des arguments absents ou invalides.
+
+Une expiration produit une sortie de file (-1) puis `CASPER_REJECT timeout`.
+Un refus immédiat produit uniquement `CASPER_REJECT full`. Un retour à zéro
+de la profondeur ne garantit donc pas que chaque requête a été traitée.
+
+### Validation sous Docker Linux
+
+Les trois passages de `limits` par architecture ont réussi. Les campagnes
+`default` et `pending` utilisent les réglages par défaut sur Unix et TCP,
+avec jusqu’à 200 clients. Le pic et le maximum proviennent de `pending`.
+
+| Architecture | Succès default | Succès pending | Pic | Attente maximale |
+|---|---:|---:|---:|---:|
+| ARM64 | 3 984 / 3 984 | 7 968 / 7 968 | 200 | 1 294 ms |
+| x86_64 | 3 984 / 3 984 | 7 968 / 7 968 | 200 | 1 458 ms |
+
+Certaines exécutions se sont chevauchées sur le même hôte. Ces chiffres
+servent à vérifier le fonctionnement, sans comparer les performances.
