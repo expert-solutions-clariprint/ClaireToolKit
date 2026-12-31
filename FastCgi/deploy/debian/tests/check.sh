@@ -3,6 +3,7 @@ set -eu
 uname -m
 systemd-analyze verify /etc/systemd/system/wcl.service
 nginx -t
+apache2ctl configtest
 
 # Docker has no system manager here. Mirror the simple directives of the
 # shipped unit and run its actual commands with the configured identity.
@@ -15,6 +16,7 @@ state=/var/lib/$(setting StateDirectory)
 install -d -o "$user" -g "$group" -m "$(setting RuntimeDirectoryMode)" "$runtime"
 install -d -o "$user" -g "$group" -m "$(setting StateDirectoryMode)" "$state"
 nginx
+apache2ctl start
 cd "$(setting WorkingDirectory)"
 start() {
     (
@@ -36,19 +38,22 @@ stop() {
     wait "$pid"
     test ! -e "$runtime/wcl.sock"
 }
-trap 'tail -20 /tmp/wcl.log; tail -10 /var/log/nginx/error.log' EXIT
-url=http://127.0.0.1:18089/
-start
-test "$(curl -fsS -c /tmp/cookies "$url")" = 'GET 1 no'
-test "$(curl -fsS -b /tmp/cookies -d test=1 "$url")" = 'POST 2 yes'
-test "$(curl -sS -o /dev/null -w '%{http_code}' "${url}index.wcl")" = 404
-test "$(curl -sS -o /dev/null -w '%{http_code}' "${url}other")" = 404
-/bin/kill -HUP "$pid"
-test "$(curl -fsS -b /tmp/cookies "${url}?test=1")" = 'GET 3 yes'
-stop
-start
-test "$(curl -fsS -b /tmp/cookies "$url")" = 'GET 4 no'
-stop
+trap 'tail -20 /tmp/wcl.log; tail -10 /var/log/nginx/error.log; tail -10 /var/log/apache2/error.log' EXIT
+for port in 18089 18090; do
+    url=http://127.0.0.1:$port/
+    start
+    test "$(curl -fsS -c /tmp/cookies "$url")" = 'GET 1 no'
+    test "$(curl -fsS -b /tmp/cookies -d test=1 "$url")" = 'POST 2 yes'
+    test "$(curl -sS -o /dev/null -w '%{http_code}' "${url}index.wcl")" = 404
+    test "$(curl -sS -o /dev/null -w '%{http_code}' "${url}other")" = 404
+    /bin/kill -HUP "$pid"
+    test "$(curl -fsS -b /tmp/cookies "${url}?test=1")" = 'GET 3 yes'
+    stop
+    start
+    test "$(curl -fsS -b /tmp/cookies "$url")" = 'GET 4 no'
+    stop
+done
+apache2ctl stop
 nginx -s quit
 trap - EXIT
-echo 'WCL + Nginx OK (socket, GET, POST, 404, HUP, TERM, session après redémarrage)'
+echo 'WCL + Nginx + Apache OK (socket, GET, POST, 404, HUP, TERM, session après redémarrage)'

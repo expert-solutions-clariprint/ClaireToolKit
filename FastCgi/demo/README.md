@@ -239,4 +239,4 @@ La commande ciblée `sh tests/run.sh --sessions` ne provoque pas ces arrêts.
 
 ## Déploiement Linux
 
-Voir le [guide Nginx et systemd pour Debian](../deploy/debian/README.md) pour exporter le binaire et installer le service avec un socket Unix.
+Voir le [guide Apache, Nginx et systemd pour Debian](../deploy/debian/README.md) pour exporter le binaire et installer le service avec un socket Unix.

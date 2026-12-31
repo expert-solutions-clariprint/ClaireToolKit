@@ -1,6 +1,6 @@
 [Unit]
 Description=Validate WCL boot and recovery in a disposable virtual machine
-After=nginx.service wcl.service
+After=nginx.service apache2.service wcl.service
 
 [Service]
 Type=oneshot

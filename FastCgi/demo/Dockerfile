@@ -48,11 +48,14 @@ COPY --from=builder /usr/local/bin/wcl-demo /wcl
 FROM runtime AS linux-check
 USER root
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    systemd nginx curl util-linux procps && useradd --system --no-create-home --home-dir /srv/wcl \
+    systemd nginx apache2 curl util-linux procps && useradd --system --no-create-home --home-dir /srv/wcl \
     --gid www-data --shell /usr/sbin/nologin wcl
 COPY --from=builder /usr/local/bin/wcl-demo /usr/local/bin/wcl
 COPY FastCgi/deploy/debian/wcl.service /etc/systemd/system/
 COPY FastCgi/deploy/debian/wcl.conf /etc/nginx/conf.d/
+COPY FastCgi/deploy/debian/wcl-apache.conf /etc/apache2/sites-available/
+RUN a2enmod proxy_fcgi && a2dissite 000-default && a2ensite wcl-apache && \
+    sed -i '/^Listen 80$/d' /etc/apache2/ports.conf && echo 'ServerName localhost' >> /etc/apache2/apache2.conf
 COPY FastCgi/deploy/debian/tests/index.wcl /srv/wcl/
 COPY FastCgi/deploy/debian/tests/check.sh /check.sh
 CMD ["sh", "/check.sh"]
@@ -62,7 +65,7 @@ FROM linux-check AS boot-root
 ARG TARGETARCH
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     systemd-sysv udev initramfs-tools "linux-image-cloud-$TARGETARCH" && \
-    rm -rf /var/lib/apt/lists/* && systemctl enable wcl.service nginx.service
+    rm -rf /var/lib/apt/lists/* && systemctl enable wcl.service nginx.service apache2.service
 COPY FastCgi/deploy/debian/tests/boot.service /etc/systemd/system/
 COPY FastCgi/deploy/debian/tests/boot.sh /boot-check.sh
 RUN systemctl enable boot.service
