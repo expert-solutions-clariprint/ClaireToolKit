@@ -5,8 +5,8 @@ arch=${1:-arm64}
 case "$arch" in arm64|amd64) ;; *) echo "Usage: sh tests/run.sh [arm64|amd64]" >&2; exit 2 ;; esac
 case ${2:-check} in
     check) target=linux-check; limit=45 ;;
-    load|matrix|stress) target=linux-load; limit=240 ;;
-    *) echo "Usage: sh tests/run.sh [arm64|amd64] [check|load|matrix|stress]" >&2; exit 2 ;;
+    load|matrix|stress|sustained) target=linux-load; limit=240 ;;
+    *) echo "Usage: sh tests/run.sh [arm64|amd64] [check|load|matrix|stress|sustained]" >&2; exit 2 ;;
 esac
 case ${2:-check}:${3:-} in
     *:) ;;

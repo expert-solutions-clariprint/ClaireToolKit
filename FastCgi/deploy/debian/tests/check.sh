@@ -68,7 +68,7 @@ for port in 18089 18090; do
     stop
 done
 case ${1:-check} in
-    load) depths=default ;;
+    load|sustained) depths=default ;;
     stress) depths=${2:-default} ;;
     matrix) depths="5 32 100 256" ;;
     *) depths="" ;;

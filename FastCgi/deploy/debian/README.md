@@ -372,3 +372,54 @@ Les essais comparatifs restent stricts et renvoient un code non nul en cas
 de saturation. À 5, la matrice reproduit 128 erreurs 502 sur ARM64 et 381
 sur x86_64. À 32, 100 et 256, elle passe jusqu’à 24 clients. À 200 clients,
 `stress 100` reproduit 221 erreurs 502 sur ARM64 et 825 sur x86_64 sous Nginx.
+
+### Charge soutenue
+
+```sh
+sh FastCgi/deploy/debian/tests/run.sh arm64 sustained
+sh FastCgi/deploy/debian/tests/run.sh amd64 sustained
+```
+
+Chaque commande vérifie la file par défaut de 256 puis sollicite Nginx
+pendant 60 secondes et Apache pendant 60 secondes, sur le même service
+WCL à cinq workers. Exécuter les architectures successivement pour éviter
+la concurrence entre les deux bancs de mesure.
+
+Les 100 clients partent ensemble. Cinquante utilisent un cookie commun,
+les cinquante autres ont chacun leur session. Chaque client alterne GET et
+POST, avec une nouvelle connexion par appel et sans pause entre deux
+réponses. Le débit dépend donc du temps de réponse. Les créations de session
+et les lectures de contrôle sont hors mesure.
+
+Le rapport regroupe les appels par tranche de 10 secondes selon leur heure
+de départ. Il indique le nombre de succès sur le total, le débit de succès
+et le p95 des latences des réponses valides. Le débit global inclut le temps
+nécessaire pour terminer les dernières requêtes. Le lanceur échoue en cas
+d’erreur HTTP ou de transport, de réponse invalide, de client inactif, de
+tranche vide ou d’écart dans les incréments et les compteurs persistés.
+
+Le générateur et les deux frontaux partagent le conteneur. Le test conserve
+les mesures en mémoire et les traces WCL dans le conteneur jusqu’à sa
+suppression. Ce contrôle d’une minute par frontal ne mesure pas l’endurance
+sur plusieurs heures.
+
+#### Mesures avec la file par défaut de 256
+
+Un passage sous Docker Desktop. Chaque cellule donne le débit de succès
+en requêtes/s puis la latence p95 en millisecondes.
+
+| Temps | ARM64 Nginx | ARM64 Apache | x86_64 émulé Nginx | x86_64 émulé Apache |
+|---|---:|---:|---:|---:|
+| 0–10 s | 3693.8 / 29.92 | 2774.1 / 37.64 | 526.4 / 200.10 | 519.1 / 210.47 |
+| 10–20 s | 3108.5 / 33.85 | 2978.3 / 35.95 | 516.2 / 201.42 | 514.1 / 201.09 |
+| 20–30 s | 2989.8 / 35.65 | 2720.1 / 37.83 | 516.8 / 201.46 | 511.0 / 212.85 |
+| 30–40 s | 2852.1 / 37.42 | 2880.8 / 36.78 | 505.8 / 210.88 | 527.6 / 195.08 |
+| 40–50 s | 2699.0 / 38.02 | 2867.0 / 37.04 | 505.6 / 212.13 | 490.4 / 239.26 |
+| 50–60 s | 2789.2 / 38.79 | 2819.4 / 36.95 | 504.4 / 212.91 | 507.2 / 205.51 |
+| Global | 3020.2 / 37.26 | 2838.3 / 37.16 | 510.7 / 207.64 | 509.8 / 211.94 |
+| Requêtes réussies | 181324 | 170397 | 30752 | 30694 |
+
+Les 413167 requêtes mesurées ont réussi. Aucun écart de session détecté.
+Sur ARM64, le débit Nginx baisse entre le début et la fin du passage.
+Le protocole utilise un ordre fixe et des ressources partagées. Il ne permet
+pas d’attribuer cette variation au frontal ou au serveur WCL.
