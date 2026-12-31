@@ -42,4 +42,19 @@ RUN mkdir /opt/watch && chown 10001 /opt/watch
 USER 10001
 CMD ["sh", "-ec", "cp /usr/local/bin/wcl-demo /opt/watch/server; exec /opt/watch/server -watch-dev -wcl-fastcgi -cgi-port 9000 -fastcgi"]
 
+FROM scratch AS wcl-binary
+COPY --from=builder /usr/local/bin/wcl-demo /wcl
+
+FROM runtime AS linux-check
+USER root
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    systemd nginx curl util-linux procps && useradd --system --no-create-home --home-dir /srv/wcl \
+    --gid www-data --shell /usr/sbin/nologin wcl
+COPY --from=builder /usr/local/bin/wcl-demo /usr/local/bin/wcl
+COPY FastCgi/deploy/debian/wcl.service /etc/systemd/system/
+COPY FastCgi/deploy/debian/wcl.conf /etc/nginx/conf.d/
+COPY FastCgi/deploy/debian/tests/index.wcl /srv/wcl/
+COPY FastCgi/deploy/debian/tests/check.sh /check.sh
+CMD ["sh", "/check.sh"]
+
 FROM runtime AS demo

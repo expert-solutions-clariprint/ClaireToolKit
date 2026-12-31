@@ -1,0 +1,109 @@
+# Déployer WCL derrière Nginx avec systemd
+
+Cette configuration cible Debian 13 (trixie) sur ARM64 et x86_64.
+Nginx reçoit les requêtes sur `127.0.0.1:18089` et transmet uniquement
+`/` au serveur WCL par le socket Unix `/run/wcl/wcl.sock`.
+Le script exécuté est `/srv/wcl/index.wcl`. Les autres chemins renvoient
+404, y compris `/index.wcl`. Aucun port FastCGI n’est exposé.
+
+Les exemples supposent une installation neuve et un utilisateur Nginx
+`www-data`. Exécuter les commandes depuis la racine de ClaireToolKit.
+Utiliser directement [wcl.service](wcl.service) et [wcl.conf](wcl.conf).
+L’ancien générateur expérimental `-systemd-install` ne produit pas cette unité.
+
+## Construire le binaire
+
+Sur la machine de compilation, placer une seule archive source
+`xlclaire-v3.8.1.tgz` dans `FastCgi/demo/compiler/` comme pour le
+[démonstrateur](../../demo/README.md). Choisir `arm64` ou `amd64` selon
+le serveur cible. Docker BuildKit exporte uniquement le binaire Linux.
+
+```sh
+arch=arm64
+docker build --platform "linux/$arch" \
+  --build-context compiler_src=FastCgi/demo/compiler \
+  -f FastCgi/demo/Dockerfile --target wcl-binary \
+  --output "type=local,dest=dist/$arch" .
+file "dist/$arch/wcl"
+```
+
+Si le serveur est distinct, y transférer le binaire sous le même chemin,
+les deux configurations et le script de démonstration. Docker n’est pas requis
+sur le serveur. Le binaire dépend des bibliothèques de Debian trixie.
+
+## Installer sur le serveur
+
+La configuration crée un service local. Avant de la rendre publique, définir
+le nom de domaine, le frontal TLS et les routes de l’application. Adapter
+la limite des requêtes (1 Mio) et le délai de lecture (30 s) dans Nginx.
+
+```sh
+set -e
+arch=$(dpkg --print-architecture)
+config=FastCgi/deploy/debian
+sudo apt-get update
+sudo apt-get install -y nginx procps curl libedit2 libssl3t64 libstdc++6 zlib1g
+sudo useradd --system --no-create-home --home-dir /srv/wcl \
+  --gid www-data --shell /usr/sbin/nologin wcl
+sudo install -d -o root -g root -m 0755 /srv/wcl
+sudo install -m 0755 "dist/$arch/wcl" /usr/local/bin/wcl
+sudo install -m 0644 FastCgi/demo/index.wcl /srv/wcl/index.wcl
+sudo install -m 0644 "$config/wcl.service" /etc/systemd/system/wcl.service
+sudo systemd-analyze verify /etc/systemd/system/wcl.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now wcl.service
+sudo install -m 0644 "$config/wcl.conf" /etc/nginx/conf.d/wcl.conf
+sudo nginx -t
+sudo systemctl enable --now nginx
+sudo systemctl reload nginx
+```
+
+## Vérifier et exploiter
+
+```sh
+systemctl is-active wcl nginx
+stat -c '%U:%G %a %n' /run/wcl/wcl.sock
+curl -fsS http://127.0.0.1:18089/
+curl -fsS -d test=1 http://127.0.0.1:18089/
+sudo journalctl -u wcl -n 40 --no-pager
+```
+
+Le socket doit appartenir à `wcl:www-data` avec le mode 770. Si le frontal
+renvoie 502, vérifier en priorité le service, ce chemin et le groupe des
+processus Nginx. Le binaire tourne au premier plan sans `-watch-dev`.
+
+| Opération | Commande | Effet |
+|---|---|---|
+| Renouveler les enfants | `sudo systemctl reload wcl` | SIGHUP au maître, binaire inchangé |
+| Charger un nouveau binaire | `sudo systemctl restart wcl` | Brève interruption possible |
+| Arrêter | `sudo systemctl stop wcl` | SIGTERM au maître, cinq secondes pour finir les requêtes |
+
+Pour remplacer le binaire, installer le nouveau fichier sous un nom temporaire
+puis le renommer dans le même répertoire avant le redémarrage. Après modification
+de l’unité, relancer `sudo systemctl daemon-reload`.
+
+`KillMode=mixed` laisse le maître arrêter ses enfants. systemd dispose de
+dix secondes avant de forcer l’arrêt du groupe. Une défaillance du maître
+déclenche une tentative de redémarrage après deux secondes.
+Le répertoire `/run/wcl` est temporaire, y compris les fichiers reçus dans
+`uploads`. Les sessions et verrous restent dans `/var/lib/wcl`, réservé au
+compte WCL. Ne pas supprimer les verrous pendant le fonctionnement du service.
+Les scripts applicatifs sont en lecture seule pour WCL.
+
+## Tests isolés
+
+```sh
+sh FastCgi/deploy/debian/tests/run.sh arm64
+sh FastCgi/deploy/debian/tests/run.sh amd64
+```
+
+Les tests construisent une image Debian et la lancent sans réseau externe.
+Ils vérifient l’unité avec `systemd-analyze verify` et la configuration avec
+`nginx -t`. Ils lancent Nginx et les commandes de l’unité sous les identités
+prévues, puis vérifient les permissions, GET, POST, les 404, SIGHUP, SIGTERM,
+la suppression du socket et la persistance du compteur de session au redémarrage.
+Le script de test remplace la page de démonstration uniquement dans cette image.
+
+Le conteneur reproduit les répertoires, le masque et les variables de l’unité.
+Le démarrage au boot, le redémarrage automatique et les restrictions appliquées
+par systemd restent à vérifier sur un hôte Linux démarré avec systemd.

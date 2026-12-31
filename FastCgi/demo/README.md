@@ -236,3 +236,7 @@ dans leurs environnements isolés. Ils vérifient le remplacement d’un enfant,
 le renouvellement sous charge, la fin de réponse pendant un arrêt, l’arrêt
 forcé par deuxième signal, l’expiration du délai et SIGINT à vide.
 La commande ciblée `sh tests/run.sh --sessions` ne provoque pas ces arrêts.
+
+## Déploiement Linux
+
+Voir le [guide Nginx et systemd pour Debian](../deploy/debian/README.md) pour exporter le binaire et installer le service avec un socket Unix.

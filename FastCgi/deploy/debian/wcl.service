@@ -1,0 +1,36 @@
+[Unit]
+Description=CLAIRE WCL FastCGI
+After=local-fs.target
+Before=nginx.service
+
+[Service]
+Type=exec
+User=wcl
+Group=www-data
+WorkingDirectory=/srv/wcl
+RuntimeDirectory=wcl
+RuntimeDirectoryMode=0750
+StateDirectory=wcl
+StateDirectoryMode=0700
+UMask=0007
+Environment=WCL_SESSION_NAME=WCL_SESSION
+Environment=WCL_SESSION_PATH=/var/lib/wcl
+Environment=WCL_UPLOAD_FOLDER=/run/wcl/uploads
+Environment=WCL_HIDE_ERROR=1
+Environment=WCL_AVOID_GZIP=1
+ExecStartPre=/usr/bin/install -d -m 0700 /run/wcl/uploads
+ExecStart=/usr/local/bin/wcl -wcl-fastcgi -cgi-socket /run/wcl/wcl.sock -fastcgi
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
