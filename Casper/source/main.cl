@@ -334,8 +334,7 @@ NULL_CHAR :: make_string(1,'\0')
 
 [casper_loop() : void ->
 	DEBUG_MODE? := (MAX_CHILD = 0),
-	// Wcl loads FastCgi's option handler. Keep Casper's historical default.
-	let depth := (if FastCgi/LISTEN_QUEUE_DEPTH_SET? FastCgi/LISTEN_QUEUE_DEPTH else 5),
+	let depth := FastCgi/LISTEN_QUEUE_DEPTH,
 		s := (if (length(UNIX_SOCKET) > 0)
 					(if isfile?(UNIX_SOCKET)
 						unlink(UNIX_SOCKET),

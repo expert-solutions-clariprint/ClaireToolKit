@@ -23,7 +23,6 @@ CGI_HOST:string := ""
 CGI_SOCKET:string := ""
 CGI_PORT:integer := 0
 LISTEN_QUEUE_DEPTH:integer := 256
-LISTEN_QUEUE_DEPTH_SET?:boolean := false
 
 record_port <: filter
 
@@ -344,11 +343,10 @@ cgi_handlers:list[cgi_handler] := list<cgi_handler>()
 -> (if (not(l) | length(l[1]) > 9 | not(digit?(l[1])) | integer!(l[1]) < 1)
         invalid_option_argument(),
     LISTEN_QUEUE_DEPTH := integer!(l[1]),
-    LISTEN_QUEUE_DEPTH_SET? := true,
     l << 1)]
 [option_usage(opt:{"-listen-queue-depth"}) : tuple(string, string, string) ->
 	tuple("listen-queue-depth",
-			"-listen-queue-depth n (FastCGI: 256, Casper: 5)",
+			"-listen-queue-depth n (256)",
 			"The depth of listen() queue (also known as the backlog) shared by all of the instances of this application. A deeper listen queue allows the server to cope with transient load fluctuations without rejecting requests; it does not increase throughput. Adding additional application instances may increase throughput/performance, depending upon the application and the host.
 ")]
 

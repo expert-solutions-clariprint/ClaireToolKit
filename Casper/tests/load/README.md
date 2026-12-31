@@ -84,7 +84,8 @@ sh Casper/tests/load/run.sh amd64 matrix
 Le mode `matrix` relance Casper pour chaque couple profondeur et transport.
 Il passe successivement 5, 32, 100 et 256 à `-listen-queue-depth`, avec
 les mêmes clients et les mêmes nombres de requêtes qu’auparavant.
-Le mode sans argument supplémentaire omet cette option et attend 5.
+Le mode sans argument supplémentaire omet cette option et attend 256.
+La série à 5 du mode `matrix` reproduit le réglage historique.
 Les deux modes contrôlent le rejet des valeurs invalides et vérifient
 la profondeur réellement appliquée avec `ss` avant chaque série.
 
@@ -122,6 +123,23 @@ ces deux phénomènes sur les deux passages. Aucun avantage systématique
 de 100 ou 256 sur 32 ne ressort des p95 à 200 clients.
 
 La profondeur de 32 est la plus petite valeur testée sans débordement.
-Le défaut de Casper reste 5 pendant cette étude. À 256, le maître peut
+Le défaut de Casper était encore de 5 lors de cette comparaison. À 256, le maître peut
 toujours atteindre 204 descripteurs sur ARM64 et 207 sur x86_64 en Unix.
 Le dimensionnement de la liste applicative pending reste à étudier séparément.
+
+### Validation du défaut de 256
+
+Après recompilation, sans option explicite, `ss` indique 256 en Unix et
+en TCP sur Linux ARM64 et x86_64 émulé. Les 13 tests unitaires et les
+contrôles des valeurs invalides passent sur les deux architectures.
+
+| Linux | Sans option | Matrice complète | Débordements TCP à 5 | Connexions ≥ 1 s à 5 |
+|---|---:|---:|---:|---:|
+| ARM64 | 3 984 / 3 984 | 15 936 / 15 936 | 49 | 36 |
+| x86_64 | 3 984 / 3 984 | 15 936 / 15 936 | 47 | 44 |
+
+Chaque série a atteint les pics de concurrence demandés. Aucun débordement
+TCP ni aucune connexion d’au moins une seconde avec le nouveau défaut ou
+les valeurs explicites 32, 100 et 256. Le contrôle à 5 reproduit les attentes
+malgré le succès des requêtes. Le mode `load` de FastCgi confirme aussi
+une profondeur de 256 et 1 728 succès par architecture.

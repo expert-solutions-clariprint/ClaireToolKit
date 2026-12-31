@@ -114,7 +114,7 @@ def run(address, requested):
         else:
             raise RuntimeError("No listening socket")
         depth = int(match[0][3 if unix else 2])
-        if depth != (requested or 5):
+        if depth != (requested or 256):
             raise RuntimeError(f"Requested {requested}, kernel reports {depth}")
         probe = exchange(address, b"probe")
         if probe[0] != "ok":

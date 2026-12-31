@@ -13,7 +13,7 @@ timeouts, and delegates each request to a child process.
 | `-allow-ip <mask>` | Filters connections according to an IP address mask |
 | `-listen <port>` | Listening port (default: `10000`) |
 | `-unix-socket <path>` | Listens on a UNIX domain socket |
-| `-listen-queue-depth <n>` | Requested kernel listen backlog for TCP or Unix sockets (default 5) |
+| `-listen-queue-depth <n>` | Requested kernel listen backlog for TCP or Unix sockets (default 256) |
 | `-maxchild <n>` | Maximum number of simultaneous child processes (`0` = debug mode without forking) |
 | `-timeout <ms>` | Maximum request duration before stopping the child (default: `30000`) |
 | `-log-file <path>` | Log file |
@@ -21,12 +21,13 @@ timeouts, and delegates each request to a child process.
 
 ## Listener configuration
 
-For example, to request a backlog of 256 with up to five children, choose
-one of the following commands after installing the Casper binary.
+Both transports use a backlog of 256 by default. These examples allow up
+to five children. The TCP example uses the default and the Unix example
+sets an explicit backlog of 100.
 
 ```sh
-casper -listen 10000 -listen-queue-depth 256 -maxchild 5 -casper
-casper -unix-socket /run/casper/app.sock -listen-queue-depth 256 -maxchild 5 -casper
+casper -listen 10000 -maxchild 5 -casper
+casper -unix-socket /run/casper/app.sock -listen-queue-depth 100 -maxchild 5 -casper
 ```
 
 The Unix socket directory must exist and be writable by Casper. Use a
@@ -36,7 +37,7 @@ the value at `net.core.somaxconn`. Check Send-Q with `ss -ltn` or `ss -xln`.
 The backlog covers connections waiting for acceptance. It does not bound
 Casper’s list of accepted sockets or change the number of children.
 Rebuild FastCgi before Casper when updating an existing installation.
-The shared option parser keeps the FastCGI default of 256.
+Casper and FastCgi share the option parser and the default value.
 
 ## Behavior
 
