@@ -40,6 +40,6 @@ COPY --from=watch-builder /usr/local/bin/wcl-two /usr/local/bin/
 USER root
 RUN mkdir /opt/watch && chown 10001 /opt/watch
 USER 10001
-CMD ["sh", "-ec", "cp /usr/local/bin/wcl-demo /opt/watch/server; exec /opt/watch/server -watch -wcl-fastcgi -cgi-port 9000 -fastcgi"]
+CMD ["sh", "-ec", "cp /usr/local/bin/wcl-demo /opt/watch/server; exec /opt/watch/server -watch-dev -wcl-fastcgi -cgi-port 9000 -fastcgi"]
 
 FROM runtime AS demo

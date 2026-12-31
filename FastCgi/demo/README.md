@@ -132,25 +132,28 @@ utilisent un stockage local et ne couvrent pas les systèmes de fichiers réseau
 
 ### Rechargement automatique du binaire en développement
 
+L’option `-watch-dev` remplace `-watch`. Pour migrer, relancer une fois
+le serveur avec la nouvelle option. Elle est réservée au développement.
+
 Dans le dossier du module Wcl, avec les dépendances compilées, lancer
-le binaire avec `-watch` **avant** `-fastcgi`. Exemple pour Linux avec Nginx
+le binaire avec `-watch-dev` **avant** `-fastcgi`. Exemple pour Linux avec Nginx
 configuré sur le port FastCGI 9000.
 
 ```sh
 claire -s 6 6 -qonerror -os 3 -cls -cm
-./Linux-*/Wcl -wcl-fastcgi -cgi-port 9000 -watch -fastcgi
+./Linux-*/Wcl -wcl-fastcgi -cgi-port 9000 -watch-dev -fastcgi
 ```
 
 Sous macOS, avec Nginx configuré pour le même socket Unix, utiliser par exemple
 
 ```sh
-./Darwin-*/Wcl -wcl-fastcgi -cgi-socket "$PWD/wcl.sock" -watch -fastcgi
+./Darwin-*/Wcl -wcl-fastcgi -cgi-socket "$PWD/wcl.sock" -watch-dev -fastcgi
 ```
 
 Dans un autre terminal, recompiler le même exécutable après modification.
 Si la modification concerne FastCgi, recompiler ce module avant de refaire
 l’édition de liens de Wcl. Aucun signal ni redémarrage de Nginx n’est requis.
-Les deux versions doivent prendre en charge `-watch`. Le serveur ne compile
+Les deux versions doivent prendre en charge `-watch-dev`. Le serveur ne compile
 pas les sources et ne surveille ni les bibliothèques ni les fichiers .wcl.
 
 Le maître vérifie le chemin réel du binaire toutes les 500 ms. Deux relevés
@@ -169,9 +172,17 @@ Le remplacement par `execv` conserve le PID, les arguments, l’environnement
 et le descripteur d’écoute. Les sessions sur disque restent disponibles.
 Sous Linux, la lecture de /proc/self/exe et /proc/self/cmdline est nécessaire.
 
-Si le système refuse le remplacement, l’ancienne version recrée ses enfants.
-Il n’y a pas de retour automatique si le nouveau programme démarre puis
-échoue pendant son initialisation. `SIGHUP` renouvelle toujours les enfants
+Avant de remplacer le maître, un processus temporaire lance le nouveau
+binaire avec les mêmes arguments. Il s’arrête dès que FastCGI a validé
+le socket hérité, avant d’accepter une connexion. Si le binaire est invalide,
+plante, quitte prématurément ou reste bloqué environ trois secondes,
+l’ancienne version recrée ses enfants. Le fichier sur disque reste inchangé.
+Le maître attend une nouvelle modification pour réessayer.
+
+**Limite de ce mode de développement** — L’initialisation précédant FastCGI
+s’exécute deux fois en cas de succès. Éviter les effets de bord non répétables
+pendant cette phase. Le contrôle ne couvre pas un échec propre au second
+lancement ni un crash ultérieur du maître. `SIGHUP` renouvelle les enfants
 sans remplacer le binaire.
 
 #### Vérifier le rechargement
@@ -179,12 +190,15 @@ sans remplacer le binaire.
 Depuis FastCgi/demo, les lanceurs dédiés compilent deux versions distinctes
 et publient la seconde pendant une requête bloquée. Ils vérifient le maintien
 du socket, la réponse d’une requête en attente, la continuité d’une session,
-le rejet d’un fichier invalide et le retour à la première version.
+le rejet d’un fichier invalide et le retour à la première version. Un
+exécutable de test écrit aussi un marqueur puis s’interrompt par SIGKILL.
+Le test vérifie que la version précédente répond toujours et que le maître
+ne relance pas le fichier défectueux en boucle.
 
 ```sh
-WCL_PLATFORM=linux/amd64 sh tests/run.sh --watch
-WCL_PLATFORM=linux/arm64 sh tests/run.sh --watch
-python3 tests/native.py --watch
+WCL_PLATFORM=linux/amd64 sh tests/run.sh --watch-dev
+WCL_PLATFORM=linux/arm64 sh tests/run.sh --watch-dev
+python3 tests/native.py --watch-dev
 ```
 
 ### Cycle de vie du serveur FastCGI
@@ -215,7 +229,7 @@ regroupés par le système.
 Le maître attend la sortie des enfants avant de quitter. Une sortie normale
 du maître ne garantit pas la réussite de chaque réponse. Après une coupure
 avant l’envoi des en-têtes, Nginx renvoie 502. Le délai ne s’applique pas au
-renouvellement par SIGHUP. Sans `-watch`, redémarrer le service pour charger un nouveau binaire.
+renouvellement par SIGHUP. Sans `-watch-dev`, redémarrer le service pour charger un nouveau binaire.
 
 Les lanceurs complets exécutent six contrôles supplémentaires en fin de suite
 dans leurs environnements isolés. Ils vérifient le remplacement d’un enfant,

@@ -13,7 +13,10 @@ from session_probe import LOCAL, ready, shell
 def publish(version):
     if LOCAL:
         temp = Path(LOCAL) / "replacement"
-        if version == "broken":
+        if version == "crash":
+            temp.write_text('#!/bin/sh\ntouch "$(dirname "$0")/started"\nkill -KILL $$\n')
+            temp.chmod(0o700)
+        elif version == "broken":
             temp.write_bytes(b"not an executable")
             temp.chmod(0o700)
         else:
@@ -22,6 +25,7 @@ def publish(version):
     else:
         shell('''cd /opt/watch
             case "$1" in
+                crash) printf '%s\\n' '#!/bin/sh' 'touch /opt/watch/started' 'kill -KILL $$' >new; chmod +x new ;;
                 broken) echo invalid >new; chmod +x new ;;
                 one) cp /usr/local/bin/wcl-demo new ;;
                 two) cp /usr/local/bin/wcl-two new ;;
@@ -64,13 +68,23 @@ def check(master):
     client.visit(3, cookie)
     print("Binaire recompilé, socket, requêtes et session OK", flush=True)
 
-    for candidate, expected in (("broken", b"two"), ("one", b"one")):
+    for candidate, expected in (("broken", b"two"), ("crash", b"two"), ("one", b"one")):
         until(lambda: len(master.workers()) == 5)
         previous = master.workers()
         publish(candidate)
         until(lambda: not master.workers().intersection(previous))
         client.assertEqual(version(), expected)
         client.assertEqual(identity(master), original)
+        if candidate == "crash":
+            if LOCAL:
+                client.assertTrue((Path(LOCAL) / "started").exists())
+            else:
+                shell("test -f /opt/watch/started")
+            client.visit(4, cookie)
+            until(lambda: len(master.workers()) == 5)
+            stable = master.workers()
+            time.sleep(1.3)
+            client.assertEqual(master.workers(), stable)
         print(f"Remplacement {candidate} OK", flush=True)
     master.send(signal.SIGTERM)
     master.stopped()

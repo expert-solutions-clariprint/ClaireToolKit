@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME="claire-fcgi-check-$$"
 export COMPOSE_FILE=compose.yaml:tests/compose.yaml
-if [ "${1:-}" = --watch ]; then
+if [ "${1:-}" = --watch-dev ]; then
     export COMPOSE_FILE="$COMPOSE_FILE:tests/watch.yaml"
 fi
 export WCL_PORT=0
@@ -30,7 +30,7 @@ case "${1:-}" in
     "") WCL_PORT="$port" python3 tests/regression.py
         WCL_PORT="$port" python3 -B tests/session_probe.py
         WCL_PORT="$port" python3 -B tests/lifecycle.py ;;
-    --watch) WCL_PORT="$port" python3 -B tests/watch.py ;;
+    --watch-dev) WCL_PORT="$port" python3 -B tests/watch.py ;;
     --sessions) WCL_PORT="$port" python3 -B tests/session_probe.py ;;
-    *) echo "Usage: sh tests/run.sh [--sessions|--watch]" >&2; exit 2 ;;
+    *) echo "Usage: sh tests/run.sh [--sessions|--watch-dev]" >&2; exit 2 ;;
 esac

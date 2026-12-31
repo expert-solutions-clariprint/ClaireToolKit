@@ -122,9 +122,9 @@ FCGI_RECORDS:list := list<fcgi_record>()
 
 
 WATCH_BINARY?:boolean := false
-[option_respond(self:{"-watch"},l:list) : void -> WATCH_BINARY? := true]
-[option_usage(opt:{"-watch"}) : tuple(string, string, string) ->
-    tuple("Watch FastCGI executable", "-watch",
+[option_respond(self:{"-watch-dev"},l:list) : void -> WATCH_BINARY? := true]
+[option_usage(opt:{"-watch-dev"}) : tuple(string, string, string) ->
+    tuple("Development only: watch FastCGI executable", "-watch-dev",
           "Reload the executable on replacement. Specify before -fastcgi.")]
 
 [option_respond(self:{"-fastcgi"},l: list) : void -> serve()]

@@ -5,6 +5,8 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -21,6 +23,7 @@ static char **args;
 static struct stat baseline, pending;
 static bool candidate;
 static long long next_check, drain_until;
+static const int probe_ready = 85;
 static const char handoff[] = "CLAIRE_FASTCGI_LISTENER";
 
 static bool command_line() {
@@ -57,11 +60,11 @@ static int start() {
     if (!command_line() || stat(executable, &baseline)) { perror("FastCGI: executable"); return -2; }
     const char *value = getenv(handoff);
     if (!value) return -1;
-    int pid, fd, type;
+    int pid, fd, type, probe = 0;
     socklen_t len = sizeof(type);
     struct sockaddr_storage address;
     socklen_t addrlen = sizeof(address);
-    if (sscanf(value, "%d:%d", &pid, &fd) != 2 || pid != getpid() || fd < 3 ||
+    if (sscanf(value, "%d:%d:%d", &pid, &fd, &probe) < 2 || pid != getpid() || fd < 3 ||
         getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) || type != SOCK_STREAM ||
         getsockname(fd, (struct sockaddr *)&address, &addrlen))
         return -2;
@@ -72,6 +75,8 @@ static int start() {
     if (getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listening, &len) || !listening)
         return -2;
 #endif
+    // Stop the development probe before it can accept any requests.
+    if (probe) _exit(probe_ready);
     unsetenv(handoff);
     fprintf(stderr, "FastCGI: resumed pid=%d fd=%d\n", pid, fd);
     return fd;
@@ -106,6 +111,31 @@ static bool changed(long long now) {
     return false;
 }
 
+// Development only. Exercise initialization in a disposable process before
+// replacing the master. An ordinary early exit (even status 0) is not ready.
+static bool starts(int fd) {
+    pid_t pid = fork();
+    if (pid < 0) { perror("FastCGI: fork"); return false; }
+    if (pid == 0) {
+        char value[64];
+        snprintf(value, sizeof(value), "%d:%d:1", (int)getpid(), fd);
+        if (setenv(handoff, value, 1) == 0) execv(executable, args);
+        perror("FastCGI: probe exec");
+        _exit(1);
+    }
+    for (int i = 0; i < 150; ++i) {
+        int status;
+        pid_t result = waitpid(pid, &status, WNOHANG);
+        if (result == pid)
+            return WIFEXITED(status) && WEXITSTATUS(status) == probe_ready;
+        if (result < 0 && errno != EINTR) return false;
+        usleep(20000);
+    }
+    kill(pid, SIGKILL);
+    while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+    return false;
+}
+
 // Pass the listener through exec. Keep the current image if execv fails.
 static void replace_image(int fd) {
     struct stat s;
@@ -117,6 +147,15 @@ static void replace_image(int fd) {
     snprintf(value, sizeof(value), "%d:%d", (int)getpid(), fd);
     if (flags < 0 || fcntl(fd, F_SETFD, flags & ~FD_CLOEXEC)) {
         perror("FastCGI: listener");
+        return;
+    }
+    bool ready = starts(fd);
+    if (!ready || !inspect(s) || !same(s, pending)) {
+        fcntl(fd, F_SETFD, flags);
+        if (!ready) {
+            baseline = pending;
+            fprintf(stderr, "FastCGI: startup failed, keeping current version\n");
+        }
         return;
     }
     if (setenv(handoff, value, 1) == 0) execv(executable, args);

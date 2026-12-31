@@ -1,7 +1,7 @@
 [create_server() : listener
 ->  let inherited := (if WATCH_BINARY? externC("fcgi_watch::start()",integer) else -1),
         default_socket? := (CGI_SOCKET = "" & CGI_PORT <= 0)
-    in (if (inherited = -2) error("Cannot initialize FastCGI -watch"),
+    in (if (inherited = -2) error("Cannot initialize FastCGI -watch-dev"),
         if default_socket?
             CGI_SOCKET := "/tmp/" /+ last(explode(getenv("_"),"/")) /+ ".sock",
         if (inherited >= 0)

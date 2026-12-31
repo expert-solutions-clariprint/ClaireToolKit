@@ -45,7 +45,7 @@ def run(work):
         args = ["claire", "-s", "6", "6", "-qonerror", "-os", "3", "-cls"]
         sp.run(args + (["-cm"] if mod == "Wcl" else []), cwd=folder, check=True)
     binary, = work.glob("Wcl/Darwin-*/Wcl")
-    watching = sys.argv[1:] == ["--watch"]
+    watching = sys.argv[1:] == ["--watch-dev"]
     if watching:
         shutil.copy2(binary, work / "one")
         source = work / "Wcl/source/cgi.cl"
@@ -83,7 +83,7 @@ def run(work):
             import lifecycle
             command = [binary, "-wcl-fastcgi", "-cgi-socket", endpoint, "-fastcgi"]
             if watching:
-                command.insert(1, "-watch")
+                command.insert(1, "-watch-dev")
             with server(command, log) as master, \
                  server([nginx, "-p", str(work) + "/", "-c", "nginx.conf"], log):
                 for _ in range(100):
@@ -110,7 +110,7 @@ def run(work):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--watch"]):
-        raise SystemExit("Usage: python3 tests/native.py [--watch]")
+    if sys.argv[1:] not in ([], ["--watch-dev"]):
+        raise SystemExit("Usage: python3 tests/native.py [--watch-dev]")
     with tempfile.TemporaryDirectory(prefix="wcl-", dir="/tmp") as directory:
         run(Path(directory))
