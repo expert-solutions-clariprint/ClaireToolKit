@@ -122,10 +122,11 @@ htmlTable :: property()
 		base)]
 
 
-[url_path(self:WebApp) : string
-->	if (getenv("WCL_SESSION") != "")
-		(self.siteBaseUrl /+ getenv("WCL_SESSION") /+ "/")
-	else self.siteBaseUrl]
+[private/app_path(self:WebApp, sid:string) : string ->
+    if (sid != "") self.siteBaseUrl /+ sid /+ "/"
+    else self.siteBaseUrl]
+
+[url_path(self:WebApp) : string -> app_path(self, getenv("WCL_SESSION"))]
 
 [url(self:WebMenu) : string ->
 	when i := some(m in self.menuChilds | known?(menuFile,m) & m.menuFile = self.menuFile)
@@ -137,8 +138,10 @@ htmlTable :: property()
 
 [url_var(self:WebMenu) : string -> "$" /+ string!(name(self))]
 
-[url(self:WebApp) : string
-->	(url_path(self)  /+   url_var(self) /+ "/" /+ url_var(self) /+ "/" /+ self.siteIndexFile)]
+[private/app_url(self:WebApp, path:string) : string ->
+    path /+ url_var(self) /+ "/" /+ url_var(self) /+ "/" /+ self.siteIndexFile]
+
+[url(self:WebApp) : string -> app_url(self, url_path(self))]
 
 [url(self:WebMenu,parent:WebMenu) : string
 -> url_path(parent) /+ "/" /+ url_var(CURRENT_MENU) /+ "/" /+ url_var(self) /+ "/" /+ self.menuFile]

@@ -329,10 +329,10 @@ private/LOGIN_URL:string := "default"
 [draw_login_page(self:WebApp) : void
 ->	if isenv?("WCL_LOGIN_APP") 
 		let appid := getenv("WCL_LOGIN_APP") in when app := some(i in WebApp | known?(siteId,i) & i.siteId = appid) in self := app,
-//	if session_started? claire/session_destroy(),
-//	session_start(),
-	setenv("WCL_SESSION=" /+ Wcl/new_session_id()),
-	let post_url := (if $["wclsitenologinindex"] "" else if (LOGIN_URL = "default") url(self) else LOGIN_URL)
+    // The form targets a fresh session. The current request still owns its lock.
+    let post_url := (if $["wclsitenologinindex"] ""
+                     else if (LOGIN_URL = "default") app_url(self, app_path(self, Wcl/new_session_id()))
+                     else LOGIN_URL)
 	in (if not(isenv?("WCL_HIDE_MENU")) (
 	?><!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <html class="WebLogin">
