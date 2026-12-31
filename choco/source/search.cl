@@ -358,10 +358,11 @@ choco/OptimizeWithRestarts <: AbstractOptimize(
 
 // v1.02 inlined <thb>
 [choco/getSmallestDomainUnassignedVar(l:list[IntVar]) : (IntVar U {unknown})
- => let minsize := MAXINT, v0:(IntVar U {unknown}) := unknown in
+ // MAXINT bounds values, not the number of values in an interval.
+ => let minsize := 0, v0:(IntVar U {unknown}) := unknown in
         (for v in list{v in l | not(isInstantiated(v))}
            let dsize := getDomainSize(v) in
-              (if (dsize < minsize)
+              (if (v0 = unknown | dsize < minsize)
                   (minsize := dsize, v0 := v)),
          v0)]
 
@@ -599,14 +600,16 @@ choco/explore :: property()
            & not(knownStatus(c,2)) & not(knownTargetStatus(c,2)) )]  // v1.05 typo <franck>
 [goDownBranch(b:SettleBinDisjunction,d:any,first:integer) : void
  -> case d
-     (Disjunction (setBranch(d,first,true),
+     (Disjunction (// Partition A or B into A and (not A, B). The target is trailed.
+                   if (first = 2) setBranch(d,1,false),
+                   setBranch(d,first,true),
                    propagate(b.manager.problem)),
       any error("Typing error: should be a Disjunction"))]
 [traceDownBranch(b:SettleBinDisjunction,d:any,first:integer) : void
  -> case d
      (Disjunction
         (if (first = 1) //[STALK] !! branch ~S[1]: try ~S // world?(),d.const1
-         else //[STALK] !! branch ~S[2]: try ~S // world?(),d.const2
+         else //[STALK] !! branch ~S[2]: try not ~S and ~S // world?(),d.const1,d.const2
         ),
       any error("Typing error: should be a Disjunction"))]
 
@@ -708,7 +711,9 @@ choco/explore :: property()
         catch contradiction feasibleRootState := false,
         if feasibleRootState
           (try (pushWorld(pb),
-                explore(algo.branchingComponents[1],1))
+                // The last binary branch runs in this world. Discard its
+                // targets before restoring a stored solution after enumeration.
+                if not(explore(algo.branchingComponents[1],1)) popWorld(pb))
            catch contradiction popWorld(pb)),
            try (if (algo.maxSolutionStorage > 0 & // v1.011 <thb> restoring best solution
                     not(algo.stopAtFirstSol) &
@@ -966,8 +971,7 @@ choco/MultipleDescent <: LocalSearchSolver(
  -> let pb := ie.problem in 
      (for v:IntVar in pb.vars // claire3 port: type annotation for v
          (if (v.inf != v.sup)
-;             (erase(value,v as IntVar), // claire3 port: type annotation for v
-             (v.value := UNKNOWNINT, 
+             (erase(value,v),
               v.nbViolatedConstraints := 0)),
       ie.conflictingVars := list<IntVar>{v in pb.vars | v.nbViolatedConstraints > 0}, 
       let nbconflicts := 0 in
@@ -1174,10 +1178,11 @@ choco/MultipleDescent <: LocalSearchSolver(
       // <fx> 0.34 decremental conflict counts
       for c in v.constraints
          (if (testIfInstantiated(c) & not(testIfTrue(c)))
-              becomesSatisfied(c,ie),
-          store(l,i,l[j],true),
-          store(l,j,v,true),
-          ie.lastAssignedVar := j - 1))]
+              becomesSatisfied(c,ie)),
+      // Move the variable once, even when it has no incident constraints.
+      store(l,i,l[j],true),
+      store(l,j,v,true),
+      ie.lastAssignedVar := j - 1)]
 
 [choco/postChangeVal(ie:ConflictCount,v:IntVar,a:integer,b:integer) : void
  -> assert(v.value = a),

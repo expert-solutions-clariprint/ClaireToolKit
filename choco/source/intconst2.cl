@@ -461,7 +461,12 @@ choco/Occurrence <: LargeIntConstraint(
 
 // <thb> v0.93
 [choco/testIfSatisfied(c:Occurrence) : boolean
- -> c.vars[c.nbVars] = count(list{i in (1 .. c.nbVars - 1) | (c.vars[i].value = c.cste)})]  // v0.9907 <thb>
+ -> let bound := c.vars[c.nbVars].value, matches := 0 in
+       (for i in (1 .. c.nbVars - 1)
+           (if (c.vars[i].value = c.cste) matches :+ 1),
+        // Equality activates both bounds. Local search uses the current values.
+        (not(c.constrainOnInfNumber) | matches >= bound) &
+        (not(c.constrainOnSupNumber) | matches <= bound))]
 
 // <thb> v0.93
 [choco/askIfEntailed(c:Occurrence) : (boolean U {unknown})

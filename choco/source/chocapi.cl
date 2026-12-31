@@ -34,6 +34,14 @@
        setActiveProblem(pb),
        pb)]
 
+// Starting a new measurement leaves earlier reports available to the caller.
+[choco/startPropagationStats(p:Problem) : PropagationStats
+ -> let stats := PropagationStats() in
+       (p.propagationEngine.propagationStats := stats, stats)]
+
+[choco/stopPropagationStats(p:Problem) : void
+ -> erase(propagationStats,p.propagationEngine)]
+
 // v1.0
 [choco/getProblem(v:IntVar) : Problem -> v.problem]
 
@@ -526,7 +534,7 @@ claire/scalar :: operation(precedence = precedence(*))
  -> //[IDEBUG] unassign ~S // v,
     if isInstantiated(v)
       (postUnAssignVal(v.problem.invariantEngine,v),
-       v.value := UNKNOWNINT)]
+       erase(value,v))]
 
 [choco/changeVal(v:IntVar,b:integer) : void
  -> if isInstantiated(v)

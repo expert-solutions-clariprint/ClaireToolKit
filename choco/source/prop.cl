@@ -197,11 +197,13 @@ choco/ChocEngine <: PropagationEngine(
 // v1.0: internal methods of the propagation engine for handling contradictions
 // port to claire 3 add the void range for all three methods
 [choco/raiseContradiction(pe:PropagationEngine) : void
- -> pe.contradictionCause := unknown, 
+ -> when stats := get(propagationStats,pe) in stats.contradictions :+ 1,
+    pe.contradictionCause := unknown,
     flushCurrentOpenEvents(pe),
     contradiction!()]
 [choco/raiseContradiction(pe:PropagationEngine, x:Ephemeral) : void
- -> pe.contradictionCause := x, 
+ -> when stats := get(propagationStats,pe) in stats.contradictions :+ 1,
+    pe.contradictionCause := x,
     flushCurrentOpenEvents(pe),
     contradiction!()]
 // retrieving the cause of the last contradiction
@@ -267,21 +269,24 @@ choco/ChocEngine <: PropagationEngine(
 
 // v0.9907
 [choco/popNextEvent(q:BoundEventQueue) : BoundUpdate
- => let i := (if (q.qLastRead >= q.qsize) 1 else q.qLastRead + 1) in
+ => when stats := get(propagationStats,q.engine) in stats.boundEvents :+ 1,
+    let i := (if (q.qLastRead >= q.qsize) 1 else q.qLastRead + 1) in
       (q.qLastRead := i,
        q.engine.nbPendingVarEvent :- 1,  // v1.013
        //[PDEBUG] just popped ~S : ~S // i, q.eventQueue[i],
        q.eventQueue[i] as BoundUpdate)]
        
 [choco/popNextEvent(q:RemovalEventQueue) : ValueRemovals
- => let i := (if (q.qLastRead >= q.qsize) 1 else q.qLastRead + 1) in
+ => when stats := get(propagationStats,q.engine) in stats.removalEvents :+ 1,
+    let i := (if (q.qLastRead >= q.qsize) 1 else q.qLastRead + 1) in
       (q.qLastRead := i,
        q.engine.nbPendingVarEvent :- 1,  // v1.013
        //[PDEBUG] just popped ~S : ~S // i, q.eventQueue[i],
        q.eventQueue[i] as ValueRemovals)]
 
 [choco/popNextEvent(q:InstantiationStack) : Instantiation
- => let i := q.sLastRead + 1 in 
+ => when stats := get(propagationStats,q.engine) in stats.instantiationEvents :+ 1,
+    let i := q.sLastRead + 1 in
       (assert(i <= q.qsize),
        q.sLastRead := i,
        q.engine.nbPendingVarEvent :- 1,  // v1.013
@@ -850,7 +855,8 @@ choco/propagateEvent :: property()
  => propagateEvent(popNextEvent(q))] // v0.9907
 // v0.9907
 [popNextEvent(q:ConstAwakeEventQueue) : ConstAwakeEvent
- => let bp := q.partition, idx := getNbLeft(bp), // idx := 1 + random(getNbLeft(bp)),  // v1.013 trying another strategy (lifo)
+ => when stats := get(propagationStats,q.engine) in stats.constraintEvents :+ 1,
+    let bp := q.partition, idx := getNbLeft(bp), // idx := 1 + random(getNbLeft(bp)),  // v1.013 trying another strategy (lifo)
         e := (getObject(bp,idx) as ConstAwakeEvent) in
        (if not(e.initialized) (q.engine as ChocEngine).nbPendingInitConstAwakeEvent :- 1,  // v1.07
         moveRight(bp,e),e)]

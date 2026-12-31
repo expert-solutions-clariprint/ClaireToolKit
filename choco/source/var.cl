@@ -54,7 +54,7 @@ choco/isInstantiated :: property(range = boolean)
 choco/IntVar <: AbstractVar(
     choco/inf:StoredInt,
     choco/sup:StoredInt,
-    choco/value:integer = UNKNOWNINT,
+    choco/value:integer = unknown,
     private/savedAssignment:integer = unknown,
     choco/bucket:AbstractIntDomain,
     choco/updtInfEvt:IncInf,    // v0.91: representing propagation events as objects
@@ -67,7 +67,7 @@ choco/IntVar <: AbstractVar(
 
 [self_print(v:IntVar) : void
  -> if known?(get(name,v)) printf("~A:",v.name) else printf("<IntVar>"),
-    if knownInt(v.value) printf("~S",v.value)
+    if known?(value,v) printf("~S",v.value)
     else if known?(bucket,v) printf("~S",v.bucket)
     else printf("[~S.~S]",v.inf,v.sup) ]
 
@@ -111,7 +111,7 @@ choco/IntVar <: AbstractVar(
      else false) ]
 
 [choco/instantiate(v:IntVar, x:integer) : boolean
- -> if knownInt(v.value)
+ -> if known?(value,v)
       (if (v.value != x) 
           (raiseContradiction(v), true)   // v1.322 fake "true" return value
        else false)
@@ -124,7 +124,9 @@ choco/IntVar <: AbstractVar(
 
 [choco/removeVal(v:IntVar, x:integer) : boolean
  -> (if (v.inf <= x & x <= v.sup)
-        (if (x = v.inf)
+        (// Removing the last value empties the domain, even at MAXINT.
+         if (v.inf = v.sup) raiseContradiction(v),
+         if (x = v.inf)
             (updateInf(v,x + 1),
              if (v.inf = v.sup) instantiate(v,v.inf),
              true)  // v0.12
@@ -173,7 +175,7 @@ choco/domainIncludedIn :: operation(precedence = precedence(%), range = boolean)
 choco/canBeInstantiatedIn :: operation(precedence = precedence(%), range = boolean) // <thb> v1.02
 
 [choco/isInstantiatedTo(v:IntVar, x:integer) : boolean
- => (v.value = x)] //  knownInt(v.value)
+ => (known?(value,v) & v.value = x)]
 [choco/canBeInstantiatedTo(v:IntVar, x:integer) : boolean
  -> (v.inf <= x & v.sup >= x & (unknown?(bucket,v) | containsValInDomain(v.bucket,x)))]
 // returns true iff 2 IntVar have intersecting domains
@@ -212,7 +214,7 @@ choco/canBeInstantiatedIn :: operation(precedence = precedence(%), range = boole
 // retrieving bound information on the variables
 [choco/getInf(v:IntVar) : integer => v.inf]
 [choco/getSup(v:IntVar) : integer => v.sup]
-[choco/isInstantiated(v:IntVar) : boolean => knownInt(v.value)]
+[choco/isInstantiated(v:IntVar) : boolean => known?(value,v)]
 [choco/getValue(v:IntVar) : integer => assert(isInstantiated(v)), v.value]
 
 // retrieving bound information on the variables
