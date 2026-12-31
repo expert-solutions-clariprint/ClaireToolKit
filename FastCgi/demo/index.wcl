@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>CLAIRE | FastCGI</title>
+<style>
+body { max-width: 38rem; margin: 12vh auto; padding: 1rem; background: #0b111c; color: #eef5fc; font: 1.1rem/1.6 system-ui }
+code { color: #60e8fa }
+button { padding: .6rem 1rem; border: 0; border-radius: .4rem; background: #60e8fa; cursor: pointer }
+a { color: #eef5fc; margin-left: 1rem }
+</style>
+<code>Nginx &rarr; FastCGI &rarr; WCL</code>
+<h1>Bonjour depuis CLAIRE</h1>
+<p>Requ&ecirc;te <code><? (princ(getenv("REQUEST_METHOD"))) ?></code>
+&middot; processus <code><? (princ(getpid())) ?></code></p>
+<p><? (if ($["test"] = "1") princ("Param&egrave;tre re&ccedil;u") else princ("En attente du test")) ?></p>
+<form action="/" method="post">
+<button name="test" value="1">Tester POST</button>
+<a href="/?test=1">Tester GET</a>
+</form>
+</html>
