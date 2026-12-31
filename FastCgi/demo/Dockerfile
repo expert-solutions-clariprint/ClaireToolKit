@@ -81,12 +81,14 @@ COPY Casper/init.cl Casper/
 COPY Casper/source Casper/source
 RUN cd Casper && claire -s 6 6 -qonerror -os 3 -cls -cm && cp Linux-*/Casper /usr/local/bin/casper
 
-FROM runtime AS casper-load
+FROM runtime AS casper-test-base
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends python3 iproute2
 COPY --from=casper-builder /usr/local/bin/casper /usr/local/bin/
-COPY Casper/tests /srv/casper/
 WORKDIR /srv/casper
+
+FROM casper-test-base AS casper-load
+COPY Casper/tests /srv/casper/
 USER 10001
 
 FROM casper-builder AS casper-schedule-builder
@@ -96,5 +98,12 @@ RUN cd Casper && sh instrument.sh && claire -s 6 6 -qonerror -os 3 -cls -cm && c
 
 FROM casper-load AS casper-schedule
 COPY --from=casper-schedule-builder /usr/local/bin/casper-probe /usr/local/bin/
+
+FROM casper-test-base AS casper-apache
+RUN apt-get update && apt-get install -y --no-install-recommends apache2 apache2-dev
+COPY Wcl/cgi/mod_wcl.c /tmp/
+RUN cd /tmp && apxs -c mod_wcl.c && cp .libs/mod_wcl.so /usr/lib/apache2/modules/
+COPY Casper/tests /srv/casper/
+USER 10001
 
 FROM runtime AS demo

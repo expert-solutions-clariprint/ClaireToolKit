@@ -403,3 +403,75 @@ le POST. Lors du second passage, les douze EPIPE (six par architecture)
 ont tous été suivis d’un 503 lisible. Le test exige que chaque refus du
 maître corresponde à un 503 lu. Cette observation en accès direct ne garantit
 pas que le frontal relaie ce statut après une erreur d’écriture.
+
+## Transmission du 503 de Casper par Apache et mod_wcl
+
+```sh
+sh Casper/tests/load/run.sh arm64 apache
+sh Casper/tests/load/run.sh amd64 apache
+```
+
+La cible Docker `casper-apache` compile [mod_wcl.c](../../../Wcl/cgi/mod_wcl.c)
+avec `apxs`. Le client envoie des POST HTTP à Apache sur 127.0.0.1:8080
+dans un conteneur sans réseau externe. Apache communique avec Casper par
+socket Unix puis par TCP. Casper est lancé séparément. Le test utilise
+Apache en mode `-X` avec le MPM event, sans proxy FastCGI.
+
+Le premier passage utilise le module du dépôt. Le second recompile une
+copie temporaire qui journalise les échecs de `send()` dans `casper_send`
+en préservant errno. Chaque requête HTTP est terminée avant la suivante
+pour rapprocher la trace de Casper, le journal Apache et le statut reçu.
+L’instrumentation peut modifier la répartition des erreurs.
+
+Pour provoquer la saturation sans dépendre de centaines de threads Apache,
+le banc occupe le seul enfant avec une connexion directe. La file accepte
+une connexion pendant 800 ms. Trois situations sont vérifiées par transport.
+
+1. Un POST complet attend en file puis expire. Apache doit transmettre le 503.
+2. Le client transmet les en-têtes HTTP et attend l’expiration signalée par
+   Casper avant d’envoyer les trois octets du corps. Le module instrumenté
+   doit observer EPIPE et le client doit recevoir le 503.
+3. Une deuxième connexion directe remplit la file. Casper doit tracer
+   30 refus immédiats pour 30 POST. Le banc distingue le 503 du 500 portant
+   le message `Failed to send CASPER environment`. Une sonde HTTP vérifie
+   ensuite le retour au service normal après libération de l’enfant.
+
+Ce mode est un diagnostic. Il accepte les deux statuts identifiés pour
+les refus immédiats et échoue sur toute autre réponse. Un code de sortie
+nul ne garantit donc pas la transmission systématique du 503.
+
+### Lecture du code
+
+- Dans `casper_send`, seul EINTR provoque un nouvel essai. Si l’envoi
+  d’une variable CGI ou du dernier octet nul échoue, `process_casper`
+  ferme le socket et appelle `casper_error`. La réponse de Casper est
+  abandonnée avant l’analyse des en-têtes. Le client reçoit un HTTP 500.
+- Une erreur d’écriture du corps active `child_stopped_reading`.
+  Apache termine la lecture du POST puis appelle
+  `ap_scan_script_header_err_core`. Un en-tête CGI valide portant
+  `Status: 503 Service Unavailable` peut donc être relayé.
+- Le moment de la fermeture explique la variabilité des refus immédiats.
+  La taille réduite de la file sert à reproduire ce chemin de code.
+  Ces proportions ne prédisent pas le taux de 500 en production.
+
+### Résultats sous Linux avec Apache 2.4.72 (Debian)
+
+Chaque ligne regroupe 30 refus immédiats par version du module.
+Les colonnes EPIPE et 500 instrumenté concernent le second passage.
+
+| Architecture | Socket | 500 original | 503 original | EPIPE instrumenté | 500 instrumenté | 503 instrumenté |
+|---|---|---:|---:|---:|---:|---:|
+| ARM64 | Unix | 30 | 0 | 29 | 29 | 1 |
+| ARM64 | TCP | 29 | 1 | 28 | 28 | 2 |
+| x86_64 | Unix | 29 | 1 | 29 | 29 | 1 |
+| x86_64 | TCP | 22 | 8 | 28 | 28 | 2 |
+
+Sur 120 refus immédiats avec le module d’origine, 110 sont devenus des
+HTTP 500 et 10 ont conservé le 503. Les 16 expirations des deux passages
+ont toutes donné un HTTP 503. Lors des quatre POST différés instrumentés,
+un EPIPE a été relevé à chaque fois. Les huit sondes de reprise ont réussi.
+
+Une correction à étudier dans mod_wcl consiste à vérifier, après EPIPE
+pendant l’envoi de l’environnement, si une réponse CGI valide est disponible
+avant de fermer le socket. Il faudra borner cette lecture, conserver une
+erreur en l’absence de réponse valide et éviter de rejouer le POST.
