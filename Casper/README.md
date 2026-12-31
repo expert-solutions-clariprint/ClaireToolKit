@@ -54,3 +54,10 @@ file.
 - Depends on the `Wcl` module.
 - Targets UNIX systems (uses `pwd.h`, `fork`, signals, and sockets).
 - `source/server.cl`, a former dead-code duplicate, has been removed.
+
+## Linux load tests
+
+The [baseline and test protocol](tests/load/README.md) cover the native
+Casper protocol over Unix sockets and TCP on Linux ARM64 and x86_64.
+The tests use a private Docker network namespace and require the local
+CLAIRE source archive described in the guide.

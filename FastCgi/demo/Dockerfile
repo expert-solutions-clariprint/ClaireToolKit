@@ -74,4 +74,19 @@ COPY FastCgi/deploy/debian/tests/boot.service /etc/systemd/system/
 COPY FastCgi/deploy/debian/tests/boot.sh /boot-check.sh
 RUN systemctl enable boot.service
 
+# Reuse the same compiler and published dependencies for Casper.
+FROM builder AS casper-builder
+RUN cd Wcl && claire -s 6 6 -qonerror -os 3 -cls -ov -publish
+COPY Casper/init.cl Casper/
+COPY Casper/source Casper/source
+RUN cd Casper && claire -s 6 6 -qonerror -os 3 -cls -cm && cp Linux-*/Casper /usr/local/bin/casper
+
+FROM runtime AS casper-load
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends python3 iproute2
+COPY --from=casper-builder /usr/local/bin/casper /usr/local/bin/
+COPY Casper/tests /srv/casper/
+WORKDIR /srv/casper
+USER 10001
+
 FROM runtime AS demo

@@ -1,0 +1,136 @@
+"""Direct Casper baseline, run inside the isolated Docker test image."""
+import errno
+import json
+import socket
+import struct
+import subprocess
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from math import ceil
+from pathlib import Path
+from threading import Barrier
+from time import perf_counter, sleep
+
+UNIX = "/tmp/casper-load.sock"
+PORT = 10000
+ENV = (b"PATH_TRANSLATED=/srv/casper/load/index.wcl\0PATH_INFO=/index.wcl\0"
+       b"REQUEST_METHOD=POST\0CONTENT_TYPE=application/x-www-form-urlencoded\0"
+       b"CONTENT_LENGTH=3\0WCL_AVOID_GZIP=1\0REQUEST_ID=")
+
+
+def exchange(address, token):
+    family = socket.AF_UNIX if address == UNIX else socket.AF_INET
+    begin = perf_counter()
+    connected = None
+    status = "ok"
+    try:
+        with socket.socket(family) as c:
+            # Keep connect() blocking as in mod_wcl.c, with a safety deadline.
+            c.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", 5, 0))
+            c.connect(address)
+            connected = perf_counter()
+            c.settimeout(5)
+            c.sendall(ENV + token + b"\0\0a=1")
+            with c.makefile("rb") as stream:
+                raw = stream.read()
+            headers, _, body = raw.partition(b"\r\n\r\n")
+            if body.strip() != b"casper-ok-" + token or b"Content-Type:" not in headers:
+                status = "invalid response"
+                if token == b"probe":
+                    raise RuntimeError(repr(raw[:500]))
+    except OSError as exc:
+        stage = "connect" if connected is None else "io"
+        status = stage + ":" + errno.errorcode.get(exc.errno, type(exc).__name__)
+    return status, begin, connected, perf_counter()
+
+
+def overflows():
+    lines = Path("/proc/net/netstat").read_text().splitlines()
+    for header, values in zip(lines, lines[1:]):
+        if header.startswith("TcpExt:") and "ListenOverflows" in header:
+            return int(values.split()[header.split().index("ListenOverflows")])
+    raise RuntimeError("Missing TcpExt ListenOverflows")
+
+
+def p95(values):
+    return round(sorted(values)[ceil(.95 * len(values)) - 1] * 1000, 2) if values else None
+
+
+def measure(proc, address, clients, depth):
+    fd = Path(f"/proc/{proc.pid}/fd")
+    gate = Barrier(clients + 1, timeout=20)
+    requests = max(4, 200 // clients)
+
+    def worker(i):
+        gate.wait()
+        return [exchange(address, f"{i}-{j}".encode()) for j in range(requests)]
+
+    with ThreadPoolExecutor(clients) as pool:
+        futures = [pool.submit(worker, i) for i in range(clients)]
+        before = overflows()
+        idle = peak = len(list(fd.iterdir()))
+        gate.wait()
+        while any(not f.done() for f in futures):
+            peak = max(peak, len(list(fd.iterdir())))
+            sleep(.005)
+        rows = [r for f in futures for r in f.result()]
+        delta = overflows() - before
+    duration = max(r[3] for r in rows) - min(r[1] for r in rows)
+    events = [(r[1], 1) for r in rows] + [(r[3], -1) for r in rows]
+    active = concurrent = 0
+    for _, change in sorted(events):
+        active += change
+        concurrent = max(concurrent, active)
+    valid = [end - start for status, start, _, end in rows if status == "ok"]
+    connections = [t - start for _, start, t, _ in rows if t is not None]
+    errors = Counter(r[0] for r in rows if r[0] != "ok")
+    print(json.dumps(dict(transport="unix" if address == UNIX else "tcp",
+                          backlog=depth, clients=clients, peak=concurrent, attempts=len(rows),
+                          ok=len(valid), errors=errors, rps=round(len(valid)/duration, 1),
+                          connect_p95_ms=p95(connections), p95_ms=p95(valid),
+                          connect_over_1s=sum(t >= 1 for t in connections),
+                          tcp_overflows=delta, fd_idle=idle, fd_peak=peak)))
+    return not errors
+
+
+def run(address):
+    unix = address == UNIX
+    args = ["-unix-socket", UNIX] if unix else ["-listen", str(PORT)]
+    proc = subprocess.Popen(["casper", "-maxchild", "5", *args, "-casper"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            if proc.poll() is not None:
+                raise RuntimeError(f"Casper exited: {proc.returncode}")
+            lines = subprocess.check_output(["ss", "-H", "-xln" if unix else "-ltn"],
+                                            text=True).splitlines()
+            match = [line.split() for line in lines if (UNIX if unix else f":{PORT}") in line]
+            if match:
+                break
+            sleep(.1)
+        else:
+            raise RuntimeError("No listening socket")
+        depth = int(match[0][3 if unix else 2])
+        probe = exchange(address, b"probe")
+        if probe[0] != "ok":
+            raise RuntimeError(probe)
+        ok = True
+        for clients in (1, 8, 24, 50, 100, 200):
+            ok &= measure(proc, address, clients, depth)
+        return ok
+    finally:
+        proc.terminate()
+        try:
+            code = proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise
+        if code:
+            raise RuntimeError(f"Casper exit {code}")
+
+
+if __name__ == "__main__":
+    success = run(UNIX)
+    success &= run(("127.0.0.1", PORT))
+    raise SystemExit(0 if success else 1)
