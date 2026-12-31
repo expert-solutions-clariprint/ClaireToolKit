@@ -1,0 +1,2 @@
+<? (header("Set-Cookie: theme=dark; Path=/; SameSite=Lax"),
+    if (getenv("HTTP_COOKIE") = "theme=dark") princ("dark") else princ("default")) ?>

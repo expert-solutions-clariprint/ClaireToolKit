@@ -1,0 +1,16 @@
+name: claire-fastcgi-demo
+services:
+  wcl:
+    platform: ${WCL_PLATFORM:-linux/amd64}
+    build:
+      context: ../..
+      dockerfile: FastCgi/demo/Dockerfile
+      additional_contexts:
+        compiler_src: ./compiler
+  nginx:
+    image: nginx:alpine
+    depends_on: [wcl]
+    ports:
+      - "127.0.0.1:${WCL_PORT:-18087}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro

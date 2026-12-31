@@ -1,0 +1,1 @@
+<? (if (getenv("FCGI_TEST_VERSION") = "two") princ("two") else princ("one")) ?>

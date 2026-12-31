@@ -1,0 +1,6 @@
+<? (let item := $["file"] as upload,
+        f := fopen(item.file_path, "rb")
+    in (header("Content-Type: application/octet-stream"),
+        header("Content-Disposition: attachment; filename=demo.bin"),
+        header("X-File-Size: " /+ string!(item.file_size)),
+        freadwrite(f, cout()), fclose(f), unlink(item.file_path))) ?>

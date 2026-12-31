@@ -139,7 +139,9 @@ wcl_handler <: Http/http_handler(
 					claire/session_started?:boolean = false,
 					session_auto_save?:boolean = true,
 					session_locked?:boolean = false,
+					session_read_only?:boolean = false,
 					session_locked_file:port = stdout,
+					session_locked_path:string = "",
 					cookie_path:string = "/",
 					cookie_date:float,
 					//<sb> session variables
@@ -427,6 +429,13 @@ claire/wcl_finish :: property(open = 3)
 claire/soap_startup :: property(open = 3)
 claire/soap_finish :: property(open = 3)
 
+[release_session_lock(self:wcl_handler) : void ->
+    if self.session_locked?
+        (fclose(self.session_locked_file),
+         self.session_locked? := false,
+         self.session_locked_path := "",
+         self.session_locked_file := stdout)]
+
 //<sb> entry point of the wcl_handler, the handler is initialized
 // from a CGI-like environment. usualy such process is started by the apache
 // server via the apache module mod_wcl (included in xlclaire distribution)
@@ -472,7 +481,8 @@ claire/soap_finish :: property(open = 3)
 				dump_report(wcl)), //<sb> a report may be apended...
 			Http/terminate_http_response(wcl))
 		catch any
-			(wcl_fatal_error(wcl),
+			(release_session_lock(wcl),
+			 wcl_fatal_error(wcl),
 			exit(1)),
 		exit(0))]
 
@@ -485,10 +495,11 @@ claire/soap_finish :: property(open = 3)
 // reload a page that is often dirty during live edition
 // Then close properly the trace file
 [terminate_wcl_response(self:wcl_handler) : void ->
-	if (self.session_started? & self.session_auto_save?)
-		(if (self.script_error_count > 0)
-			//[-100] == Session variable not saved due to script error(s)
-		else claire/session_save()),
+    if (self.session_started? & self.session_auto_save? &
+        not(self.session_read_only?) & self.script_error_count = 0)
+        try claire/session_save()
+        catch any (release_session_lock(self), close(exception!())),
+    release_session_lock(self),
 	close_trace_file(self)]
 	
 
@@ -670,3 +681,29 @@ ctx(key:string) : any -> ctx_data[key]
 	write(mClaire/graph,ctx_data,ctx_stack[length(ctx_stack)]),
 	shrink(ctx_stack, length(ctx_stack) - 1))]
 
+
+[implode(s:list[string],sep:string) : string
+-> let f? := true,
+		str := ""
+	in (for x in s
+			(if f? f? := false else str :/+ sep,
+			str :/+ x),
+		str)]
+
+[fcgi_handler(p:FastCgi/record_port,datas:list) : void
+->	FastCgi/params_to_env(p),
+	let paths := explode(getenv("SCRIPT_NAME"),"/"),
+		script_names := list{p in paths | length(p) > 0 & not((length(p) = 26 & digit?(p[1])) | p[1] = '$')},
+		p_trans := getenv("DOCUMENT_ROOT") / implode(script_names,"/")
+	in (if (isdir?(p_trans)) p_trans :/ "index.wcl",
+		setenv("PATH_TRANSLATED=" /+ p_trans)),
+	wcl_main(p.FastCgi/cgi_stdin, p)]
+
+
+[option_usage(opt:{"-wcl-fastcgi"}) : tuple(string, string, string) ->
+	tuple("Wcl handler",
+			"-wcl-fastcgi",
+			"add the Wcl handler to fastcgi stack")]
+
+[option_respond(opt:{"-wcl-fastcgi"}, l:list) : void ->
+	FastCgi/add_handler(fcgi_handler,list(),10)]

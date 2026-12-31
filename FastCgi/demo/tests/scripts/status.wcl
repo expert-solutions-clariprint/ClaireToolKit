@@ -1,0 +1,3 @@
+<? (if ($["code"] = "500")
+        (header("Status: 500 Internal Server Error"), princ("internal"))
+    else (header("Status: 400 Bad Request"), princ("invalid"))) ?>

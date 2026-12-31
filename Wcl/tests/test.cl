@@ -62,16 +62,43 @@ FAILED:integer := 0
 (Wcl/session_auto_save(true))
 
 // --- session_destroy without trace_file ------------------------------
-(let path := "/tmp/", name := "wcltest", sid := "12345678901234567890123456" in
-	(setenv("WCL_SESSION_PATH=" /+ path),
-	 setenv("WCL_SESSION_NAME=" /+ name),
-	 setenv("WCL_SESSION=" /+ sid),
-	 let f := fopen(Wcl/session_file(), "w") in
-		(fwrite("data", f), fclose(f)),
-	 check("session file exists before destroy", isfile?(Wcl/session_file())),
-	 Wcl/session_destroy(),
-	 check("session_destroy removes file without trace_file", not(isfile?(Wcl/session_file()))),
-	 check_eq("session_destroy clears WCL_SESSION", getenv("WCL_SESSION"), "")))
+(let path := session_file() in
+    (check("lock held on opening", Wcl/wcl_handler_instance.session_locked?),
+     session_lock(),
+     register("count", 1),
+     session_save(),
+     check("lock held after manual save", Wcl/wcl_handler_instance.session_locked?),
+     check("session file exists before destroy", isfile?(path)),
+     session_destroy(),
+     check("destroy releases lock", not(Wcl/wcl_handler_instance.session_locked?)),
+     check("session_destroy removes data", not(isfile?(path))),
+     check_eq("session_destroy clears WCL_SESSION", getenv("WCL_SESSION"), ""),
+     unlink(path /+ ".lock")))
+
+// --- completion after a script error --------------------------------
+(session_cookie())
+(let h := Wcl/wcl_handler_instance, path := session_file() in
+    (h.script_error_count := 1,
+     Wcl/terminate_wcl_response(h),
+     check("script error releases lock", not(h.session_locked?)),
+     check("script error skips save", not(isfile?(path))),
+     h.script_error_count := 0,
+     h.session_started? := false,
+     unlink(path /+ ".lock")))
+
+// --- read-only session ----------------------------------------------
+(session_read_only())
+(check("snapshot releases lock", not(Wcl/wcl_handler_instance.session_locked?)))
+(check("reject register", try (register("count", 2), false) catch any true))
+(check("reject rregister", try (rregister("count", 2), false) catch any true))
+(check("reject unregister", try (unregister("count"), false) catch any true))
+(check("reject clean", try (session_clean_but("count"), false) catch any true))
+(check("reject save", try (session_save(), false) catch any true))
+(check("reject destroy", try (session_destroy(), false) catch any true))
+(check("reject lock upgrade", try (session_lock(), false) catch any true))
+(check("reject mode change", try (session_cookie(), false) catch any true))
+(check("snapshot creates no data file", not(isfile?(session_file()))))
+(unlink(session_file() /+ ".lock"))
 
 // --- environment dump redacts secrets --------------------------------
 (setenv("WCL_TEST_SECRET=super-secret-value"))

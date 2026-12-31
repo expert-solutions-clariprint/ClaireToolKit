@@ -1,0 +1,16 @@
+<? (let mode := $["mode"], tries := 0
+    in (if (mode = "next" | mode = "inspect")
+            fclose(fopen(getenv("WCL_SESSION_PATH") / "next.ready", "w")),
+        if (mode = "snapshot" | mode = "inspect") session_read_only()
+        else session_cookie(),
+        let n := (if $SESSION["visits"] $SESSION["visits"] else 0)
+        in (if (mode = "next" | mode = "hold" | mode = "manual" | mode = "nosave")
+                register("visits", n + 1),
+            if (mode = "manual") session_save(),
+            if (mode = "nosave") Wcl/session_auto_save(false),
+            if (mode != "inspect" & mode != "next")
+                (fclose(fopen(getenv("WCL_SESSION_PATH") / "holder.ready", "w")),
+                 while (not(isfile?(getenv("WCL_SESSION_PATH") / "holder.go")) & tries < 900)
+                    (sleep(10), tries :+ 1),
+                 if (tries = 900) error("Timeout")),
+            printf("~A ~A", getpid(), $SESSION["visits"])))) ?>

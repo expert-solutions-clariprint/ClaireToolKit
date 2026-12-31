@@ -1,0 +1,4 @@
+services:
+  wcl:
+    build:
+      target: watch-test
