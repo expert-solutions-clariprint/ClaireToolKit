@@ -3,7 +3,20 @@
 `Wcl` is the WebClaire/CGI runtime: HTTP handler, sessions, tracing, HTML error
 reports, and the interface with the Apache `mod_wcl` module.
 
+## FastCGI
+
+The [FastCgi module](../FastCgi/README.md) runs WCL behind Nginx or Apache
+`mod_proxy_fcgi`. The [Debian deployment guide](../FastCgi/deploy/debian/README.md)
+uses systemd to start WCL and a Unix socket to reach it. This setup does
+not require the historical Apache module `mod_wcl`.
+
 ## Sessions
+
+Cookie and URL sessions take an exclusive lock before loading writable
+state. Use `session_read_only()` on first access to read a snapshot under
+a shared lock. Disabling automatic saving alone does not release the lock.
+See [concurrent sessions](../FastCgi/demo/sessions.md).
+
 
 - `session_cookie()`, `session_cookie(path)`, `session_cookie(days)`, and related
   overloads start a session and emit a
@@ -59,6 +72,6 @@ Apache.)
 
 ## Notes
 
-- Depends on `Sys`, `Http`, and `Reader`.
+- Depends on `Sys`, `Http`, `FastCgi`, and `Reader`.
 - Historical documentation: `archive/legacy-docs/Wcl/Wcl.html` and
   `cgi/README.txt`.

@@ -494,8 +494,19 @@ de réponses valides ont été observés. Sur ARM64, certains instantanés ont
 capté zéro enfant pendant le renouvellement, avec des réponses dans
 toutes les tranches.
 
+#### Point de suivi différé — baisse du débit en endurance
+
 Le débit a baissé sur les quatre séries vers la troisième minute.
 Par exemple, Nginx sur ARM64 est passé de 1 614 req/s la première minute
 à 462 la cinquième, puis 590 la dernière. La cause reste indéterminée.
-Pour isoler cette baisse, rejouer les commandes séparément sur une machine
-dédiée en suivant aussi la charge et la fréquence CPU de l’hôte.
+
+Les quatre conteneurs partageaient le même hôte. Les relevés de PID
+confirment le renouvellement des workers sans en mesurer le coût.
+
+Travaux prévus ultérieurement pour préciser le diagnostic
+
+- Rejouer chaque couple frontal et architecture séparément sur une machine
+  dédiée, à charge identique, en suivant la charge et la fréquence CPU de l’hôte.
+- Mesurer la durée de `fork()` côté maître et le délai entre la fin d’un
+  worker et le moment où son remplaçant est prêt à accepter une requête.
+- Comparer ces durées au débit et à la latence p95 par tranche de dix secondes.

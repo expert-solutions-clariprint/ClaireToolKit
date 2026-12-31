@@ -147,6 +147,9 @@ isolation.
 
 ### Web / HTTP
 
+- [`FastCgi`](FastCgi/README.md) — FastCGI server with a worker supervisor,
+  Unix sockets and TCP. Try the [WCL demo](FastCgi/demo/README.md) or
+  [deploy with Nginx or Apache and systemd](FastCgi/deploy/debian/README.md).
 - [`Http`](Http/README.md) — low-level HTTP filters, headers, forms, uploads, and
   client helpers.
 - [`Xmlrpc`](Xmlrpc/README.md) — minimal XML-RPC client.
