@@ -130,6 +130,63 @@ Les contrôles de base du démonstrateur et le lancement CGI classique sont
 aussi exécutés, en complément des 47 contrôles. Les deux configurations
 utilisent un stockage local et ne couvrent pas les systèmes de fichiers réseau.
 
+### Rechargement automatique du binaire en développement
+
+Dans le dossier du module Wcl, avec les dépendances compilées, lancer
+le binaire avec `-watch` **avant** `-fastcgi`. Exemple pour Linux avec Nginx
+configuré sur le port FastCGI 9000.
+
+```sh
+claire -s 6 6 -qonerror -os 3 -cls -cm
+./Linux-*/Wcl -wcl-fastcgi -cgi-port 9000 -watch -fastcgi
+```
+
+Sous macOS, avec Nginx configuré pour le même socket Unix, utiliser par exemple
+
+```sh
+./Darwin-*/Wcl -wcl-fastcgi -cgi-socket "$PWD/wcl.sock" -watch -fastcgi
+```
+
+Dans un autre terminal, recompiler le même exécutable après modification.
+Si la modification concerne FastCgi, recompiler ce module avant de refaire
+l’édition de liens de Wcl. Aucun signal ni redémarrage de Nginx n’est requis.
+Les deux versions doivent prendre en charge `-watch`. Le serveur ne compile
+pas les sources et ne surveille ni les bibliothèques ni les fichiers .wcl.
+
+Le maître vérifie le chemin réel du binaire toutes les 500 ms. Deux relevés
+stables du périphérique, de l’inode, de la taille et de la date de modification
+déclenchent le remplacement. Préférer un renommage atomique sur le même
+système de fichiers après compilation réussie. Ne pas écraser en place un
+binaire en cours d’exécution. Sous Docker, monter le répertoire du binaire
+pour rendre le renommage visible. L’image de démonstration ordinaire est
+autonome et laisse la surveillance désactivée.
+
+Les enfants disponibles se retirent. Les requêtes acceptées peuvent finir.
+Les nouvelles connexions attendent dans la file du socket, dans les limites
+de sa capacité et des délais du frontal. Après cinq secondes, si un traitement
+reste actif, le maître reprend le service et réessaie plus tard sans le tuer.
+Le remplacement par `execv` conserve le PID, les arguments, l’environnement
+et le descripteur d’écoute. Les sessions sur disque restent disponibles.
+Sous Linux, la lecture de /proc/self/exe et /proc/self/cmdline est nécessaire.
+
+Si le système refuse le remplacement, l’ancienne version recrée ses enfants.
+Il n’y a pas de retour automatique si le nouveau programme démarre puis
+échoue pendant son initialisation. `SIGHUP` renouvelle toujours les enfants
+sans remplacer le binaire.
+
+#### Vérifier le rechargement
+
+Depuis FastCgi/demo, les lanceurs dédiés compilent deux versions distinctes
+et publient la seconde pendant une requête bloquée. Ils vérifient le maintien
+du socket, la réponse d’une requête en attente, la continuité d’une session,
+le rejet d’un fichier invalide et le retour à la première version.
+
+```sh
+WCL_PLATFORM=linux/amd64 sh tests/run.sh --watch
+WCL_PLATFORM=linux/arm64 sh tests/run.sh --watch
+python3 tests/native.py --watch
+```
+
 ### Cycle de vie du serveur FastCGI
 
 Le maître maintient cinq enfants. Chaque enfant accepte une connexion
@@ -158,7 +215,7 @@ regroupés par le système.
 Le maître attend la sortie des enfants avant de quitter. Une sortie normale
 du maître ne garantit pas la réussite de chaque réponse. Après une coupure
 avant l’envoi des en-têtes, Nginx renvoie 502. Le délai ne s’applique pas au
-renouvellement par SIGHUP. Pour charger un nouveau binaire, redémarrer le service.
+renouvellement par SIGHUP. Sans `-watch`, redémarrer le service pour charger un nouveau binaire.
 
 Les lanceurs complets exécutent six contrôles supplémentaires en fin de suite
 dans leurs environnements isolés. Ils vérifient le remplacement d’un enfant,

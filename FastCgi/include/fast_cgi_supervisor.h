@@ -80,6 +80,7 @@ static long long now_ms() {
 // Return a free slot, or -1 once all children have been collected.
 static int next_slot(int count, int fd) {
     static long long deadline = 0;
+    using namespace fcgi_watch;
     for (;;) {
         int free_slot = -1, live = 0;
         for (int i = 0; i < count; ++i) {
@@ -94,6 +95,27 @@ static int next_slot(int count, int fd) {
             close(fd);
             deadline = now_ms() + 5000;
             refresh = 1;
+        }
+        if (args && !stopping) {
+            long long now = now_ms();
+            if (!drain_until && changed(now)) {
+                drain_until = now + 5000;
+                refresh = 1;
+                fprintf(stderr, "FastCGI: draining for reload pid=%d fd=%d\n", (int)getpid(), fd);
+            }
+            if (drain_until && !live) {
+                sigset_t blocked;
+                sigprocmask(SIG_SETMASK, &original, &blocked);
+                replace_image(fd);
+                sigprocmask(SIG_SETMASK, &blocked, NULL);
+                refresh = 0;
+                continue;
+            }
+            if (drain_until && now >= drain_until) {
+                // A long request must not be killed for a development reload.
+                drain_until = 0;
+                next_check = now + 1000;
+            }
         }
         if (refresh) {
             refresh = 0;
@@ -111,13 +133,14 @@ static int next_slot(int count, int fd) {
             }
             timeout.tv_sec = left / 1000;
             timeout.tv_nsec = (left % 1000) * 1000000;
-        } else if (free_slot >= 0) {
+        } else if (free_slot >= 0 && !drain_until) {
             // Service pending signals even under uninterrupted traffic.
             if (pselect(0, NULL, NULL, NULL, &timeout, &waiting) == 0) return free_slot;
             if (errno != EINTR) stopping = 1;
             continue;
         }
-        if (pselect(0, NULL, NULL, NULL, stopping ? &timeout : NULL, &waiting) < 0
+        if (!stopping && args) timeout.tv_nsec = 500000000;
+        if (pselect(0, NULL, NULL, NULL, (stopping || args) ? &timeout : NULL, &waiting) < 0
             && errno != EINTR) stopping = 1;
     }
 }

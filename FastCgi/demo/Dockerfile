@@ -21,10 +21,25 @@ RUN cd FastCgi && claire -s 6 6 -qonerror -os 3 -cls -ov -publish
 COPY Wcl Wcl
 RUN cd Wcl && claire -s 6 6 -qonerror -os 3 -cls -cm && cp Linux-*/Wcl /usr/local/bin/wcl-demo
 
-FROM debian:trixie-slim
+FROM debian:trixie-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libedit2 libssl3t64 libstdc++6 zlib1g && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /usr/local/bin/wcl-demo /usr/local/bin/
 COPY FastCgi/demo/index.wcl /srv/demo/index.wcl
 WORKDIR /srv/demo
 USER 10001
 CMD ["wcl-demo", "-wcl-fastcgi", "-cgi-port", "9000", "-fastcgi"]
+
+
+# Only the integration test target compiles a second, distinguishable image.
+FROM builder AS watch-builder
+RUN cd Wcl && sed -i 's|FastCgi/params_to_env(p),|FastCgi/params_to_env(p), setenv("FCGI_TEST_VERSION=two"),|' source/cgi.cl && \
+    claire -s 6 6 -qonerror -os 3 -cls -cm && cp Linux-*/Wcl /usr/local/bin/wcl-two
+
+FROM runtime AS watch-test
+COPY --from=watch-builder /usr/local/bin/wcl-two /usr/local/bin/
+USER root
+RUN mkdir /opt/watch && chown 10001 /opt/watch
+USER 10001
+CMD ["sh", "-ec", "cp /usr/local/bin/wcl-demo /opt/watch/server; exec /opt/watch/server -watch -wcl-fastcgi -cgi-port 9000 -fastcgi"]
+
+FROM runtime AS demo

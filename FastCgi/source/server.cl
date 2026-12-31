@@ -1,13 +1,16 @@
 [create_server() : listener
-->	if (CGI_HOST != "" & CGI_PORT > 0) server!(CGI_HOST, CGI_PORT, 10)
-	else if (CGI_PORT > 0) server!(CGI_PORT)
-	else if (CGI_SOCKET != "") server!(CGI_SOCKET)
-	else (
-		CGI_SOCKET := "/tmp/" /+ last(explode(getenv("_"),"/")) /+ ".sock",
-		if isfile?(CGI_SOCKET) unlink(CGI_SOCKET),
-		//[0] use socket ~S // CGI_SOCKET,
-		server!(CGI_SOCKET))]
-
+->  let inherited := (if WATCH_BINARY? externC("fcgi_watch::start()",integer) else -1),
+        default_socket? := (CGI_SOCKET = "" & CGI_PORT <= 0)
+    in (if (inherited = -2) error("Cannot initialize FastCGI -watch"),
+        if default_socket?
+            CGI_SOCKET := "/tmp/" /+ last(explode(getenv("_"),"/")) /+ ".sock",
+        if (inherited >= 0)
+            let s := listener()
+            in (externC("s->fd = inherited"), s)
+        else if (CGI_HOST != "" & CGI_PORT > 0) server!(CGI_HOST, CGI_PORT, 10)
+        else if (CGI_PORT > 0) server!(CGI_PORT)
+        else (if (default_socket? & isfile?(CGI_SOCKET)) unlink(CGI_SOCKET),
+              server!(CGI_SOCKET)))]
 
 prefork:integer := 5
 

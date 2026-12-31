@@ -45,6 +45,16 @@ def run(work):
         args = ["claire", "-s", "6", "6", "-qonerror", "-os", "3", "-cls"]
         sp.run(args + (["-cm"] if mod == "Wcl" else []), cwd=folder, check=True)
     binary, = work.glob("Wcl/Darwin-*/Wcl")
+    watching = sys.argv[1:] == ["--watch"]
+    if watching:
+        shutil.copy2(binary, work / "one")
+        source = work / "Wcl/source/cgi.cl"
+        hook = "FastCgi/params_to_env(p),"
+        source.write_text(source.read_text().replace(hook, hook + ' setenv("FCGI_TEST_VERSION=two"),'))
+        sp.run(args + ["-cm"], cwd=work / "Wcl", check=True)
+        binary.rename(work / "two")
+        binary = work / "server"
+        shutil.copy2(work / "one", binary)
     nginx = shutil.which(os.getenv("WCL_NGINX", "nginx"))
     if not nginx:
         raise SystemExit("Définir WCL_NGINX avec le chemin du binaire Nginx")
@@ -72,6 +82,8 @@ def run(work):
             sys.dont_write_bytecode = True
             import lifecycle
             command = [binary, "-wcl-fastcgi", "-cgi-socket", endpoint, "-fastcgi"]
+            if watching:
+                command.insert(1, "-watch")
             with server(command, log) as master, \
                  server([nginx, "-p", str(work) + "/", "-c", "nginx.conf"], log):
                 for _ in range(100):
@@ -79,6 +91,10 @@ def run(work):
                         break
                     time.sleep(0.05)
                 sp.run(["sh", "test.sh"], check=True)
+                if watching:
+                    import watch
+                    watch.check(lifecycle.Master(master))
+                    return
                 for test in ("regression", "session_probe"):
                     sp.run([sys.executable, "-B", f"tests/{test}.py"], check=True)
                 lifecycle.check(lifecycle.Master(master), "graceful")
@@ -94,5 +110,7 @@ def run(work):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] not in ([], ["--watch"]):
+        raise SystemExit("Usage: python3 tests/native.py [--watch]")
     with tempfile.TemporaryDirectory(prefix="wcl-", dir="/tmp") as directory:
         run(Path(directory))
