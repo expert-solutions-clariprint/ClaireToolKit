@@ -1,0 +1,16 @@
+<? (session_cookie(),
+    let mode := $["mode"],
+        gate := (if (mode = "hold") "/tmp/holder" else "/tmp/reader"),
+        tries := 0
+    in (if (mode = "hold") session_lock(),
+        if (mode = "inspect" | mode = "hold" | mode = "nosave")
+            Wcl/session_auto_save(false),
+        if (mode != "inspect")
+            (fclose(fopen(gate /+ ".ready", "w")),
+             while (not(isfile?(gate /+ ".go")) & tries < 600)
+                (sleep(10), tries :+ 1),
+             if (tries = 600) error("Timeout")),
+        if (mode = "late") session_lock(),
+        let n := (if $SESSION["visits"] $SESSION["visits"] else 0)
+        in (if (mode = "late" | mode = "write") register("visits", n + 1),
+            printf("~A ~A", getpid(), n)))) ?>

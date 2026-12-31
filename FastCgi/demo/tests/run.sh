@@ -21,4 +21,8 @@ until curl -fsS --max-time 2 "http://127.0.0.1:$port/" >/dev/null 2>&1; do
     sleep 1
 done
 WCL_PORT="$port" sh test.sh
-WCL_PORT="$port" python3 tests/regression.py
+case "${1:-}" in
+    "") WCL_PORT="$port" python3 tests/regression.py ;;
+    --sessions) WCL_PORT="$port" python3 -B tests/session_probe.py ;;
+    *) echo "Usage: sh tests/run.sh [--sessions]" >&2; exit 2 ;;
+esac

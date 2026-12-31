@@ -100,3 +100,10 @@ Dans `Wcl/source/session.cl`, `session_start` ferme le fichier après lecture.
 `session_save` le rouvre en écriture avant de prendre le verrou. Les verrous
 ne couvrent donc pas toute la séquence de lecture, modification et sauvegarde
 du compteur dans ce scénario. La correction reste à valider séparément.
+
+### Diagnostic des sessions concurrentes
+
+La [note sur les verrous WCL](sessions.md) détaille les mesures et les
+critères de correction. Pour imposer un ordre entre les requêtes dans
+une pile éphémère, exécuter `sh tests/run.sh --sessions`. Cette commande
+affiche les observations sans remplacer la suite stricte.
