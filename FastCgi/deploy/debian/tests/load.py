@@ -4,11 +4,13 @@ from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection, HTTPException
 from http.cookies import SimpleCookie
 from math import ceil
+from sys import argv
 from threading import Barrier
 from time import perf_counter
 
 NGINX, APACHE = 18089, 18090
-TOTAL = 192
+STRESS = argv[1:] == ["stress"]
+TOTAL = 800 if STRESS else 192
 
 
 def request(port, cookie=None, post=False):
@@ -43,6 +45,7 @@ def run(name, ports, clients, shared):
     if any(n != 1 for n, _ in initial) or len(set(initial)) != len(initial):
         raise RuntimeError("Invalid initial sessions")
     barrier = Barrier(clients + 1, timeout=15)
+    assert TOTAL % clients == 0
     per_client = TOTAL // clients
 
     def worker(i):
@@ -55,7 +58,7 @@ def run(name, ports, clients, shared):
                 count, _ = request(ports[i % len(ports)], cookie, j % 2)
             except (OSError, HTTPException, RuntimeError, ValueError) as exc:
                 count = str(exc) or type(exc).__name__
-            samples.append((count, (perf_counter() - start) * 1000))
+            samples.append((count, start, perf_counter()))
         return samples
 
     with ThreadPoolExecutor(clients) as pool:
@@ -65,27 +68,41 @@ def run(name, ports, clients, shared):
         batches = [f.result() for f in futures]
         elapsed = perf_counter() - start
 
-    samples = sum(batches, [])
-    errors = Counter(n for n, _ in samples if isinstance(n, str))
+    samples = [sample for batch in batches for sample in batch]
+    # Count overlapping client calls, including connection setup.
+    events = [(begin, 1) for _, begin, _ in samples]
+    events.extend((end, -1) for _, _, end in samples)
+    active = peak = 0
+    for _, delta in sorted(events):
+        active += delta
+        peak = max(peak, active)
+    errors = Counter(n for n, _, _ in samples if isinstance(n, str))
     for i, batch in enumerate([samples] if shared else batches):
-        counts = [n for n, _ in batch if isinstance(n, int)]
+        counts = [n for n, _, _ in batch if isinstance(n, int)]
         if shared:
             counts.sort()
         final, _ = request(ports[(i + 1) % len(ports)], initial[i][1])
         if counts != list(range(2, len(counts) + 2)) or final != len(counts) + 2:
             errors["session mismatch"] += 1
-    ms = sorted(t for n, t in samples if isinstance(n, int))
+    ms = sorted((end - begin) * 1000 for n, begin, end in samples if isinstance(n, int))
     p95 = ms[ceil(.95 * len(ms)) - 1] if ms else float("nan")
     print(name, clients, "shared" if shared else "private", f"{len(ms)}/{TOTAL}",
           f"{len(ms)/elapsed:.1f} req/s p95={p95:.2f} ms",
-          dict(errors), flush=True)
+          f"peak={peak}", dict(errors), flush=True)
     return not errors
 
 
 ok = True
-for name, port in [("Nginx", NGINX), ("Apache", APACHE)]:
-    for clients in (1, 8, 24):
-        ok &= run(name, [port], clients, False)
-    ok &= run(name, [port], 24, True)
-ok &= run("Mixed", [NGINX, APACHE], 24, True)
+frontends = [("Nginx", NGINX), ("Apache", APACHE)]
+if STRESS:
+    for clients in (50, 100, 200):
+        for shared in (False, True):
+            for name, port in frontends:
+                ok &= run(name, [port], clients, shared)
+else:
+    for name, port in frontends:
+        for clients in (1, 8, 24):
+            ok &= run(name, [port], clients, False)
+        ok &= run(name, [port], 24, True)
+    ok &= run("Mixed", [NGINX, APACHE], 24, True)
 raise SystemExit(0 if ok else 1)

@@ -69,6 +69,7 @@ for port in 18089 18090; do
 done
 case ${1:-check} in
     load) depths=default ;;
+    stress) depths=${2:-default} ;;
     matrix) depths="5 32 100 256" ;;
     *) depths="" ;;
 esac
@@ -84,7 +85,7 @@ for depth in $depths; do
     actual=$(ss -xln | awk '$5 == "/run/wcl/wcl.sock" {print $4}')
     echo "depth=$depth Send-Q=$actual"
     test "$actual" = "$expected"
-    python3 /load.py || failed=1
+    python3 /load.py "$1" || failed=1
     stop
 done
 test "$failed" = 0

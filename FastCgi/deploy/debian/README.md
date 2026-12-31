@@ -291,3 +291,67 @@ Les trois autres profondeurs ont absorbé la charge sur les deux architectures.
 Les deux contrôles sans option ont confirmé une file de 100 et 1 728 succès
 chacun. On conserve 100, valeur annoncée dans l’aide. Ces essais à 24 clients
 ne montrent pas de bénéfice systématique à passer à 256.
+
+### Charge à 50, 100 et 200 clients
+
+```sh
+sh FastCgi/deploy/debian/tests/run.sh arm64 stress
+sh FastCgi/deploy/debian/tests/run.sh amd64 stress
+sh FastCgi/deploy/debian/tests/run.sh arm64 stress 256
+sh FastCgi/deploy/debian/tests/run.sh amd64 stress 256
+```
+
+Le troisième argument facultatif fixe la profondeur à 5, 32, 100 ou 256.
+Sans argument, le lanceur vérifie le défaut de 100. Chaque commande teste
+successivement les trois niveaux, avec des sessions distinctes puis une
+session commune, sur Nginx et Apache séparément. Comme pour `load`, toute
+erreur entraîne un code de sortie non nul à la fin de la série.
+
+Chaque scénario envoie 800 requêtes, soit 16, 8 et 4 par client selon
+le palier, réparties également entre GET et POST. Les clients partent
+ensemble puis attendent chaque réponse avant la requête suivante.
+Le champ `peak` mesure le maximum d’appels HTTP qui se chevauchent côté
+client, connexion comprise. Les cinq workers WCL restent inchangés.
+Les temps incluent le coût du générateur dans le conteneur. Ces rafales
+courtes ne mesurent pas la capacité en régime soutenu.
+
+#### Résultats sous Docker Desktop
+
+Un passage par combinaison. Chaque cellule donne les succès sur 800, le débit
+en requêtes réussies par seconde et la latence p95 en ms des succès.
+Le pic mesuré atteint la cible dans chaque scénario. Les mesures x86_64
+sont réalisées en émulation.
+
+| Linux | File | Clients | Sessions | Nginx | Apache |
+|---|---:|---:|---|---|---|
+| ARM64 | 100 | 50 | distinctes | 800 · 3740.9 · 15.61 | 800 · 3712.2 · 15.51 |
+| ARM64 | 100 | 50 | commune | 800 · 3924.4 · 14.66 | 800 · 3890.7 · 14.86 |
+| ARM64 | 100 | 100 | distinctes | 800 · 3679.8 · 28.93 | 800 · 3782.7 · 28.52 |
+| ARM64 | 100 | 100 | commune | 800 · 3831.6 · 28.67 | 800 · 3783.8 · 28.62 |
+| ARM64 | 100 | 200 | distinctes | 667 · 3435.0 · 66.60 | 800 · 3630.8 · 61.56 |
+| ARM64 | 100 | 200 | commune | 705 · 3592.4 · 67.70 | 800 · 3663.2 · 63.22 |
+| ARM64 | 256 | 50 | distinctes | 800 · 3816.7 · 14.71 | 800 · 3748.8 · 15.14 |
+| ARM64 | 256 | 50 | commune | 800 · 3949.4 · 14.19 | 800 · 3936.4 · 14.74 |
+| ARM64 | 256 | 100 | distinctes | 800 · 3818.8 · 28.02 | 800 · 3935.3 · 27.25 |
+| ARM64 | 256 | 100 | commune | 800 · 3886.0 · 27.90 | 800 · 3928.6 · 27.62 |
+| ARM64 | 256 | 200 | distinctes | 800 · 3727.3 · 63.27 | 800 · 3676.2 · 63.93 |
+| ARM64 | 256 | 200 | commune | 800 · 3778.0 · 63.85 | 800 · 3794.8 · 61.06 |
+| x86_64 | 100 | 50 | distinctes | 800 · 508.1 · 106.27 | 800 · 513.5 · 111.26 |
+| x86_64 | 100 | 50 | commune | 800 · 439.7 · 117.78 | 800 · 439.8 · 115.63 |
+| x86_64 | 100 | 100 | distinctes | 800 · 524.7 · 195.69 | 800 · 511.9 · 198.81 |
+| x86_64 | 100 | 100 | commune | 800 · 438.1 · 236.08 | 800 · 433.6 · 234.25 |
+| x86_64 | 100 | 200 | distinctes | 382 · 510.0 · 219.24 | 800 · 456.3 · 498.58 |
+| x86_64 | 100 | 200 | commune | 403 · 407.5 · 271.32 | 800 · 434.0 · 464.42 |
+| x86_64 | 256 | 50 | distinctes | 800 · 536.8 · 95.11 | 800 · 523.5 · 102.59 |
+| x86_64 | 256 | 50 | commune | 800 · 440.1 · 119.03 | 800 · 442.7 · 114.36 |
+| x86_64 | 256 | 100 | distinctes | 800 · 535.4 · 190.08 | 800 · 512.0 · 205.35 |
+| x86_64 | 256 | 100 | commune | 800 · 440.0 · 229.60 | 800 · 430.7 · 235.67 |
+| x86_64 | 256 | 200 | distinctes | 800 · 529.3 · 381.43 | 800 · 516.4 · 401.14 |
+| x86_64 | 256 | 200 | commune | 800 · 434.1 · 459.92 | 800 · 409.5 · 482.96 |
+
+À 200 clients, avec la file de 100, Nginx a renvoyé 228 erreurs 502 sur
+ARM64 et 815 sur x86_64, sur 1 600 requêtes par architecture. Les journaux
+indiquent une indisponibilité temporaire du socket Unix lors de la connexion.
+Aucun écart de compteur détecté. Avec 256, les deux frontaux ont servi
+toutes les requêtes. Pour des rafales comparables, tester 256 sur la machine
+cible avant de modifier la configuration de déploiement.
