@@ -57,4 +57,14 @@ COPY FastCgi/deploy/debian/tests/index.wcl /srv/wcl/
 COPY FastCgi/deploy/debian/tests/check.sh /check.sh
 CMD ["sh", "/check.sh"]
 
+# Debian guest for the isolated systemd boot test.
+FROM linux-check AS boot-root
+ARG TARGETARCH
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    systemd-sysv udev initramfs-tools "linux-image-cloud-$TARGETARCH" && \
+    rm -rf /var/lib/apt/lists/* && systemctl enable wcl.service nginx.service
+COPY FastCgi/deploy/debian/tests/boot.service /etc/systemd/system/
+COPY FastCgi/deploy/debian/tests/boot.sh /boot-check.sh
+RUN systemctl enable boot.service
+
 FROM runtime AS demo

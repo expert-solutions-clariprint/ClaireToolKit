@@ -105,5 +105,57 @@ la suppression du socket et la persistance du compteur de session au redémarrag
 Le script de test remplace la page de démonstration uniquement dans cette image.
 
 Le conteneur reproduit les répertoires, le masque et les variables de l’unité.
-Le démarrage au boot, le redémarrage automatique et les restrictions appliquées
-par systemd restent à vérifier sur un hôte Linux démarré avec systemd.
+La suite suivante vérifie le comportement de systemd lui-même.
+
+## Démarrage et reprise sur un système Linux complet
+
+Depuis la racine du dépôt, avec les mêmes prérequis Docker et CLAIRE,
+lancer un ou les deux scénarios.
+
+```sh
+sh FastCgi/deploy/debian/tests/boot-test.sh arm64
+sh FastCgi/deploy/debian/tests/boot-test.sh amd64
+```
+
+Le lanceur construit un système Debian trixie avec le noyau cloud de
+l’architecture cible, son initramfs, systemd, Nginx et WCL. Il exporte
+le système de fichiers dans un disque ext4 temporaire et lance deux fois
+QEMU sur ce disque. QEMU utilise l’émulation logicielle TCG, deux processeurs
+virtuels et 1 Gio de mémoire. La VM n’a pas de carte réseau. Les échanges
+HTTP restent sur sa boucle locale. Aucun conteneur privilégié ni accès à
+KVM ne sont nécessaires. La construction initiale télécharge les paquets
+Debian et les images de base.
+
+Seul le lanceur `boot-test.sh` est destiné à la machine de développement.
+Le service `boot.service` et le script `boot.sh` sont réservés à la VM
+jetable. Ils provoquent une panne du maître et éteignent l’invité.
+
+1. Au premier démarrage, le test vérifie que systemd est PID 1, que les deux
+   services sont activés et actifs et que le socket appartient à wcl:www-data.
+   Une requête GET ouvre une session et initialise le compteur à 1.
+2. Le test envoie SIGKILL au maître WCL uniquement. Sans lancer de commande
+   de démarrage, il attend un nouveau PID, vérifie que NRestarts vaut 1
+   et que les anciens enfants ont disparu. Le POST avec le même cookie
+   doit renvoyer le compteur à 2.
+3. Après un arrêt demandé par systemctl, le service doit rester inactif
+   au-delà des deux secondes de RestartSec et le socket doit disparaître.
+   La VM s’éteint.
+4. Le second démarrage doit avoir un nouvel identifiant de boot. Les deux
+   services démarrent seuls. Le même cookie doit donner un compteur à 3.
+
+Le lanceur exige les deux marqueurs `WCL-BOOT PASS first` et
+`WCL-BOOT PASS second`. Il renvoie une erreur en cas de dépassement
+du délai de 180 secondes par démarrage.
+
+### Résultats de phase 3
+
+Les deux scénarios ont réussi sur Debian 13, noyau cloud 6.12.123 et
+CLAIRE 3.8.1. Les PID sont ceux de cette exécution de référence.
+
+| Architecture | PID avant → après panne | Relances systemd | Session GET → POST → second boot |
+|---|---|---:|---|
+| ARM64 | 303 → 407 | 1 | 1 → 2 → 3 |
+| x86_64 | 328 → 475 | 1 | 1 → 2 → 3 |
+
+Le test démontre la reprise après panne. Il ne garantit pas la disponibilité
+pendant le délai de redémarrage ni la conservation d’une écriture interrompue.

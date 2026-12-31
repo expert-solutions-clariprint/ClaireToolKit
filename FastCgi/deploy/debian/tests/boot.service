@@ -1,0 +1,12 @@
+[Unit]
+Description=Validate WCL boot and recovery in a disposable virtual machine
+After=nginx.service wcl.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /boot-check.sh
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
