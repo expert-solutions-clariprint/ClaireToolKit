@@ -1,17 +1,3 @@
-
-
-
-SIGINT?:boolean := false
-[sigint_handler() : void ->
-	signal(SIGINT, SIG_IGN),
-	SIGINT? := true]
-
-SIGHUP?:boolean := false
-[sighup_handler() : void ->
-	signal(SIGHUP, SIG_IGN),
-	SIGHUP? := true]
-
-
 [create_server() : listener
 ->	if (CGI_HOST != "" & CGI_PORT > 0) server!(CGI_HOST, CGI_PORT, 10)
 	else if (CGI_PORT > 0) server!(CGI_PORT)
@@ -25,35 +11,37 @@ SIGHUP?:boolean := false
 
 prefork:integer := 5
 
-/* Server */
-[serve() : void
-->	//[0] server pid: ~S // getpid(),
-	let s := create_server(),
-		n_childs := 0,
-		children := list<integer>()
-	in (while true (
-			if (forker?())
-				(n_childs :+ 1,
-				if (n_childs >= prefork) (
-					//[0] enough children wait ...,
-					if (waitpid(-1)) (n_childs :- 1)))
-			else (
-				let c := accept(s),
-					ctx := record_port!(c)
-				in (//[0] accept,
-					decode_records(ctx),
-					for h in sort(sort_cgi_handler @ cgi_handler,cgi_handlers)
-						try (
-							apply(h.callback, list(ctx,h.callback_ctx))
-						) catch any (
-							//[0] error in callback ~S // exception!()
-						),
-					// send_reponse(ctx),
-					//[0] end process,
-					fclose(ctx),
-					flush(ctx),
-					//[0] exit,
-					exit(0)))))]
+// Keep CLAIRE fork hooks and run one request per process.
+[serve_child(s:listener) : void ->
+    externC("fcgi_supervisor::worker(s->fd)"),
+    let c := (try accept(s) catch any
+                  (externC("if (fcgi_supervisor::idle_fd < 0) _exit(0)"),
+                   close(exception!()))),
+        ctx := record_port!(c)
+    in (externC("fcgi_supervisor::accepted()"),
+        decode_records(ctx),
+        for h in sort(sort_cgi_handler @ cgi_handler,cgi_handlers)
+            try apply(h.callback, list(ctx,h.callback_ctx))
+            catch any (//[0] error in callback ~S // exception!()
+                       ),
+        fclose(ctx),
+        exit(0))]
+
+[serve() : void ->
+    if (prefork < 1 | prefork > externC("fcgi_supervisor::capacity",integer))
+        error("Invalid FastCGI prefork count"),
+    let s := create_server(),
+        count := prefork,
+        idx := 0
+    in (externC("fcgi_supervisor::setup()"),
+        idx := externC("fcgi_supervisor::next_slot(count,s->fd)",integer),
+        while (idx >= 0)
+            (let pid := fork()
+             in (if (pid = 0) serve_child(s)
+                 else externC("fcgi_supervisor::children[idx] = pid")),
+             idx := externC("fcgi_supervisor::next_slot(count,s->fd)",integer)),
+        if (CGI_SOCKET != "" & CGI_PORT <= 0) unlink(CGI_SOCKET),
+        exit(0))]
 
 [script() : void
 -> let //c := client!(getnev(client!()

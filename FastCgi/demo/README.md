@@ -129,3 +129,39 @@ gracieux en production.
 Les contrôles de base du démonstrateur et le lancement CGI classique sont
 aussi exécutés, en complément des 47 contrôles. Les deux configurations
 utilisent un stockage local et ne couvrent pas les systèmes de fichiers réseau.
+
+### Cycle de vie du serveur FastCGI
+
+Le maître maintient cinq enfants. Chaque enfant accepte une connexion
+et quitte après son traitement. Le maître récupère les processus terminés
+et remplace les enfants manquants tant que le service est actif.
+
+Envoyer les signaux au **maître**. Dans la démonstration Docker, il s’agit
+du processus principal du service `wcl`. Les commandes suivantes concernent
+une image reconstruite avec le superviseur.
+
+| Signal | Comportement |
+|---|---|
+| `SIGHUP` | Renouvelle les enfants en attente, sans fermer l’écoute. Les traitements acceptés continuent. Le maître et le binaire restent les mêmes. |
+| `SIGTERM` ou `SIGINT` | Ferme l’écoute et retire les enfants disponibles. Les traitements acceptés disposent de cinq secondes au total pour finir. |
+| Deuxième `SIGTERM` ou `SIGINT` pendant l’arrêt | Interrompt les enfants restants sans attendre le délai. Le maître les récupère puis quitte. |
+| `SIGKILL` | Arrêt immédiat de la cible, sans nettoyage. Tuer uniquement le maître hors Docker peut laisser des enfants orphelins. |
+
+Pour renouveler les enfants, utiliser `docker compose kill -s SIGHUP wcl`.
+Pour un arrêt normal, utiliser `docker compose stop -t 10 wcl`. Le délai
+Docker doit dépasser les cinq secondes du serveur. Pour interrompre
+brutalement le conteneur, utiliser `docker compose kill -s SIGKILL wcl`.
+Une interruption forcée peut couper une réponse ou une écriture en cours.
+Deux signaux identiques envoyés avant traitement du premier peuvent être
+regroupés par le système.
+
+Le maître attend la sortie des enfants avant de quitter. Une sortie normale
+du maître ne garantit pas la réussite de chaque réponse. Après une coupure
+avant l’envoi des en-têtes, Nginx renvoie 502. Le délai ne s’applique pas au
+renouvellement par SIGHUP. Pour charger un nouveau binaire, redémarrer le service.
+
+Les lanceurs complets exécutent six contrôles supplémentaires en fin de suite
+dans leurs environnements isolés. Ils vérifient le remplacement d’un enfant,
+le renouvellement sous charge, la fin de réponse pendant un arrêt, l’arrêt
+forcé par deuxième signal, l’expiration du délai et SIGINT à vide.
+La commande ciblée `sh tests/run.sh --sessions` ne provoque pas ces arrêts.

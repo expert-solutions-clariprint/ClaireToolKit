@@ -21,7 +21,8 @@ def server(args, log):
         yield process
     finally:
         # Arrêter le maître avant ses enfants pour éviter le remplacement des workers.
-        process.terminate()
+        if process.poll() is None:
+            process.terminate()
         try:
             process.wait(timeout=2)
         except sp.TimeoutExpired:
@@ -68,7 +69,10 @@ def run(work):
     (work / "nginx.conf").write_text("daemon off; events {} http {\n" + "\n".join(parts) + "}\n")
     with (work / "services.log").open("w") as log:
         try:
-            with server([binary, "-wcl-fastcgi", "-cgi-socket", endpoint, "-fastcgi"], log), \
+            sys.dont_write_bytecode = True
+            import lifecycle
+            command = [binary, "-wcl-fastcgi", "-cgi-socket", endpoint, "-fastcgi"]
+            with server(command, log) as master, \
                  server([nginx, "-p", str(work) + "/", "-c", "nginx.conf"], log):
                 for _ in range(100):
                     if Path(endpoint).exists() and (work / "logs/nginx.pid").exists():
@@ -77,6 +81,11 @@ def run(work):
                 sp.run(["sh", "test.sh"], check=True)
                 for test in ("regression", "session_probe"):
                     sp.run([sys.executable, "-B", f"tests/{test}.py"], check=True)
+                lifecycle.check(lifecycle.Master(master), "graceful")
+                for mode in ("force", "timeout", "idle"):
+                    with server(command, log) as extra:
+                        lifecycle.until(lambda: Path(endpoint).exists())
+                        lifecycle.check(lifecycle.Master(extra), mode)
         except Exception:
             for path in (work / "services.log", work / "logs/error.log"):
                 if path.exists():

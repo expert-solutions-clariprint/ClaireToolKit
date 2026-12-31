@@ -25,7 +25,8 @@ WCL_PORT="$port" sh test.sh
 docker compose exec -T wcl wcl-demo -qonerror -f /srv/unit/test.cl -q
 case "${1:-}" in
     "") WCL_PORT="$port" python3 tests/regression.py
-        WCL_PORT="$port" python3 -B tests/session_probe.py ;;
+        WCL_PORT="$port" python3 -B tests/session_probe.py
+        WCL_PORT="$port" python3 -B tests/lifecycle.py ;;
     --sessions) WCL_PORT="$port" python3 -B tests/session_probe.py ;;
     *) echo "Usage: sh tests/run.sh [--sessions]" >&2; exit 2 ;;
 esac

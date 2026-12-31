@@ -10,7 +10,7 @@
             if (mode = "nosave") Wcl/session_auto_save(false),
             if (mode != "inspect" & mode != "next")
                 (fclose(fopen(getenv("WCL_SESSION_PATH") / "holder.ready", "w")),
-                 while (not(isfile?(getenv("WCL_SESSION_PATH") / "holder.go")) & tries < 600)
+                 while (not(isfile?(getenv("WCL_SESSION_PATH") / "holder.go")) & tries < 900)
                     (sleep(10), tries :+ 1),
-                 if (tries = 600) error("Timeout")),
+                 if (tries = 900) error("Timeout")),
             printf("~A ~A", getpid(), $SESSION["visits"])))) ?>
