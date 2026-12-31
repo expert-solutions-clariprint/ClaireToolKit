@@ -3,8 +3,14 @@
 from concurrent.futures import ThreadPoolExecutor, wait
 from subprocess import check_output
 import unittest
+from pathlib import Path
+import os
+import time
 
 import regression
+
+
+LOCAL = os.getenv("WCL_TEST_DIR")
 
 
 def shell(command, *args):
@@ -13,13 +19,23 @@ def shell(command, *args):
 
 
 def ready(gate):
+    if LOCAL:
+        for _ in range(200):
+            if (Path(LOCAL) / (gate + ".ready")).exists():
+                return
+            time.sleep(0.02)
+        raise TimeoutError(gate)
     shell('for i in $(seq 1 200); do test ! -f "/tmp/$1.ready" || exit 0; '
           'sleep 0.02; done; exit 1', gate)
 
 
 class SessionLocks(unittest.TestCase):
     def setUp(self):
-        shell("rm -f /tmp/next.ready /tmp/holder.ready /tmp/holder.go")
+        if LOCAL:
+            for marker in ("next.ready", "holder.ready", "holder.go"):
+                (Path(LOCAL) / marker).unlink(missing_ok=True)
+        else:
+            shell("rm -f /tmp/next.ready /tmp/holder.ready /tmp/holder.go")
         self.client = regression.WclTests()
         self.cookie = self.client.visit(1)
 
@@ -30,11 +46,16 @@ class SessionLocks(unittest.TestCase):
 
     def ordered(self, mode, second="next"):
         name = "/tmp/WCL_SESSION-" + self.cookie.split("=")[1] + ".session"
+        def size_on_disk():
+            if LOCAL:
+                return (Path(LOCAL) / Path(name).name).stat().st_size
+            return int(shell('stat -c %s "$1"', name))
+
         with ThreadPoolExecutor(max_workers=2) as pool:
             first = pool.submit(self.observe, mode)
             try:
                 ready("holder")
-                size = int(shell('stat -c %s "$1"', name))
+                size = size_on_disk()
                 self.assertGreater(size, 0)
                 other = pool.submit(self.observe, second)
                 ready("next")
@@ -42,10 +63,13 @@ class SessionLocks(unittest.TestCase):
                     self.assertEqual(other.result(timeout=3), 2)
                 else:
                     self.assertFalse(wait([other], timeout=0.25).done)
-                    self.assertEqual(int(shell('stat -c %s "$1"', name)), size)
+                    self.assertEqual(size_on_disk(), size)
                     self.client.visit(1)  # Une autre session reste disponible.
             finally:
-                shell("touch /tmp/holder.go")
+                if LOCAL:
+                    (Path(LOCAL) / "holder.go").touch()
+                else:
+                    shell("touch /tmp/holder.go")
             return first.result(), other.result()
 
     def test_writer_waits_before_load(self):

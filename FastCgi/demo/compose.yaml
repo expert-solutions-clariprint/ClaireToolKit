@@ -1,7 +1,7 @@
 name: claire-fastcgi-demo
 services:
   wcl:
-    platform: linux/amd64
+    platform: ${WCL_PLATFORM:-linux/amd64}
     build:
       context: ../..
       dockerfile: FastCgi/demo/Dockerfile

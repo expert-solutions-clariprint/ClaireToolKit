@@ -19,7 +19,11 @@ check POST "$received" -d test=1 "$url"
 check GET 'En attente du test' "$url"
 test "$(curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "${url}autre")" = 404
 echo 'Route inconnue OK'
-cgi=$(docker compose exec -T -e REQUEST_METHOD=GET -e QUERY_STRING=test=1 \
+if [ -n "${WCL_NATIVE_BIN:-}" ]; then
+    cgi=$(REQUEST_METHOD=GET QUERY_STRING=test=1 "$WCL_NATIVE_BIN" -wcl "$PWD/index.wcl")
+else
+    cgi=$(docker compose exec -T -e REQUEST_METHOD=GET -e QUERY_STRING=test=1 \
     wcl wcl-demo -wcl /srv/demo/index.wcl)
+fi
 printf '%s' "$cgi" | grep -Fq "$received"
 echo 'WCL classique OK'

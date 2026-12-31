@@ -1,9 +1,9 @@
 <? (let id := integer!($["id"]), tries := 0, count := 0
-    in (fclose(fopen("/tmp/ready-" /+ string!(id), "w")),
+    in (fclose(fopen(getenv("WCL_SESSION_PATH") / "ready-" /+ string!(id), "w")),
         while (count < 5 & tries < 100)
             (count := 0,
              for i in (1 .. 10)
-                 (if isfile?("/tmp/ready-" /+ string!(i)) count :+ 1),
+                 (if isfile?(getenv("WCL_SESSION_PATH") / "ready-" /+ string!(i)) count :+ 1),
              if (count < 5) sleep(10),
              tries :+ 1),
         printf("~A ~A ~A", id, getpid(), count))) ?>

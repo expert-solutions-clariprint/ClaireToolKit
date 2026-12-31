@@ -31,7 +31,7 @@ reste interne au réseau Compose. Seul Nginx écoute sur la boucle locale.
 Le Dockerfile compile CLAIRE, publie Zlib, Sys, Openssl, Http et FastCgi,
 puis construit le binaire Wcl avec `-s 6 6 -os 3 -cls -cm`. L’image finale
 Debian ne contient ni compilateur ni sources du toolkit. Le service WCL
-tourne sous un utilisateur non privilégié sur Linux amd64, avec émulation
+tourne sous un utilisateur non privilégié sur Linux amd64 par défaut, avec émulation
 si nécessaire. Les sources sont copiées à la construction. Après une
 modification, relancer la construction et recréer les deux conteneurs
 avec `docker compose up -d --build --force-recreate`.
@@ -99,3 +99,33 @@ explique le correctif et le choix entre écriture et lecture seule.
 Pour cibler les cinq scénarios de verrouillage après les contrôles de base
 et les tests unitaires WCL, lancer `sh tests/run.sh --sessions`. La commande
 complète `sh tests/run.sh` inclut ces scénarios. Tout échec interrompt le lanceur.
+
+### Validation multiplateforme
+
+Depuis `FastCgi/demo`, les commandes suivantes exécutent chacune la suite
+complète. Les deux premières utilisent Docker et l’archive CLAIRE locale.
+
+```sh
+WCL_PLATFORM=linux/amd64 sh tests/run.sh
+WCL_PLATFORM=linux/arm64 sh tests/run.sh
+python3 tests/native.py
+```
+
+Le lanceur macOS nécessite CLAIRE 3.8.1, le compilateur C++, les en-têtes
+et bibliothèques OpenSSL et zlib, Nginx avec PCRE, Python 3.9+ et curl.
+Si Nginx est absent du PATH, donner son chemin avec
+`WCL_NGINX=/chemin/vers/nginx python3 tests/native.py`.
+Le lanceur construit les modules dans un répertoire temporaire, sans
+`-publish`. Nginx écoute sur un port local dynamique et communique avec
+WCL par socket Unix. Le lanceur arrête les groupes de processus à la fin
+du test, au besoin par arrêt forcé. Ce contrôle ne valide pas un arrêt
+gracieux en production.
+
+| Plateforme WCL | Transport FastCGI | Unités WCL | HTTP | Verrouillage |
+|---|---|---:|---:|---:|
+| Linux ARM64, Debian trixie sous Docker | TCP | 31/31 | 11/11 | 5/5 |
+| macOS ARM64, Nginx 1.28.2 natif | Socket Unix | 31/31 | 11/11 | 5/5 |
+
+Les contrôles de base du démonstrateur et le lancement CGI classique sont
+aussi exécutés, en complément des 47 contrôles. Les deux configurations
+utilisent un stockage local et ne couvrent pas les systèmes de fichiers réseau.

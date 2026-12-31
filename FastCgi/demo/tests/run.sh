@@ -9,6 +9,7 @@ cleanup() {
 }
 trap cleanup EXIT
 docker compose up -d --build
+docker compose exec -T wcl uname -m
 address=$(docker compose port nginx 80)
 port=${address##*:}
 attempt=0
