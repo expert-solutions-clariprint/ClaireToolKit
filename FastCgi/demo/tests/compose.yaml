@@ -1,0 +1,9 @@
+services:
+  wcl:
+    volumes:
+      - ./tests/scripts:/srv/tests:ro
+    tmpfs:
+      - /tmp:uid=10001,mode=0700
+  nginx:
+    volumes:
+      - ./tests/nginx.conf:/etc/nginx/conf.d/tests.conf:ro

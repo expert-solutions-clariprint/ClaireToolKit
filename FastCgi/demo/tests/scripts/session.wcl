@@ -1,0 +1,5 @@
+<? (session_cookie(),
+    if ($["action"] = "destroy")
+        (session_destroy(), princ("closed"))
+    else let n := (if $SESSION["visits"] $SESSION["visits"] else 0)
+         in (register("visits", n + 1), princ(n + 1))) ?>
