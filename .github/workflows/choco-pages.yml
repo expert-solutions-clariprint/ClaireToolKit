@@ -1,0 +1,49 @@
+name: Choco Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: choco-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Vérifier les exemples et les 92 placements
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libedit-dev zsh
+          curl -fsSL --retry 3 https://github.com/expert-solutions-clariprint/Claire/releases/download/v3.7.8/xlclaire-v3.7.8.tgz -o "$RUNNER_TEMP/claire.tgz"
+          sh choco/scripts/check-pages.sh "$RUNNER_TEMP/claire.tgz"
+      - name: Préparer les fichiers publics
+        run: |
+          node --check choco/site/assets/main.js
+          sh choco/scripts/prepare-pages.sh _site
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publier sur GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
